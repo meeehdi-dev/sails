@@ -96,3 +96,27 @@
 .sh-boat-name { min-width: 6.5em; text-align: center; font-size: 17px; letter-spacing: 0.1em; color: var(--foam); }
 .sh-btn.sh-arrow { font-size: 22px; padding: 0 8px; line-height: 1.2; border-bottom-color: transparent; color: var(--mist); }
 .sh-btn.sh-arrow:hover { color: var(--lamp); border-bottom-color: var(--lamp); }
+
+/* Credits: a quiet scrolling column in the same left-aligned grid as pause. */
+.sh-credits { background: rgba(14, 26, 43, 0.86); backdrop-filter: blur(8px); }
+.sh-credits-scroll {
+  flex: 1; overflow-y: auto; overscroll-behavior: contain; user-select: text; outline: none;
+  padding: clamp(28px, 7vh, 80px) clamp(24px, 8vw, 120px) clamp(48px, 10vh, 120px);
+  scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+}
+.sh-credits-scroll:focus-visible { outline: none; }
+.sh-credits-col { width: min(680px, 100%); margin-left: clamp(0px, 4vw, 60px); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.sh-credits-col h2 { margin: 18px 0 4px; font-weight: 200; font-size: 40px; letter-spacing: 0.12em; }
+.sh-credits-lead { margin: 0; color: var(--foam); max-width: 34em; }
+.sh-credits-code { margin: 0; color: var(--mist); font-size: 15px; }
+.sh-credits-group { width: 100%; margin-top: 34px; }
+.sh-credits-group h3 { margin: 0 0 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-weight: 300; font-size: 22px; letter-spacing: 0.1em; }
+.sh-credits-group ul { list-style: none; margin: 0; padding: 0; }
+.sh-credits-group li { padding: 10px 0; display: flex; flex-direction: column; align-items: flex-start; }
+.sh-cr-main a { font-size: 17px; overflow-wrap: anywhere; }
+.sh-cr-meta { font-size: 14px; color: var(--mist); }
+.sh-cr-nc { color: var(--lamp); }
+.sh-cr-mod { margin-top: 1px; font-size: 12.5px; color: var(--mist); opacity: 0.7; }
+.sh-credits a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); transition: border-color 0.25s, color 0.25s; }
+.sh-credits a:hover { color: #fff; border-color: var(--lamp); }
+@media (max-width: 560px) { .sh-credits-col { margin-left: 0; } }

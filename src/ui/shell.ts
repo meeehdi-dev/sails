@@ -23,10 +23,11 @@
  * (Enter/Space only on the title screen, never on a focused control) and never preventDefaults other keys.
  */
 import { BOATS, boatEntry } from '../boat/catalog.ts';
+import { credits, type Credit } from '../assets/catalog.ts';
 import { DPR_CAPS, QUALITIES, sanitizeSettings, type Settings } from '../settings.ts';
 import './shell.css';
 
-export type ShellState = 'loading' | 'title' | 'playing' | 'paused' | 'settings';
+export type ShellState = 'loading' | 'title' | 'playing' | 'paused' | 'settings' | 'credits';
 
 export interface ShellOptions {
   onStart(): void;
@@ -51,6 +52,48 @@ export interface Shell {
 
 const HINT_TEXT = 'W/S throttle · A/D steer · drag to look · scroll to zoom · L lamp · Esc pause';
 const HINT_MS = 8000;
+
+const KIND_TITLES: readonly [Credit['kind'], string][] = [['music', 'Music'], ['model', 'Models'], ['sound', 'Sounds']];
+
+/** The long pipeline notes in credits.json, boiled down to what a player would care about. */
+function briefChanges(c: Credit): string[] {
+  const m = c.modified.toLowerCase();
+  const out: string[] = [];
+  const add = (re: RegExp, word: string): void => { if (re.test(m)) out.push(word); };
+  add(/trimmed/, 'trimmed');
+  add(/slices/, 'cut into slices');
+  add(/loop/, 'looped');
+  add(/mono/, 'mono');
+  add(/re-oriented|rescaled/, 're-oriented, rescaled');
+  add(/vertex colors/, 'baked colors');
+  add(/decimated/, 'simplified');
+  add(/normalized/, 'normalized');
+  return out;
+}
+
+/** Same source listed twice (e.g. one sound used for two cues) becomes one row. Sorted by author, then title. */
+function creditGroups(): { title: string; items: { c: Credit; changes: string[] }[] }[] {
+  return KIND_TITLES.map(([kind, title]) => {
+    const bySource = new Map<string, { c: Credit; changes: string[] }>();
+    for (const c of credits) {
+      if (c.kind !== kind) continue;
+      const prev = bySource.get(c.sourceUrl);
+      const changes = briefChanges(c);
+      if (prev) prev.changes = [...new Set([...prev.changes, ...changes])];
+      else bySource.set(c.sourceUrl, { c, changes });
+    }
+    const items = [...bySource.values()].sort((a, b) =>
+      a.c.author.localeCompare(b.c.author, 'en', { sensitivity: 'base' }) || a.c.title.localeCompare(b.c.title, 'en', { sensitivity: 'base' }));
+    return { title, items };
+  }).filter((g) => g.items.length > 0);
+}
+function link(href: string, text: string): HTMLAnchorElement {
+  const a = el('a', undefined, text);
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  return a;
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -114,7 +157,8 @@ export function createShell(opts: ShellOptions): Shell {
   const titleRow = el('div', 'sh-row');
   const startBtn = button('Set sail', 'main', () => start(false));
   const newSeaBtn = button('New sea', 'quiet', () => start(true));
-  titleRow.append(startBtn, newSeaBtn);
+  const creditsBtn = button('Credits', 'quiet', () => openCredits('title'));
+  titleRow.append(startBtn, newSeaBtn, creditsBtn);
   title.appendChild(titleRow);
   title.addEventListener('click', () => start(false));
 
@@ -124,7 +168,8 @@ export function createShell(opts: ShellOptions): Shell {
   const resumeBtn = button('Resume', 'main', () => resume());
   const settingsBtn = button('Settings', '', () => go('settings'));
   const seedBtn = button('', 'quiet sh-seed', () => void copySeed());
-  pcol.append(el('h2', undefined, 'paused'), resumeBtn, settingsBtn, seedBtn);
+  const pauseCreditsBtn = button('Credits', '', () => openCredits('paused'));
+  pcol.append(el('h2', undefined, 'paused'), resumeBtn, settingsBtn, pauseCreditsBtn, seedBtn);
   pause.appendChild(pcol);
 
   // settings
@@ -182,6 +227,52 @@ export function createShell(opts: ShellOptions): Shell {
   scol.appendChild(backBtn);
   panel.appendChild(scol);
 
+  // credits (opened from title or pause; Esc / Back returns there)
+  let creditsFrom: 'title' | 'paused' = 'title';
+  const creditsLayer = mkLayer('sh-credits', 'Credits');
+  const creditsBack = button('Back', 'quiet', () => closeCredits());
+  const creditsScroll = el('div', 'sh-credits-scroll');
+  creditsScroll.tabIndex = 0; // keyboard scrolling (arrows, PgUp/PgDn, Space)
+  creditsScroll.setAttribute('aria-label', 'Credits');
+  creditsScroll.setAttribute('role', 'region');
+  const ccol = el('div', 'sh-credits-col');
+  ccol.append(
+    creditsBack,
+    el('h2', undefined, 'credits'),
+    el('p', 'sh-credits-lead', 'Sails is built on free works by generous people. Thank you to every author below.'),
+    el('p', 'sh-credits-code', 'Code and generated sounds: Sails'),
+  );
+  for (const g of creditGroups()) {
+    const sec = el('section', 'sh-credits-group');
+    sec.appendChild(el('h3', undefined, g.title));
+    const ul = el('ul');
+    for (const { c, changes } of g.items) {
+      const li = el('li');
+      const main = el('div', 'sh-cr-main');
+      main.appendChild(link(c.sourceUrl, c.title));
+      const meta = el('div', 'sh-cr-meta');
+      meta.append(el('span', undefined, `${c.author} · `), link(c.licenseUrl, c.license));
+      if (c.nc) meta.appendChild(el('span', 'sh-cr-nc', ' · non-commercial'));
+      li.append(main, meta);
+      if (changes.length) li.appendChild(el('div', 'sh-cr-mod', `Modified: ${changes.join(', ')}`));
+      ul.appendChild(li);
+    }
+    sec.appendChild(ul);
+    ccol.appendChild(sec);
+  }
+  creditsScroll.appendChild(ccol);
+  creditsLayer.appendChild(creditsScroll);
+  function openCredits(from: 'title' | 'paused'): void {
+    if (state !== from) return;
+    creditsFrom = from;
+    creditsScroll.scrollTop = 0;
+    go('credits');
+  }
+  function closeCredits(): void {
+    if (state !== 'credits') return;
+    go(creditsFrom, creditsFrom === 'title' ? creditsBtn : pauseCreditsBtn);
+  }
+
   // hints + toast
   const hints = el('p', 'sh-hints', HINT_TEXT);
   hints.setAttribute('aria-hidden', 'true');
@@ -218,16 +309,17 @@ export function createShell(opts: ShellOptions): Shell {
     seedBtn.setAttribute('aria-label', `Copy seed ${opts.getSeed()}`);
   }
 
-  function go(next: ShellState): void {
+  function go(next: ShellState, focusOverride?: HTMLElement): void {
     state = next;
     loading.classList.toggle('on', next === 'loading');
     title.classList.toggle('on', next === 'title');
     pause.classList.toggle('on', next === 'paused');
     panel.classList.toggle('on', next === 'settings');
+    creditsLayer.classList.toggle('on', next === 'credits');
     if (next === 'paused') renderSeed();
-    const focus = next === 'title' ? startBtn : next === 'paused' ? resumeBtn : next === 'settings' ? backBtn : null;
+    const focus = next === 'title' ? startBtn : next === 'paused' ? resumeBtn : next === 'settings' ? backBtn : next === 'credits' ? creditsScroll : null;
     // Wait a frame: hidden layers become focusable only once visible.
-    if (focus) requestAnimationFrame(() => focus.focus({ preventScroll: true }));
+    if (focusOverride ?? focus) requestAnimationFrame(() => (focusOverride ?? focus)!.focus({ preventScroll: true }));
     else (document.activeElement as HTMLElement | null)?.blur();
   }
   function showHints(): void {
@@ -262,6 +354,7 @@ export function createShell(opts: ShellOptions): Shell {
       if (state === 'playing') doPause();
       else if (state === 'paused') resume();
       else if (state === 'settings') go('paused');
+      else if (state === 'credits') closeCredits();
       else return;
       e.preventDefault();
     } else if ((e.code === 'Enter' || e.code === 'Space') && state === 'title') {
@@ -285,6 +378,7 @@ export function createShell(opts: ShellOptions): Shell {
       if (state !== 'loading') return;
       renderTitle();
       go('title');
+      if (new URLSearchParams(location.search).has('credits')) openCredits('title'); // dev: open on load
     },
     begin() { this.ready(); start(false); },
     get state() { return state; },
