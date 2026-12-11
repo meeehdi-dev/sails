@@ -1,5 +1,6 @@
 // PURE (no three import). Gerstner wave table shared by the CPU (boat, camera) and the GPU (water.vert.glsl).
 // If you change the maths here, change src/shaders/water.vert.glsl too.
+import { SHORE } from '../world/shore.ts';
 
 /** [direction angle, wavelength, amplitude, steepness] */
 export const WAVES: readonly (readonly [number, number, number, number])[] = [
@@ -35,6 +36,50 @@ export function wavePhase(ox: number, oz: number, t: number, out: { [i: number]:
   }
 }
 
+// ---- calm field: wave amplitude multiplier near islands (GLSL mirror: water.vert.glsl, evaluated at the rest position) ----
+export const CALM_MAX = 12;
+/** Multiplier at the waterline; 1 from CALM_RANGE m off the shore. */
+export const CALM_MIN = 0.12;
+export const CALM_RANGE = 140;
+/** Only islands whose waterline is within this of the boat become sources (calm is 1 beyond CALM_RANGE of their shore). */
+const CALM_SELECT = 250;
+/** Sources as (x, z, waterline radius): world coordinates (CPU) and local = world - origin (the uCalm uniform, flat vec3[]). */
+const CALM_W = new Float64Array(CALM_MAX * 3);
+export const CALM_L = new Float32Array(CALM_MAX * 3);
+const CALM_D = new Float64Array(CALM_MAX); // selection scratch: distance to the waterline
+let calmN = 0;
+/** Value for the uCalmN uniform (kept in sync with CALM_L by setCalmSources). */
+export const calmCount = (): number => calmN;
+
+/** Keep the nearest (<= CALM_MAX) islands within CALM_SELECT of (cx, cz). `r` is the gen radius. Allocation-free. */
+export function setCalmSources(islands: readonly { x: number; z: number; r: number }[], cx: number, cz: number, ox: number, oz: number): void {
+  calmN = 0;
+  for (let i = 0; i < islands.length; i++) {
+    const o = islands[i]!, R = o.r * SHORE, d = Math.max(0, Math.hypot(cx - o.x, cz - o.z) - R);
+    if (d > CALM_SELECT) continue;
+    let k: number;
+    if (calmN < CALM_MAX) k = calmN++;
+    else if (d < CALM_D[CALM_MAX - 1]!) k = CALM_MAX - 1;
+    else continue;
+    for (; k > 0 && CALM_D[k - 1]! > d; k--) { CALM_D[k] = CALM_D[k - 1]!; CALM_W.copyWithin(k * 3, (k - 1) * 3, k * 3); }
+    CALM_D[k] = d; CALM_W[k * 3] = o.x; CALM_W[k * 3 + 1] = o.z; CALM_W[k * 3 + 2] = R;
+  }
+  for (let k = 0; k < calmN; k++) {
+    CALM_L[k * 3] = CALM_W[k * 3]! - ox; CALM_L[k * 3 + 1] = CALM_W[k * 3 + 1]! - oz; CALM_L[k * 3 + 2] = CALM_W[k * 3 + 2]!;
+  }
+}
+
+/** Amplitude multiplier in [CALM_MIN, 1] at (x, z): smoothstep on the distance to the nearest waterline circle. `src` = CALM_W (world) or CALM_L (local). */
+export function calmAt(x: number, z: number, local = false): number {
+  const src = local ? CALM_L : CALM_W;
+  let c = 1;
+  for (let j = 0; j < calmN; j++) {
+    const t = Math.min(1, Math.max(0, (Math.hypot(x - src[j * 3]!, z - src[j * 3 + 1]!) - src[j * 3 + 2]!) / CALM_RANGE));
+    c = Math.min(c, CALM_MIN + (1 - CALM_MIN) * t * t * (3 - 2 * t));
+  }
+  return c;
+}
+
 /** Global wave strength (debug slider); mirrored into the uWaveStr uniform. */
 export const waveParams = { strength: 1 };
 
@@ -57,8 +102,9 @@ export function makeWaveSample(): WaveSample {
  */
 export function gerstner(bx: number, bz: number, t: number, out: WaveSample, strength = waveParams.strength, phase?: ArrayLike<number>): void {
   let dx = 0, dz = 0, dy = 0;
+  const calm = calmAt(bx, bz, phase !== undefined); // GLSL: calm at `base`; its (slow) gradient is ignored in the normals
   for (let i = 0; i < WAVE_COUNT; i++) {
-    const wx = WA[i * 4]!, wz = WA[i * 4 + 1]!, k = WA[i * 4 + 2]!, a = WA[i * 4 + 3]! * strength;
+    const wx = WA[i * 4]!, wz = WA[i * 4 + 1]!, k = WA[i * 4 + 2]!, a = WA[i * 4 + 3]! * strength * calm;
     const omega = WB[i * 2]!, q = WB[i * 2 + 1]!;
     const ph = phase ? k * (wx * bx + wz * bz) + phase[i]! : k * (wx * bx + wz * bz) - omega * t; // GLSL: k*dot(dir,local)+uWP[i]
     const c = Math.cos(ph);

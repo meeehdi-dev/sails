@@ -10,7 +10,7 @@ import { createChaseCamera } from './camera.ts';
 import { DEFAULT_PITCH, createInput } from './input.ts';
 import { createOcean } from './ocean/ocean.ts';
 import { packWake, pushWake, createWake } from './ocean/wake.ts';
-import { WP, waveHeight, wavePhase } from './ocean/waves.ts';
+import { WP, calmCount, setCalmSources, waveHeight, wavePhase } from './ocean/waves.ts';
 import { parseParams } from './params.ts';
 import { createRenderer } from './render/renderer.ts';
 import { createZoo } from './render/zoo.ts';
@@ -21,7 +21,7 @@ import { createDebugUI } from './ui/debug.ts';
 import { createShell } from './ui/shell.ts';
 import { G, NOISE_PERIOD, TIME_PERIOD } from './uniforms.ts';
 import { createIslands } from './world/islands.ts';
-import { nearestIsland } from './world/query.ts';
+import { liveIslands, nearestIsland } from './world/query.ts';
 import { createWildlife, type Wildlife } from './wildlife/wildlife.ts';
 import { parseSpecies } from './wildlife/spawn.ts';
 import { createOrigin, rebase, recenter, type Shift } from './world/origin.ts';
@@ -198,6 +198,7 @@ function frame(now: number): void {
   if (rebase(origin, boat.x, boat.z, shift)) { cam.shift(shift.x, shift.z); islands.reposition(); }
   const ox = origin.x, oz = origin.z;
   wavePhase(ox, oz, T, WP);
+  setCalmSources(liveIslands(), boat.x, boat.z, ox, oz); ocean.setCalmCount(calmCount()); // calm water near islands (CPU + uCalm)
   G.uTime.value = T % TIME_PERIOD; // noise/animation clock; shuffles once an hour (see noise.glsl)
   G.uNoiseOff.value.set(mod(ox, NOISE_PERIOD), mod(oz, NOISE_PERIOD));
   pushWake(wake, boat.x, boat.z, boat.yaw, boat.speed, T);

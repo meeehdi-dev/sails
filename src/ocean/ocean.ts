@@ -5,7 +5,7 @@ import { NEAR, FAR } from '../render/renderer.ts';
 import { WATER_F, WATER_V } from '../shaders/index.ts';
 import type { Quality } from '../settings.ts';
 import { G } from '../uniforms.ts';
-import { WA, WB, WP } from './waves.ts';
+import { CALM_L, WA, WB, WP } from './waves.ts';
 import { WAKE_N } from './wake.ts';
 
 const SIZE = 400, SEGMENTS = 200;
@@ -17,6 +17,8 @@ export interface Ocean {
   wake: Float32Array;
   /** Follow the boat (LOCAL coordinates), snapped to the grid step (divides the rebase, so facets never swim). */
   follow(x: number, z: number): void;
+  /** Number of valid uCalm entries (see setCalmSources). */
+  setCalmCount(n: number): void;
   /** low = coarser grid + opaque water (no under pass); otherwise the full grid. Disposes the replaced geometry. */
   setQuality(q: Quality): void;
 }
@@ -25,12 +27,13 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
   const wake = new Float32Array(WAKE_N * 4);
   const oceanC = new Vector2();
   const uUnder = { value: 1 };
+  const uCalmN = { value: 0 };
   let segments = SEGMENTS, step = SIZE / segments;
   const mesh = new Mesh(
     new PlaneGeometry(SIZE, SIZE, SEGMENTS, SEGMENTS).rotateX(-Math.PI / 2),
     new ShaderMaterial({
       uniforms: {
-        ...G, uWA: { value: WA }, uWB: { value: WB }, uWP: { value: WP }, uWake: { value: wake }, uOceanC: { value: oceanC },
+        ...G, uWA: { value: WA }, uWB: { value: WB }, uWP: { value: WP }, uCalm: { value: CALM_L }, uCalmN, uWake: { value: wake }, uOceanC: { value: oceanC },
         tUnder: { value: underRT.texture }, tDepth: { value: underRT.depthTexture },
         uNF: { value: new Vector2(NEAR, FAR) }, uUnder,
       },
@@ -58,6 +61,7 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
       mesh.geometry = new PlaneGeometry(SIZE, SIZE, n, n).rotateX(-Math.PI / 2);
       segments = n; step = SIZE / n; // step still divides the origin rebase
     },
+    setCalmCount(n) { uCalmN.value = n; },
     follow(x, z) {
       mesh.position.set(Math.round(x / step) * step, 0, Math.round(z / step) * step);
       oceanC.set(mesh.position.x, mesh.position.z);

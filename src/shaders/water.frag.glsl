@@ -1,6 +1,6 @@
 uniform vec4 uWake[32]; uniform vec2 uOceanC,uRes,uNF,uNoiseOff; uniform sampler2D tUnder,tDepth;  // uNoiseOff: origin mod 16384 (see noise.glsl)
 uniform float uUnder; uniform float uTransp,uScatter,uSparkle,uCrest,uFacets,uRefr;
-varying vec3 vW; varying vec2 vB; varying float vH; varying float vJ; varying vec3 vNs;
+varying vec3 vW; varying vec2 vB; varying float vH; varying float vJ; varying vec3 vNs; varying float vCalm;
 const vec3 DEEP=vec3(0.05,0.24,0.42), SHAL=vec3(0.16,0.62,0.68), CLEAR=vec3(0.42,0.88,0.80), FOAM=vec3(0.95,0.98,1.0), TEAL=vec3(0.55,0.92,0.88);
 float eyeZ(float d){ float z=d*2.0-1.0; return 2.0*uNF.x*uNF.y/((uNF.y+uNF.x)-z*(uNF.y-uNF.x)); }
 // lace mask in 0..1: domain-warped voronoi cell edges (0 on edges) + fbm breakup. Foam shows where tex < amount,
@@ -70,6 +70,7 @@ void main(){
   float tip=smoothstep(0.3,0.45,vH)*(1.0-smoothstep(0.85,1.0,vH));               // a stripe below the crest line
   float graze=1.0-smoothstep(0.12,0.3,V.y);                                      // light only reaches the eye through waves seen side-on
   float thin=face*tip*graze*(0.75+0.25*fbm3(nb*0.5+uTime*0.1))                         // organic breakup of the band edge
+            *smoothstep(0.3,0.7,vCalm)                                             // calm water: no light through ripples
             *(1.0-smoothstep(45.0,80.0,length(cameraPosition-vW)));             // far crests would merge into flat strips
   vec3 sunT=uSunCol/max(max(uSunCol.r,max(uSunCol.g,uSunCol.b)),0.001);
   // back-lit: the sun is behind the wave as seen from the camera (horizontal directions, so a low sun works)
@@ -100,7 +101,7 @@ void main(){
   // crest: lace where the surface folds (Jacobian) near the top; solid-ish caps only on the sharpest folds
   // amount rises steeply toward the fold, so the crest core goes solid and only its fringe is lace
   float cf=uCrest*(pow(smoothstep(0.95,0.45,vJ),2.0)*1.1+smoothstep(0.6,1.1,vH)*0.25)*smoothstep(0.3,0.65,vH)
-          *smoothstep(0.4,0.7,fbm3(nb*0.12+vec2(uTime*0.02,0.0)));                  // patchy: not every crest breaks
+          *smoothstep(0.4,0.7,fbm3(nb*0.12+vec2(uTime*0.02,0.0)))*smoothstep(0.4,0.8,vCalm);                  // patchy: not every crest breaks
   float foam=step(tex,cf);
   // shoreline / hull intersection: a thin solid lip plus one sparse lace ring that rolls in; kept narrow so gentle shelves don't turn white
   float sh=clamp(1.0-th0/0.35,0.0,1.0);

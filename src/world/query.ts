@@ -10,6 +10,9 @@ let live: readonly IslandInfo[] = [];
 /** islands.ts publishes its live set here. */
 export function setLiveIslands(list: readonly IslandInfo[]): void { live = list; }
 
+/** The live set (do not mutate). */
+export const liveIslands = (): readonly IslandInfo[] => live;
+
 /** Nearest island to (x, z) within NEAREST_RANGE of its shoreline; false (out untouched) when none. */
 export function nearestIsland(x: number, z: number, out: NearestIsland): boolean {
   let best: IslandInfo | null = null, bestD = NEAREST_RANGE, bestC = 0;
