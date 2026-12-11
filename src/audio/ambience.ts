@@ -28,12 +28,15 @@ const REF_LUFS = -26, MAX_COMP = 4;
 /** Max gains (before the bus): the bed loops are ~-28 LUFS, so these lift them to about -24. */
 export const BED_GAIN = 1.6, SHORE_GAIN = 1.2, LIFE_GAIN = 1.4;
 const BASE = { rope: 0.5, flap: 0.7, small: 0.7, big: 0.9, gull: 0.45, fish: 0.5, whale: 0.9 } as const;
+/** Bed field: N mono emitters on the water, anchored in WORLD space (so the boat sails past them), re-placed when left behind. */
+const EMITTERS = 4, EM_MIN = 25, EM_MAX = 40, EM_FAR = 55, EM_DRIFT = 0.4, EM_GAIN = 0.5; // 4 decorrelated sources at 0.5 sum to the old stereo bed's power
 const TICK = 0.1, DAY_SECONDS = 240, BED_FADE = 8;
 const RING = 16;
 const EV = ['fishJump', 'splash', 'dolphinJump', 'dolphinBreath', 'gullCall', 'whaleBlow', 'whaleSong', 'whaleSighted'] as const;
 
-interface Slot { names: string[]; cur: Bed | null; idx: number; mix: GainNode | null; loading: boolean }
-interface Bed { src: AudioBufferSourceNode; fade: GainNode }
+/** `mix[i]` feeds emitter i of the bed field. */
+interface Slot { names: string[]; cur: Bed | null; idx: number; mix: GainNode[]; loading: boolean }
+interface Bed { srcs: AudioBufferSourceNode[]; fades: GainNode[] }
 interface Pan { p: PannerNode; g: GainNode; src: AudioBufferSourceNode }
 
 const entries = (category: string): string[] => Object.keys(catalog.audio).filter((k) => catalog.audio[k]!.category === category);
@@ -56,13 +59,17 @@ export function createAmbience(audio: AudioEngine, nearest: (x: number, z: numbe
   const quietSched = createQuiet(rng), triggers = createTriggers(rng), trig = makeTriggerOut();
   const cross: Pair = { a: 1, b: 0 }, near: NearestIsland = { dist: 0, shoreX: 0, shoreZ: 0, centerX: 0, centerZ: 0, radius: 0, hasTrees: false, treesX: 0, treesZ: 0 };
   const bufs = new Map<string, AudioBuffer>();
-  const day: Slot = { names: entries('sea_ambience'), cur: null, idx: 0, mix: null, loading: false };
-  const night: Slot = { names: entries('night_ambience'), cur: null, idx: 0, mix: null, loading: false };
+  const day: Slot = { names: entries('sea_ambience'), cur: null, idx: 0, mix: [], loading: false };
+  const night: Slot = { names: entries('night_ambience'), cur: null, idx: 0, mix: [], loading: false };
   const shoreNames = entries('shore_waves'), birdNames = entries('birds_day'), cicadaNames = entries('cicadas_night');
   const oneShots = ['sail_flap', 'rope_creak', 'splash_small', 'splash_big', 'seagull', 'fish_jump', 'whale'];
 
   let g: Graph | null = null, started = false, shore: Pan | null = null, birds: Pan | null = null, cicadas: Pan | null = null;
   let wet: GainNode | null = null, noise: AudioBuffer | null = null;
+  // emitters: panner + dip gain (ducks while it is moved), world position, drift velocity, pending move time
+  const emP: PannerNode[] = [], emG: GainNode[] = [];
+  const emX = new Float64Array(EMITTERS), emZ = new Float64Array(EMITTERS), emVX = new Float64Array(EMITTERS), emVZ = new Float64Array(EMITTERS), emMove = new Float64Array(EMITTERS).fill(-1);
+  let emReady = false, lastOx = NaN, lastOz = NaN;
   let acc = 0, sinceRot = 0, wasQuiet = false;
   // ring buffer of wildlife events (world coordinates)
   const rType = new Int8Array(RING), rX = new Float64Array(RING), rY = new Float64Array(RING), rZ = new Float64Array(RING), rS = new Float64Array(RING);
@@ -78,21 +85,27 @@ export function createAmbience(audio: AudioEngine, nearest: (x: number, z: numbe
     try { return await audio.loadBuffer(e.url); } catch (err) { console.warn('ambience: failed to load', name, err); return null; }
   };
 
-  function loopInto(buf: AudioBuffer, dest: AudioNode, fadeIn: number): Bed {
-    const c = g!.ctx;
-    const fade = c.createGain(); fade.gain.value = 0;
-    fade.gain.setTargetAtTime(1, c.currentTime, fadeIn / 3);
-    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
-    src.connect(fade); fade.connect(dest);
-    src.start(0, Math.random() * buf.duration);
-    return { src, fade };
+  function loopInto(buf: AudioBuffer, dests: readonly GainNode[], fadeIn: number): Bed {
+    const c = g!.ctx, bed: Bed = { srcs: [], fades: [] };
+    for (const dest of dests) { // one source per emitter, each at its own offset: they decorrelate
+      const fade = c.createGain(); fade.gain.value = 0;
+      fade.gain.setTargetAtTime(1, c.currentTime, fadeIn / 3);
+      const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+      src.connect(fade); fade.connect(dest);
+      src.start(0, ((bed.srcs.length + Math.random()) / dests.length) * buf.duration);
+      bed.srcs.push(src); bed.fades.push(fade);
+    }
+    return bed;
   }
 
   function stopBed(b: Bed): void {
     const c = g!.ctx;
-    b.fade.gain.setTargetAtTime(0, c.currentTime, BED_FADE / 3);
-    b.src.stop(c.currentTime + BED_FADE + 1);
-    b.src.onended = () => { b.src.disconnect(); b.fade.disconnect(); };
+    b.srcs.forEach((src, i) => {
+      const fade = b.fades[i]!;
+      fade.gain.setTargetAtTime(0, c.currentTime, BED_FADE / 3);
+      src.stop(c.currentTime + BED_FADE + 1);
+      src.onended = () => { src.disconnect(); fade.disconnect(); };
+    });
   }
 
   function panLoop(buf: AudioBuffer): Pan {
@@ -111,7 +124,7 @@ export function createAmbience(audio: AudioEngine, nearest: (x: number, z: numbe
     try {
       slot.idx = (slot.idx + 1) % slot.names.length;
       const buf = await loadFresh(slot.names[slot.idx]!); // not cached: only the playing one stays decoded
-      if (!buf || !g || !slot.mix) return;
+      if (!buf || !g || !slot.mix.length) return;
       const old = slot.cur;
       slot.cur = loopInto(buf, slot.mix, BED_FADE);
       if (old) stopBed(old);
@@ -137,8 +150,14 @@ export function createAmbience(audio: AudioEngine, nearest: (x: number, z: numbe
 
   function init(c: AudioContext): Graph {
     const gr = g!;
-    day.mix = c.createGain(); night.mix = c.createGain(); day.mix.gain.value = 0; night.mix.gain.value = 0;
-    day.mix.connect(gr.ambience); night.mix.connect(gr.ambience);
+    for (let i = 0; i < EMITTERS; i++) {
+      const p = c.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 30; p.rolloffFactor = 0.3;
+      p.channelCount = 1; p.channelCountMode = 'explicit'; // explicit mono downmix of the stereo bed
+      const dip = c.createGain(); dip.gain.value = 1;
+      dip.connect(p); p.connect(gr.ambience);
+      for (const s of [day, night]) { const m = c.createGain(); m.gain.value = 0; m.connect(dip); s.mix.push(m); }
+      emP.push(p); emG.push(dip);
+    }
     noise = makeNoiseBuffer(c, 3, 'pink');
     // Reverb-ish tail: exponentially decaying, softly low-passed noise (a "water" send), 3.5 s.
     const len = Math.floor(c.sampleRate * 3.5), ir = c.createBuffer(2, len, c.sampleRate);
@@ -229,12 +248,41 @@ export function createAmbience(audio: AudioEngine, nearest: (x: number, z: numbe
     }
   }
 
+  /** Pick a spot 25-40 m from the boat, biased ahead of it (so the field is sailed through). */
+  function place(i: number, boat: BoatState, ang: number): void {
+    const r = EM_MIN + rng() * (EM_MAX - EM_MIN), a = ang + (rng() - 0.5) * 0.6;
+    emX[i] = boat.x + Math.cos(a) * r; emZ[i] = boat.z + Math.sin(a) * r;
+    const d = rng() * Math.PI * 2;
+    emVX[i] = Math.cos(d) * EM_DRIFT * (0.3 + rng()); emVZ[i] = Math.sin(d) * EM_DRIFT * (0.3 + rng());
+  }
+
+  function moveEmitters(boat: BoatState, ox: number, oz: number, t: number): void {
+    const tc = ox === lastOx && oz === lastOz ? 0.1 : 0; // a floating-origin rebase: jump, don't glide
+    lastOx = ox; lastOz = oz;
+    const heading = Math.atan2(-Math.cos(boat.yaw), -Math.sin(boat.yaw)); // forward = (-sin yaw, -cos yaw)
+    for (let i = 0; i < EMITTERS; i++) {
+      if (!emReady) { place(i, boat, ((i + rng()) * Math.PI * 2) / EMITTERS); setPos(emP[i]!, emX[i]! - ox, 0.5, emZ[i]! - oz, t, 0); continue; }
+      if (emMove[i]! >= 0) { // ducked: jump to the new spot, then fade back in
+        if (t < emMove[i]!) continue;
+        emMove[i] = -1; setPos(emP[i]!, emX[i]! - ox, 0.5, emZ[i]! - oz, t, 0); emG[i]!.gain.setTargetAtTime(1, t, 0.3); continue;
+      }
+      emX[i] = emX[i]! + emVX[i]! * TICK; emZ[i] = emZ[i]! + emVZ[i]! * TICK;
+      const dx = emX[i]! - boat.x, dz = emZ[i]! - boat.z;
+      if (dx * dx + dz * dz > EM_FAR * EM_FAR) { place(i, boat, heading); emG[i]!.gain.setTargetAtTime(0, t, 0.1); emMove[i] = t + 0.5; continue; }
+      setPos(emP[i]!, emX[i]! - ox, 0.5, emZ[i]! - oz, t, tc);
+    }
+    emReady = true;
+  }
+
   function tick(boat: BoatState, nightF: number, ox: number, oz: number, quiet: boolean): void {
     const c = g!.ctx, t = c.currentTime;
     crossfade(nightF, cross);
     const q = quiet ? QUIET_GAIN : 1;
-    day.mix!.gain.setTargetAtTime(BED_GAIN * cross.a * q, t, 1.2);
-    night.mix!.gain.setTargetAtTime(BED_GAIN * cross.b * q, t, 1.2);
+    moveEmitters(boat, ox, oz, t);
+    for (let i = 0; i < EMITTERS; i++) {
+      day.mix[i]!.gain.setTargetAtTime(BED_GAIN * EM_GAIN * cross.a * q, t, 1.2);
+      night.mix[i]!.gain.setTargetAtTime(BED_GAIN * EM_GAIN * cross.b * q, t, 1.2);
+    }
     const isl = nearest(boat.x, boat.z, near);
     const sg = isl ? shoreGain(near.dist) : 0, lg = isl ? lifeGain(near.dist, near.hasTrees) : 0;
     if (shore) {

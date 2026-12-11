@@ -36,6 +36,10 @@ function startLoop(ctx: BaseAudioContext, buf: AudioBuffer): AudioBufferSourceNo
   return src;
 }
 
+function setXYZ(p: PannerNode, x: number, y: number, z: number, t: number): void {
+  p.positionX.setTargetAtTime(x, t, 0.05); p.positionY.setTargetAtTime(y, t, 0.05); p.positionZ.setTargetAtTime(z, t, 0.05);
+}
+
 export interface Layers { update(s: AudioState, dt: number): void; dispose(): void }
 
 /** Wind + water layers, all connected to `bus`. Nodes are created once; update() only schedules params. */
@@ -50,27 +54,34 @@ export function createLayers(ctx: AudioContext, bus: AudioNode): Layers {
   };
   const gain = (v: number): GainNode => { const g = mk(ctx.createGain()); g.gain.value = v; return g; };
 
-  // Wind: pink → bandpass → lowpass → gain → slow-panned stereo.
+  // Every layer goes through a positioned panner (local space, same as the listener). The noise is decorrelated per layer.
+  const panner = (ref: number, roll: number): PannerNode => {
+    const p = mk(ctx.createPanner());
+    p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll;
+    p.connect(bus);
+    return p;
+  };
+
+  // Wind at the sail: pink → bandpass → lowpass → gain → panner (mast head).
   const windSrc = startLoop(ctx, pink); srcs.push(windSrc);
   const windBand = filter('bandpass', 400, 0.4), windLow = filter('lowpass', 2000, 0.5), windGain = gain(0);
-  const windPan = mk(ctx.createStereoPanner());
-  windSrc.connect(windBand); windBand.connect(windLow); windLow.connect(windGain); windGain.connect(windPan); windPan.connect(bus);
-  // Whistle: narrow band of the same noise at a different offset.
+  const windPan = panner(12, 0.5);
+  windSrc.connect(windBand); windBand.connect(windLow); windLow.connect(windGain); windGain.connect(windPan);
+  // Whistle: narrow band of the same noise at a different offset, same position.
   const whSrc = startLoop(ctx, pink); srcs.push(whSrc);
   const whBand = filter('bandpass', 1500, 9), whGain = gain(0);
-  whSrc.connect(whBand); whBand.connect(whGain); whGain.connect(bus);
+  whSrc.connect(whBand); whBand.connect(whGain); whGain.connect(windPan);
 
   // Hull wash at the bow.
   const washSrc = startLoop(ctx, pink); srcs.push(washSrc);
   const washBand = filter('bandpass', 600, 0.6), washLow = filter('lowpass', 2500, 0.5), washGain = gain(0);
-  const washPan = mk(ctx.createPanner());
-  washPan.panningModel = 'HRTF'; washPan.distanceModel = 'inverse'; washPan.refDistance = 6; washPan.rolloffFactor = 0.8;
-  washSrc.connect(washBand); washBand.connect(washLow); washLow.connect(washGain); washGain.connect(washPan); washPan.connect(bus);
+  const washPan = panner(6, 0.8);
+  washSrc.connect(washBand); washBand.connect(washLow); washLow.connect(washGain); washGain.connect(washPan);
 
-  // Distant sea bed: low rolling brown noise.
+  // Sea rumble: low rolling brown noise under the hull.
   const seaSrc = startLoop(ctx, brown); srcs.push(seaSrc);
-  const seaLow = filter('lowpass', 250, 0.7), seaGain = gain(0);
-  seaSrc.connect(seaLow); seaLow.connect(seaGain); seaGain.connect(bus);
+  const seaLow = filter('lowpass', 250, 0.7), seaGain = gain(0), seaPan = panner(12, 0.5);
+  seaSrc.connect(seaLow); seaLow.connect(seaGain); seaGain.connect(seaPan);
 
   const wp: WindParams = { gain: 0, bandFreq: 0, lowFreq: 0, whistleGain: 0, whistleFreq: 0 };
   const hp: WashParams = { gain: 0, freq: 0 };
@@ -90,16 +101,15 @@ export function createLayers(ctx: AudioContext, bus: AudioNode): Layers {
     windGain.gain.setTargetAtTime(wp.gain * g, t, TC);
     windBand.frequency.setTargetAtTime(wp.bandFreq * (1 + 0.15 * gust), t, TC);
     windLow.frequency.setTargetAtTime(wp.lowFreq, t, TC);
-    windPan.pan.setTargetAtTime(0.35 * Math.sin(clock * 0.13) + 0.15 * Math.sin(clock * 0.31), t, 0.5);
+    setXYZ(windPan, s.x, s.y + 6, s.z, t);
+    setXYZ(seaPan, s.x, s.y - 1, s.z, t);
     whGain.gain.setTargetAtTime(wp.whistleGain * Math.max(0, 0.5 + gust), t, TC);
     whBand.frequency.setTargetAtTime(wp.whistleFreq * (1 + 0.1 * Math.sin(clock * 0.2)), t, TC);
 
     washGain.gain.setTargetAtTime(hp.gain, t, 0.15);
     washBand.frequency.setTargetAtTime(hp.freq, t, TC);
     const bx = s.x + s.fx * 2.2, bz = s.z + s.fz * 2.2;
-    washPan.positionX.setTargetAtTime(bx, t, 0.05);
-    washPan.positionY.setTargetAtTime(s.y, t, 0.05);
-    washPan.positionZ.setTargetAtTime(bz, t, 0.05);
+    setXYZ(washPan, bx, s.y, bz, t);
 
     // Slow swells: two incommensurate sines scaled by wave height.
     const swell = 0.5 + 0.5 * Math.sin(clock * 0.21) * (0.6 + 0.4 * Math.sin(clock * 0.067));

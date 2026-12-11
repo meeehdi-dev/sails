@@ -8,6 +8,7 @@ export type MusicCommand =
 export const FIRST_DELAY: readonly [number, number] = [45, 120];
 export const SILENCE: readonly [number, number] = [60, 240];
 export const FADE_IN = 3;
+export const START_FADE_IN = 6;
 export const FADE_OUT = 5;
 export const AMBIENT_WEIGHT = 0.3;
 export const STINGER_COOLDOWN = 20 * 60;
@@ -22,6 +23,8 @@ export function moodForHour(hour: number): 'day' | 'sunset' | 'night' {
 }
 
 export interface MusicDirector {
+  /** The player starts sailing: immediately picks a track for the hour (6 s fade-in) unless one is playing; no first delay. */
+  start(now: number, hour: number): MusicCommand | null;
   update(now: number, hour: number, quiet: boolean): MusicCommand | null;
   /** The element finished (or failed): start the silence before the next track. */
   onEnded(): void;
@@ -58,6 +61,14 @@ export function createMusicDirector(tracks: readonly MusicTrack[], rng: () => nu
   }
 
   return {
+    start(now, hour) {
+      lastNow = now;
+      if (playing) return null;
+      const t = pick(moodForHour(hour));
+      if (!t) { nextAt = now + between(SILENCE); return null; }
+      const c = begin(t, now);
+      return { ...c, fadeIn: START_FADE_IN } as MusicCommand;
+    },
     update(now, hour, quiet) {
       lastNow = now;
       if (nextAt < 0) nextAt = now + between(FIRST_DELAY);

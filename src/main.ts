@@ -60,6 +60,7 @@ const model = createBoatModel(r.scene);
 const boat = createBoat(start.x, start.z, start.yaw);
 const wake = createWake();
 const input = createInput(r.gl.domElement, params.pitch ?? DEFAULT_PITCH);
+if (params.dist !== null) input.camDist = params.dist; // ?dist=<m>: orbit distance
 input.orbitYaw = params.camyaw ?? 0; // ?camyaw=<rad>: fixed orbit for screenshots
 const cam = createChaseCamera(r.camera, start.yaw);
 const clock = { hour: start.hour, auto: params.hour === null };
@@ -116,12 +117,27 @@ function begin(): void {
   started = true;
   if (!wildlife) {
     const wq = new URLSearchParams(location.search);
-    wildlife = createWildlife(r.scene, { nearestIsland, force: parseSpecies(wq.get('wildlife')), rate: Number(wq.get('wildlifeRate')) || 1, warm: Number(wq.get('warm') ?? 8) });
+    wildlife = createWildlife(r.scene, { nearestIsland, getSeed: () => seed, force: parseSpecies(wq.get('wildlife')), rate: Number(wq.get('wildlifeRate')) || 1, warm: Number(wq.get('warm') ?? 8) });
     wildlife.onEvent((e) => { ambience.onWildlife(e); if (e.type === 'whaleSighted') musicStinger('whale'); });
   }
   autosave.start();
+  startMusic();
 }
-const unlock = (): void => { void audio.unlock().then(() => ambience.start()).catch(() => {}); };
+// Music begins only once sailing has started AND audio is unlocked (else the director would wait for a track that never plays).
+let musicStarted = false;
+function startMusic(): void {
+  if (musicStarted || !started || audio.graph()?.ctx.state !== 'running') return;
+  musicStarted = true;
+  musicT = 0; musicNext = 1;
+  runMusic(music.start(musicT, clock.hour));
+}
+const unlock = (): void => {
+  void audio.unlock().then(() => { ambience.start(); startMusic(); if (audio.graph()?.ctx.state === 'running') removeGestures(); }).catch(() => {});
+};
+// The first gesture of any kind unlocks audio (ambience plays on the title); listeners stay until the context is actually running.
+const GESTURES = ['pointerdown', 'keydown', 'wheel'] as const;
+const removeGestures = (): void => { for (const e of GESTURES) window.removeEventListener(e, unlock, true); };
+for (const e of GESTURES) window.addEventListener(e, unlock, true);
 
 const shell = createShell({
   initialSettings: settings,
@@ -160,7 +176,7 @@ function frame(now: number): void {
   const title = shell.state === 'title' || shell.state === 'loading';
   input.enabled = playing;
   input.cameraEnabled = playing || title; // the title lets you look around the boat
-  if (playing) {
+  if (playing && musicStarted) {
     musicT += dt;
     if (musicT >= musicNext) { musicNext = musicT + 1; runMusic(music.update(musicT, clock.hour, ambience.quiet)); }
   }
@@ -208,7 +224,7 @@ function frame(now: number): void {
   a.windStrength = 0.5; a.night = sky.env.lampFade; // wind isn't exposed by the physics: gentle constant
   a.x = boat.x - ox; a.y = model.group.position.y; a.z = boat.z - oz;
   a.fx = -Math.sin(boat.yaw); a.fz = -Math.cos(boat.yaw);
-  if (playing) { audio.update(a, dt); ambience.update(dt, boat, sky.env.lampFade, ox, oz); }
+  if (playing || title) { audio.update(a, dt); ambience.update(dt, boat, sky.env.lampFade, ox, oz); } // before unlock both no-op
   const cp = r.camera.position;
   r.camera.getWorldDirection(fwd);
   audio.setListener(cp.x, cp.y, cp.z, fwd.x, fwd.y, fwd.z, r.camera.up.x, r.camera.up.y, r.camera.up.z);

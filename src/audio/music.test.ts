@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMusicDirector, moodForHour, type Mood, type MusicCommand, type MusicTrack } from './music.ts';
+import { START_FADE_IN, createMusicDirector, moodForHour, type Mood, type MusicCommand, type MusicTrack } from './music.ts';
 
 const mk = (mood: Mood, i: number, dur = 100): MusicTrack => ({ url: `${mood}${i}`, mood, title: '', author: '', durationSec: dur });
 const TRACKS = [mk('day', 1), mk('day', 2), mk('day', 3), mk('sunset', 1), mk('night', 1), mk('night', 2), mk('ambient', 1), mk('stinger', 1)];
@@ -93,4 +93,22 @@ test('deterministic with the same seed; empty list is safe', () => {
   assert.deepEqual(a, b);
   assert.equal(run(createMusicDirector([], seeded(1)), 1000).length, 0);
   assert.equal(createMusicDirector([], seeded(1)).stinger('x', 0), null);
+});
+
+test('start(): immediate track for the hour with a 6 s fade-in, random across seeds, then normal silences', () => {
+  const urls = new Set<string>();
+  for (let s = 1; s < 40; s++) {
+    const d = createMusicDirector(TRACKS, seeded(s * 99991)); // the LCG's first output barely moves for small seeds
+    const c = d.start(5, 22);
+    assert.ok(c?.type === 'play' && c.fadeIn === START_FADE_IN && (c.track.mood === 'night' || c.track.mood === 'ambient'));
+    if (c?.type === 'play') urls.add(c.track.url);
+    assert.equal(d.start(6, 22), null); // already playing
+    assert.equal(d.update(6, 22, false), null);
+    d.onEnded();
+    assert.equal(d.update(7, 22, false), null); // silence follows
+  }
+  assert.ok(urls.size > 1);
+  const e = createMusicDirector(TRACKS, seeded(1)), f = e.start(0, 12);
+  assert.ok(f?.type === 'play' && f.track.mood === 'day' || f?.type === 'play' && f.track.mood === 'ambient');
+  assert.equal(createMusicDirector([], seeded(1)).start(0, 12), null);
 });

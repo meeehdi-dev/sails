@@ -16,6 +16,8 @@ export interface Params {
   pitch: number | null;
   /** Camera orbit yaw (screenshots; also freezes the orbit decay). */
   camyaw: number | null;
+  /** Camera orbit distance (screenshots). */
+  dist: number | null;
   /** Dev override of the saved quality setting. */
   quality: Quality | null;
   /** Dev override of the saved boat id. */
@@ -39,6 +41,7 @@ export function parseParams(search: string): Params {
     yaw: num('yaw'),
     pitch: num('pitch'),
     camyaw: num('camyaw'),
+    dist: num('dist'),
     seed: q.get('seed')?.trim() ? parseSeed(q.get('seed')!) : null,
     boat: isBoatId(q.get('boat')) ? q.get('boat') : null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
