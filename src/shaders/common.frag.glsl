@@ -2,8 +2,8 @@
 uniform vec3 uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbient,uZenith,uFogColor,uLampPos,uLampCol; uniform float uTime,uFogDens;
 float tb(float x){ return 0.55*step(0.02,x)+0.45*step(0.5,x); }
 // Lamp pool: smooth window to 0 at LAMP_R, soft core (no hotspot under the bulb), soft-wrapped N.L. lampWin is also used by the water's scatter band.
-const float LAMP_R=10.5;
-float lampWin(float l){ float x=1.0-smoothstep(0.0,LAMP_R,l); return x*sqrt(x)/(1.0+0.02*l*l)*1.15; }
+const float LAMP_R=22.0;
+float lampWin(float l){ float x=1.0-smoothstep(0.0,LAMP_R,l); return x*sqrt(x)/(1.0+0.008*l*l)*1.6; }
 vec3 lampPool(vec3 wp, vec3 n){
   vec3 d=uLampPos-wp; float l=length(d);
   return uLampCol*(lampWin(l)*clamp((dot(n,d/max(l,1e-3))+0.35)/1.35,0.0,1.0));

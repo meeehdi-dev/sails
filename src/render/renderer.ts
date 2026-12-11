@@ -12,7 +12,7 @@ export const NEAR = 0.3, FAR = 3000;
 /** Shadow map coverage (metres, a square around the boat) and the depth range of the light camera. */
 const SHADOW_SIZE = 160, SHADOW_DEPTH = 240;
 /** Lamp cube shadow: range of the cube camera (m; casters beyond it are culled) and the lamp strength below which the pass is skipped. */
-const LAMP_RANGE = 14, LAMP_MIN = 0.01;
+const LAMP_RANGE = 26, LAMP_MIN = 0.01;
 const _c = new Vector3(), _r = new Vector3(), _u = new Vector3();
 
 export interface Renderer {

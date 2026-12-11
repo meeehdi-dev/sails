@@ -91,7 +91,7 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
     for (const m of gulls) {
       if (!m) continue;
       const set = createInstanced(m, GULL_CAP, { outline: 0.012 }); // static model: resting, no FLAP
-      markShadow(set.root);
+      markShadow(set.root, true);
       scene.add(set.root); pools.push(set); gullPools.push(createPool(set));
     }
     const [dolphin, stork, manta, shark, whale] = await Promise.all(['dolphin', 'stork', 'manta', 'shark', 'whale'].map(load));

@@ -11,7 +11,7 @@ export interface WiggleFx { freq: number; amp: number; k: number; halfLen: numbe
 /** Layer of the shadow casters (the shadow pass renders only this layer; casters also stay on layer 0). */
 export const SHADOW_LAYER = 2;
 
-/** Layer of the lamp (point light) shadow casters: only the boat opts in (instanced scenery would be drawn 6x), minus the lantern itself. */
+/** Layer of the lamp (point light) shadow casters: the boat (minus the lantern), and scenery near it (palms, rocks, dock, gulls, hills); the cube's far plane culls the rest. */
 export const LAMP_LAYER = 3;
 
 /** Make every toon mesh under `root` (not its outlines or masks) cast shadows; `lamp` also makes them cast into the lamp's cube shadow. */
