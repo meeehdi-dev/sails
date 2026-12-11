@@ -1,15 +1,5 @@
 # Sails
 
-Godot 4.7 game, shipped as a web build (later hosted on Coolify).
+A chill, endless sailing game for the web (Three.js). Low-poly, cel-shaded, focused on water, boat feel and audio.
 
-## Web build (local)
-
-```sh
-mkdir -p build/web
-godot --headless --path . --export-release Web build/web/index.html
-python3 tools/serve.py   # http://localhost:8060
-```
-
-The Web preset has threads on, so the host must send
-`Cross-Origin-Opener-Policy: same-origin` and
-`Cross-Origin-Embedder-Policy: require-corp` (`tools/serve.py` does this; Coolify must too).
+- `demo/style-lab/`: the original single-file style lab (reference for the port).
