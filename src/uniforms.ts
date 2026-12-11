@@ -1,4 +1,4 @@
-import { Color, Matrix4, Vector2, Vector3, type Texture } from 'three';
+import { Color, Matrix4, Vector2, Vector3, type CubeTexture, type Texture } from 'three';
 
 type U<T> = { value: T };
 
@@ -39,6 +39,13 @@ export interface SharedUniforms {
   uShadowOn: U<number>;
   /** 0..1 darkness of the shadow; fades to 0 as the light nears the horizon. */
   uShadowStrength: U<number>;
+  /** Lamp cube shadow (see render/renderer.ts): distance from the lamp / uLampFar, 1 = nothing. */
+  uLampShadowMap: U<CubeTexture | Texture | null>;
+  uLampShadowOn: U<number>;
+  /** Cube far plane (m): the distance normaliser. */
+  uLampFar: U<number>;
+  /** x: angle of one texel (2 / face size), y: constant bias (m). */
+  uLampBias: U<Vector2>;
   /** 1 when the shadow light is the moon (dims the moon term), 0 for the sun. */
   uShadowMoon: U<number>;
 }
@@ -54,6 +61,7 @@ export const G: SharedUniforms = {
   uCrest: { value: 1 }, uFacets: { value: 0.6 }, uRefr: { value: 0.5 },
   uShadowMap: { value: null }, uShadowMatrix: { value: new Matrix4() }, uShadowDir: { value: new Vector3(0, 1, 0) },
   uShadowTexel: { value: new Vector3(0.1, 1 / 1024, 100) }, uShadowOn: { value: 0 }, uShadowStrength: { value: 0 }, uShadowMoon: { value: 0 },
+  uLampShadowMap: { value: null }, uLampShadowOn: { value: 0 }, uLampFar: { value: 12 }, uLampBias: { value: new Vector2(2 / 512, 0.02) },
 };
 
 /** Must match the comment in noise.glsl. */

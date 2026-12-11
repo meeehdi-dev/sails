@@ -1,4 +1,4 @@
-import { AlwaysStencilFunc, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, ReplaceStencilOp, PointLight, ShaderMaterial, Vector3, type Object3D, type Scene } from 'three';
+import { AlwaysStencilFunc, BackSide, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, ReplaceStencilOp, PointLight, Raycaster, ShaderMaterial, Vector3, type Object3D, type Scene } from 'three';
 import { catalog } from '../assets/catalog.ts';
 import { disposeInstance, instantiate, loadModel, type Instance } from '../render/models.ts';
 import { addOutlined, markShadow, toonMat } from '../render/toon.ts';
@@ -71,12 +71,16 @@ export interface Lantern {
   update(on: boolean, t: number, fade: number): void;
 }
 
-/** Lantern on a post rising from the deck to `anchor` (the bulb). Parts are added to `group`. */
-export function addLantern(parent: Object3D, anchor: Vector3): Lantern {
+/** Height of the bulb above the post foot. */
+const LAMP_H = 1.3;
+
+/** Lantern on a post from `footY` (the deck) up to `anchor` (the bulb). Parts are added to a new group under `parent`. */
+export function addLantern(parent: Object3D, anchor: Vector3, footY = 0.41): Lantern {
   const { x, y, z } = anchor;
   const group = new Group();
   parent.add(group);
-  addOutlined(group, new CylinderGeometry(0.04, 0.05, y - 0.5, 5).translate(x, (0.35 + y - 0.15) / 2, z), toonMat(DARK), 0.03);
+  const bottom = footY - 0.06, top = y - 0.15; // the foot sinks a little into the deck
+  addOutlined(group, new CylinderGeometry(0.04, 0.05, top - bottom, 5).translate(x, (bottom + top) / 2, z), toonMat(DARK), 0.03);
   const bulbMat = toonMat(0xffc060, { emissive: 0xffa040 });
   const bulb = addOutlined(group, new IcosahedronGeometry(0.17, 1).translate(x, y, z), bulbMat, 0.04);
   addOutlined(group, new ConeGeometry(0.22, 0.2, 6).translate(x, y + 0.25, z), toonMat(0x2a2a33), 0.03);
@@ -132,8 +136,9 @@ function buildClassic(): Current {
   addOutlined(sailPivot, sailGeometry(), toonMat(0xf3ead2, { side: DoubleSide, sail: 1 }), 0, true);
   addOutlined(sailPivot, new BoxGeometry(0.07, 0.07, 2.5).translate(0, 0, 1.25), toonMat(DARK), 0.03);
   const mask = addWaterMask(holder, [[-0.8, 1.8], [0.8, 1.8], [0.8, -0.8], [0, -2.6], [-0.8, -0.8]], 0.42);
+  markShadow(holder, true);
   const lantern = addLantern(holder, new Vector3(0, 1.8, 1.7));
-  markShadow(holder);
+  markShadow(lantern.root); // sun/moon shadow only: in the lamp's own cube it would self-occlude
   return { holder, mask, sailPivot, lantern };
 }
 
@@ -141,11 +146,6 @@ function buildGlb(e: BoatEntry, inst: Instance): Current {
   const holder = new Group();
   inst.root.position.y = e.y ?? 0;
   holder.add(inst.root);
-  // catalog position wins (stern lantern, to port); the GLB's LampAnchor node is the fallback
-  const anchor = new Vector3(...(e.lamp ?? [0, 1.6, 1.9]));
-  const node = e.lamp ? null : inst.root.getObjectByName('LampAnchor');
-  if (node) node.getWorldPosition(anchor); // world = holder space here (holder is unparented), includes the y tweak
-  else anchor.y += inst.root.position.y;
   // water mask: every vertex under the gunwale (the sail/mast/bowsprit above it are ignored), projected to the boat's XZ plane
   holder.updateMatrixWorld(true);
   const gun = (e.gunwale ?? 0.4) + (e.y ?? 0), v = new Vector3(), pts: P2[] = [];
@@ -156,8 +156,14 @@ function buildGlb(e: BoatEntry, inst: Instance): Current {
   });
   const mask = addWaterMask(holder, pts, gun);
   const flutter = e.sail ? inst.root.getObjectByName('Sail') ?? undefined : undefined;
-  const lantern = addLantern(holder, anchor);
-  markShadow(holder);
+  // lantern: the post foot rests on whatever the boat's top surface is under (x, z) (ray from just above the gunwale; outlines skipped)
+  const [lx, lz] = e.lamp ?? [-0.4, 1.9], solids: Mesh[] = [];
+  inst.root.traverse((o) => { if (o instanceof Mesh && (o.material as ShaderMaterial).side !== BackSide) solids.push(o); });
+  const hit = new Raycaster(new Vector3(lx, gun + 1, lz), new Vector3(0, -1, 0)).intersectObjects(solids, false)[0];
+  const footY = hit ? hit.point.y : gun;
+  markShadow(holder, true);
+  const lantern = addLantern(holder, new Vector3(lx, footY + LAMP_H, lz), footY);
+  markShadow(lantern.root);
   return { holder, mask, inst, flutter, lantern };
 }
 

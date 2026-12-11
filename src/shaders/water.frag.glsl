@@ -28,7 +28,7 @@ void main(){
   vec2 pn=(vec2(fbm3(q1),fbm3(q1+31.7))-0.5)*0.55+(vec2(fbm3(q2),fbm3(q2+17.3))-0.5)*0.35;
   N=normalize(N+vec3(pn.x,0.0,pn.y));
   vec3 V=normalize(cameraPosition-vW);
-  vec3 lamp=lampLight(vW,N)*0.9;
+  vec3 lamp=lampLight(vW,vec3(0.0,0.6,0.0)+N*0.4)*1.8;   // water is dark: boosted; a mostly-up normal keeps the pool smooth over the facets
   float shW=shadowAt(vW,vec3(0.0,1.0,0.0)); vec2 shd=shadowTerms(shW);
   vec3 lit=(uAmbient+uSunCol*tb(dot(N,uSunDir))*shd.x+uMoonCol*tb(dot(N,uMoonDir))*shd.y)*0.8+lamp;
 
@@ -84,10 +84,11 @@ void main(){
   float mT=pow(clamp(dot(-vh,normalize(uMoonDir.xz+1e-4)),0.0,1.0),3.0)*thin*shd.y;
   vec3 mCol=vec3(0.25,0.55,0.75)*step(0.35,mT)+vec3(0.2,0.3,0.3)*step(0.65,mT);
   vec3 dl=uLampPos-vW; float ld=length(dl);
-  float lT=clamp(dot(-vh,normalize(dl.xz+1e-4)),0.0,1.0)*thin*(1.0-step(6.0,ld));
-  vec3 lCol=uLampCol*vec3(0.9,0.6,0.3)*step(0.4,lT);
+  float lT=clamp(dot(-vh,normalize(dl.xz+1e-4)),0.0,1.0)*thin;
+  float lW=lampWin(ld)*(lT>0.3?lampShadow(vW,vec3(0.0,1.0,0.0)):1.0);                  // smooth falloff + the lamp's shadow
+  vec3 lCol=uLampCol*vec3(0.9,0.6,0.3);
   // replace (not add) so the glow reads as saturated light through the water, not a pale wash; mask the backlit stripe
-  float sMask=step(0.3,sT)*sunK, mMask=step(0.35,mT)*moonK*0.45, lMask=step(0.4,lT)*0.7;
+  float sMask=step(0.3,sT)*sunK, mMask=step(0.35,mT)*moonK*0.45, lMask=smoothstep(0.3,0.5,lT)*0.7*clamp(lW,0.0,1.0);
   col=mix(col,sCol*1.15,clamp(sMask*uScatter*0.85,0.0,1.0));
   col=mix(col,mCol,clamp(mMask*uScatter,0.0,1.0));
   col=mix(col,lCol*1.6+col*0.3,clamp(lMask*uScatter,0.0,1.0)*step(0.01,max(uLampCol.r,uLampCol.g)));

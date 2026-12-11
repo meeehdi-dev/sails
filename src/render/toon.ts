@@ -11,10 +11,15 @@ export interface WiggleFx { freq: number; amp: number; k: number; halfLen: numbe
 /** Layer of the shadow casters (the shadow pass renders only this layer; casters also stay on layer 0). */
 export const SHADOW_LAYER = 2;
 
-/** Make every toon mesh under `root` (not its outlines or masks) cast shadows. */
-export function markShadow(root: Object3D): void {
+/** Layer of the lamp (point light) shadow casters: only the boat opts in (instanced scenery would be drawn 6x), minus the lantern itself. */
+export const LAMP_LAYER = 3;
+
+/** Make every toon mesh under `root` (not its outlines or masks) cast shadows; `lamp` also makes them cast into the lamp's cube shadow. */
+export function markShadow(root: Object3D, lamp = false): void {
   root.traverse((o) => {
-    if (o instanceof Mesh && o.material instanceof ShaderMaterial && o.material.vertexShader === TOON_V) o.layers.enable(SHADOW_LAYER);
+    if (!(o instanceof Mesh && o.material instanceof ShaderMaterial && o.material.vertexShader === TOON_V)) return;
+    o.layers.enable(SHADOW_LAYER);
+    if (lamp) o.layers.enable(LAMP_LAYER);
   });
 }
 

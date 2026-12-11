@@ -1,10 +1,40 @@
 // Fragment-stage helpers: toon bands, lamp pool, fog.
 uniform vec3 uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbient,uZenith,uFogColor,uLampPos,uLampCol; uniform float uTime,uFogDens;
 float tb(float x){ return 0.55*step(0.02,x)+0.45*step(0.5,x); }
+// Lamp pool: smooth window to 0 at LAMP_R, soft core (no hotspot under the bulb), soft-wrapped N.L. lampWin is also used by the water's scatter band.
+const float LAMP_R=10.5;
+float lampWin(float l){ float x=1.0-smoothstep(0.0,LAMP_R,l); return x*sqrt(x)/(1.0+0.02*l*l)*1.15; }
+vec3 lampPool(vec3 wp, vec3 n){
+  vec3 d=uLampPos-wp; float l=length(d);
+  return uLampCol*(lampWin(l)*clamp((dot(n,d/max(l,1e-3))+0.35)/1.35,0.0,1.0));
+}
+// Lamp cube shadow (see render/renderer.ts): the map stores distance to the nearest caster / uLampFar. 1 = lit, 0 = shadowed (or off / out of range).
+uniform samplerCube uLampShadowMap; uniform float uLampShadowOn,uLampFar; uniform vec2 uLampBias;
+const vec2 LK[8]=vec2[8](vec2(0.0,0.0),vec2(0.7,0.2),vec2(-0.3,0.8),vec2(-0.9,-0.1),vec2(0.4,-0.8),vec2(0.95,-0.6),vec2(-0.6,-0.85),vec2(-0.75,0.65));
+float lampShadow(vec3 wp, vec3 n){
+  if(uLampShadowOn<0.5) return 1.0;
+  vec3 d=wp-uLampPos; float l=length(d);
+  if(l>=uLampFar*0.95) return 1.0;
+  vec3 dn=d/l; if(dot(n,dn)>0.0) n=-n;                                   // face the lamp
+  float tx=l*uLampBias.x;                                                  // metres per texel here
+  vec3 p=wp+n*tx*1.5;                                                     // normal offset
+  vec3 t=normalize(cross(dn,abs(dn.y)<0.9?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0))), b=cross(dn,t);
+  float rot=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
+  vec2 cs=vec2(cos(rot),sin(rot)); float ang=max(0.022,uLampBias.x*3.0), pd=dot(n,p-uLampPos), lit=0.0;
+  for(int i=0;i<8;i++){
+    vec2 o=vec2(LK[i].x*cs.x-LK[i].y*cs.y,LK[i].x*cs.y+LK[i].y*cs.x)*ang;
+    vec3 dir=normalize(dn+t*o.x+b*o.y);
+    float nd=dot(n,dir), rd=abs(nd)>0.05?pd/nd:l;                          // receiver distance along this tap (plane through the point)
+    rd=clamp(rd,l*0.6,l*1.6)-uLampBias.y-tx*0.5;
+    lit+=step(rd,textureCube(uLampShadowMap,vec3(-dir.x,dir.yz)).r*uLampFar);
+  }
+  return mix(1.0,lit*0.125,1.0-smoothstep(uLampFar*0.8,uLampFar*0.95,l));   // fades out toward the cube range
+}
 vec3 lampLight(vec3 wp, vec3 n){
-  vec3 d=uLampPos-wp; float x=clamp(1.0-length(d)/8.0,0.0,1.0);
-  float b=(step(0.05,x)+step(0.35,x)+step(0.65,x))/3.0;
-  return uLampCol*b*(0.6+0.4*max(dot(n,normalize(d)),0.0));
+  if(max(uLampCol.r,max(uLampCol.g,uLampCol.b))<0.002) return vec3(0.0);
+  vec3 c=lampPool(wp,n);
+  if(c.r+c.g+c.b<0.002) return c;
+  return c*lampShadow(wp,n);
 }
 vec3 applyFog(vec3 c, vec3 wp, float mul){ float d=length(cameraPosition-wp)*uFogDens*mul; return mix(c,uFogColor,1.0-exp(-d*d)); }
 // Directional shadow map (see render/renderer.ts). shadowAt: 1 = lit .. 1-uShadowStrength = shadowed; 1 outside the map / when off.

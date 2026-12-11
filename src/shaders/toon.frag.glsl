@@ -10,7 +10,7 @@ float caus(vec2 p){
 void main(){
   vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n;
   vec2 sh=shadowTerms(uSail>0.5?1.0:shadowAt(vW,n));   // the billowing sail doesn't match its flat caster: never self-shadowed
-  vec3 lit=uAmbient+uSunCol*tb(dot(n,uSunDir))*sh.x+uMoonCol*tb(dot(n,uMoonDir))*sh.y+lampLight(vW,n);
+  vec3 lit=uAmbient+uSunCol*tb(dot(n,uSunDir))*sh.x+uMoonCol*tb(dot(n,uMoonDir))*sh.y+(uSail>0.5?lampPool(vW,n):lampLight(vW,n));   // the billowing sail doesn't match the flat caster either
   if(uCaus>0.5 && uCausOn>0.5 && vW.y<-0.1){
     // fade in below the waterline and out with depth, so the shelf stays readable instead of a white web
     float k=smoothstep(0.1,0.6,-vW.y)*(1.0-smoothstep(1.5,7.0,-vW.y))*caus(vW.xz+uNoiseOff);
