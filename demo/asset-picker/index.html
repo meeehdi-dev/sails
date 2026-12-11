@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sails · asset picker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400;500&display=swap" rel="stylesheet">
+<style>
+:root { --ink:#0e1a2b; --ink-2:#16263d; --ink-3:#1d3250; --foam:#e9f1f3; --mist:#a9bccb; --lamp:#ffbe6b; --line:rgba(233,241,243,.16); }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--ink); color: var(--foam); }
+body { font: 300 16px/1.5 Jost, 'Avenir Next', 'Segoe UI', system-ui, sans-serif; padding-bottom: 84px; }
+a { color: var(--mist); }
+a:hover { color: var(--lamp); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+button { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 4px 16px; cursor: pointer; color: var(--foam); }
+button:hover { border-color: var(--mist); }
+button[aria-pressed=true] { background: var(--lamp); border-color: var(--lamp); color: var(--ink); font-weight: 500; }
+input[type=text], input[type=search], select, textarea { background: var(--ink-2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; }
+input[type=range] { accent-color: var(--lamp); }
+
+header { position: sticky; top: 0; z-index: 5; background: rgba(14,26,43,.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); padding: 14px 24px 10px; display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+h1 { margin: 0; font-weight: 200; letter-spacing: .4em; font-size: 22px; }
+h1 small { font-size: 13px; letter-spacing: .12em; color: var(--mist); margin-left: 12px; font-weight: 300; }
+nav { display: flex; gap: 4px; }
+nav button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 4px 14px; color: var(--mist); font-size: 17px; }
+nav button[aria-selected=true] { color: var(--foam); border-bottom-color: var(--lamp); background: none; }
+.filters { margin-left: auto; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.filters input[type=search] { width: 220px; }
+.tools { display: flex; gap: 12px; align-items: center; }
+
+main { padding: 8px 24px; max-width: 1400px; margin: 0 auto; }
+h2 { font-weight: 300; letter-spacing: .2em; text-transform: lowercase; font-size: 18px; color: var(--mist); margin: 30px 0 12px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+h2 span { color: var(--lamp); font-size: 14px; margin-left: 8px; letter-spacing: .05em; }
+[hidden] { display: none !important; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+
+.card, .row { background: var(--ink-2); border: 1px solid var(--line); border-radius: 12px; }
+.card.kept, .row.kept { border-color: var(--lamp); box-shadow: 0 0 0 1px var(--lamp) inset; }
+.card { display: flex; flex-direction: column; overflow: hidden; }
+.card .thumb { aspect-ratio: 4/3; background: linear-gradient(#1d3250, #2b4a63); display: grid; place-items: center; }
+.card .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.card .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.title { font-weight: 400; line-height: 1.25; }
+.meta { font-size: 13px; color: var(--mist); }
+.notes { font-size: 12.5px; color: var(--mist); opacity: .75; line-height: 1.35; }
+.badge { display: inline-block; font-size: 11.5px; letter-spacing: .08em; border: 1px solid var(--lamp); color: var(--lamp); border-radius: 999px; padding: 0 8px; margin-left: 4px; }
+.actions { display: flex; gap: 8px; align-items: center; margin-top: auto; flex-wrap: wrap; }
+.keep { font-size: 15px; }
+.note { width: 100%; font-size: 13px; }
+
+.row { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; padding: 10px 14px; margin-bottom: 8px; align-items: center; }
+.row .play { width: 42px; height: 42px; padding: 0; border-radius: 50%; font-size: 16px; grid-row: span 2; }
+.row .info { min-width: 0; }
+.row .ctl { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; grid-column: 2; }
+.row .seek { flex: 1; min-width: 160px; }
+.row .time { font-size: 13px; color: var(--mist); font-variant-numeric: tabular-nums; min-width: 84px; }
+.row .vol { display: none; width: 90px; }
+body.layer .row .vol { display: inline-block; }
+.row .note { width: 220px; }
+
+footer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: rgba(14,26,43,.96); border-top: 1px solid var(--line); padding: 12px 24px; display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
+footer b { color: var(--lamp); font-weight: 500; }
+footer .spacer { flex: 1; }
+
+dialog { background: var(--ink); color: var(--foam); border: 1px solid var(--line); border-radius: 14px; padding: 18px; width: min(760px, 92vw); }
+dialog::backdrop { background: rgba(5,10,18,.7); }
+dialog textarea { width: 100%; height: 50vh; font: 12px/1.4 ui-monospace, Menlo, monospace; resize: vertical; }
+dialog .bar { display: flex; gap: 10px; margin-top: 12px; align-items: center; }
+
+#viewer { position: fixed; inset: 0; z-index: 20; background: rgba(5,10,18,.78); display: none; padding: 3vh 3vw 96px; }
+#viewer.open { display: flex; }
+.vpanel { flex: 1; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--ink); min-width: 0; }
+.vbar { display: flex; gap: 12px; align-items: center; padding: 10px 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.vbar .vt { font-weight: 400; margin-right: auto; }
+.vstage { position: relative; flex: 1; min-height: 0; background: linear-gradient(#0e1a2b 0%, #23405e 52%, #3a6a82 52.2%, #1b3a56 100%); }
+.vstage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.vinfo { position: absolute; left: 14px; bottom: 10px; font-size: 13px; color: var(--mist); text-shadow: 0 1px 4px #000; pointer-events: none; }
+.vmsg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mist); letter-spacing: .3em; pointer-events: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1>sails<small>asset picker</small></h1>
+  <nav role="tablist" aria-label="Asset type" id="tabs"></nav>
+  <div class="tools" id="tools"></div>
+  <div class="filters">
+    <label>Search <input type="search" id="q" placeholder="title, author, notes…"></label>
+    <button id="keptOnly" aria-pressed="false">Kept only</button>
+  </div>
+</header>
+<main id="main"></main>
+<footer>
+  <span id="counts"></span>
+  <span class="spacer"></span>
+  <button id="export">Export picks</button>
+</footer>
+
+<dialog id="dlg" aria-label="Export picks">
+  <textarea id="json" readonly aria-label="Picks JSON"></textarea>
+  <div class="bar"><button id="copy">Copy</button><button id="dl">Download picks.json</button><span id="copied" class="meta"></span><span style="flex:1"></span><button id="dlgClose">Close</button></div>
+</dialog>
+
+<div id="viewer" role="dialog" aria-modal="true" aria-label="Model viewer">
+  <div class="vpanel">
+    <div class="vbar">
+      <span class="vt" id="vTitle"></span>
+      <button id="vCel" aria-pressed="false">Sails cel preview</button>
+      <span id="vAnim" hidden><label>Animation <select id="vClip"></select></label> <button id="vPlay" aria-pressed="false">Pause</button></span>
+      <button id="vKeep" aria-pressed="false">☆ Keep</button>
+      <button id="vClose">Close</button>
+    </div>
+    <div class="vstage" id="vStage"><div class="vmsg" id="vMsg"></div><div class="vinfo" id="vInfo"></div></div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  for (const k of kids) e.append(k);
+  return e;
+};
+const BASE = 'candidates/';
+const TABS = [
+  { id: 'models', label: 'Models', manifest: 'models', group: 'category' },
+  { id: 'sounds', label: 'Sounds', manifest: 'audio/sfx', group: 'category' },
+  { id: 'music', label: 'Music', manifest: 'audio/music', group: 'mood' },
+];
+const params = new URLSearchParams(location.search);
+let tab = TABS.find((t) => t.id === params.get('tab'))?.id ?? 'models';
+
+// ---- picks (localStorage) -------------------------------------------------
+const KEY = 'sails-asset-picks';
+let picks = {};
+try { picks = JSON.parse(localStorage.getItem(KEY) ?? '{}') || {}; } catch { picks = {}; }
+const save = () => localStorage.setItem(KEY, JSON.stringify(picks));
+const pk = (t, item) => `${t}:${item.id}`;
+const isKept = (t, item) => !!picks[pk(t, item)]?.keep;
+const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+const data = {};   // tab id -> items
+const nodes = {};  // tab id -> [{ item, node, sec, keepBtn, text }]
+const sections = {}; // tab id -> [{ el, items:[...], title, count }]
+
+function keepButton(t, item, onChange) {
+  const b = el('button', { className: 'keep', type: 'button' });
+  const paint = () => {
+    const k = isKept(t, item);
+    b.setAttribute('aria-pressed', k);
+    b.textContent = k ? '★ Kept' : '☆ Keep';
+  };
+  b.onclick = () => {
+    const p = (picks[pk(t, item)] ??= {});
+    p.keep = !p.keep;
+    save(); paint(); onChange?.(); refresh();
+  };
+  paint();
+  return b;
+}
+function noteInput(t, item) {
+  return el('input', {
+    type: 'text', className: 'note', placeholder: 'note (e.g. use for night)', value: picks[pk(t, item)]?.note ?? '',
+    ariaLabel: `Note for ${item.title}`,
+    oninput(e) { (picks[pk(t, item)] ??= {}).note = e.target.value; save(); },
+  });
+}
+const srcLink = (item) => el('a', { href: item.sourceUrl, target: '_blank', rel: 'noopener noreferrer', textContent: 'source ↗' });
+const metaLine = (item, extra = '') =>
+  el('div', { className: 'meta', textContent: `${item.author} · ${item.license}${extra}` });
+
+// ---- audio ----------------------------------------------------------------
+const audios = { sounds: new Set(), music: new Set() };
+let layerMode = false;
+function stopAll(t, except) {
+  for (const a of audios[t]) if (a !== except && !a.paused) a.pause();
+}
+function audioRow(t, item) {
+  const audio = new Audio();
+  audio.preload = 'none';
+  audio.src = BASE + item.file;
+  audios[t].add(audio);
+  const sound = t === 'sounds';
+  audio.loop = sound && !!item.loopable;
+  const play = el('button', { className: 'play', type: 'button', textContent: '▶', ariaLabel: `Play ${item.title}` });
+  const seek = el('input', { type: 'range', className: 'seek', min: 0, max: 1000, value: 0, ariaLabel: `Seek ${item.title}` });
+  const time = el('span', { className: 'time', textContent: `0:00 / ${fmtTime(item.durationSec)}` });
+  const dur = () => (isFinite(audio.duration) ? audio.duration : item.durationSec);
+  const paintTime = () => { time.textContent = `${fmtTime(audio.currentTime)} / ${fmtTime(dur())}`; };
+  play.onclick = () => {
+    if (!audio.paused) { audio.pause(); return; }
+    if (!(sound && layerMode)) stopAll(t, audio);
+    audio.play().catch((e) => { time.textContent = 'error: ' + e.message; });
+  };
+  audio.onplay = () => { play.textContent = '⏸'; play.setAttribute('aria-label', `Pause ${item.title}`); };
+  audio.onpause = () => { play.textContent = '▶'; play.setAttribute('aria-label', `Play ${item.title}`); };
+  audio.ontimeupdate = () => { if (!seek.matches(':active')) seek.value = (audio.currentTime / dur()) * 1000; paintTime(); };
+  seek.oninput = () => { audio.currentTime = (seek.value / 1000) * dur(); paintTime(); };
+  audio.onended = () => { play.textContent = '▶'; };
+
+  const ctl = el('div', { className: 'ctl' }, seek, time);
+  if (sound) {
+    const loop = el('button', { type: 'button', textContent: 'Loop' });
+    loop.setAttribute('aria-pressed', audio.loop);
+    loop.onclick = () => { audio.loop = !audio.loop; loop.setAttribute('aria-pressed', audio.loop); };
+    const vol = el('input', { type: 'range', className: 'vol', min: 0, max: 1, step: 0.01, value: 1, ariaLabel: `Volume ${item.title}` });
+    vol.oninput = () => { audio.volume = +vol.value; };
+    ctl.append(loop, vol);
+  }
+  const keep = keepButton(t, item, () => row.classList.toggle('kept', isKept(t, item)));
+  ctl.append(keep, noteInput(t, item));
+  const info = el('div', { className: 'info' },
+    el('div', { className: 'title', textContent: item.title }),
+    metaLine(item, (item.channels ? ` · ${item.channels === 1 ? 'mono' : 'stereo'}` : '') + (item.loopable ? ' · loopable' : '')),
+    el('div', { className: 'notes' }, `${item.notes ?? ''} `, srcLink(item)));
+  const row = el('div', { className: 'row' + (isKept(t, item) ? ' kept' : '') }, play, info, ctl);
+  return { row, keep };
+}
+
+// ---- model cards ------------------------------------------------------------
+function modelCard(item) {
+  const img = el('img', { src: BASE + item.preview, alt: `${item.title} preview`, loading: 'lazy' });
+  const view = el('button', { type: 'button', textContent: 'View', ariaLabel: `View ${item.title} in 3D` });
+  view.onclick = () => openViewer(item);
+  const title = el('div', { className: 'title', textContent: item.title });
+  if (item.animated) title.append(el('span', { className: 'badge', textContent: 'animated' }));
+  const card = el('div', { className: 'card' + (isKept('models', item) ? ' kept' : '') },
+    el('div', { className: 'thumb' }, img),
+    el('div', { className: 'body' }, title,
+      metaLine(item, ` · ${item.tris.toLocaleString()} tris · ${item.sizeKB} KB`),
+      el('div', { className: 'notes' }, `${item.notes ?? ''} `, srcLink(item)),
+      el('div', { className: 'actions' }, view, keepButton('models', item, () => card.classList.toggle('kept', isKept('models', item)))),
+      noteInput('models', item)));
+  return card;
+}
+
+// ---- build UI ---------------------------------------------------------------
+async function build() {
+  for (const t of TABS) {
+    data[t.id] = await (await fetch(`${BASE}${t.manifest}/manifest.json`)).json();
+    const root = el('section', { id: 'tab-' + t.id, hidden: true });
+    root.setAttribute('role', 'tabpanel');
+    nodes[t.id] = []; sections[t.id] = [];
+    const groups = new Map();
+    for (const item of data[t.id]) {
+      const g = item[t.group];
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(item);
+    }
+    for (const [g, items] of groups) {
+      const h = el('h2', { textContent: g.replace(/[_-]/g, ' ') }, el('span'));
+      const wrap = el('div', { className: t.id === 'models' ? 'grid' : '' });
+      const sec = { h, wrap, entries: [] };
+      for (const item of items) {
+        const node = t.id === 'models' ? modelCard(item) : audioRow(t.id, item).row;
+        const text = [item.title, item.author, item.license, item.notes, g, item.id].join(' ').toLowerCase();
+        const e = { item, node, text };
+        nodes[t.id].push(e); sec.entries.push(e);
+        wrap.append(node);
+      }
+      sections[t.id].push(sec);
+      root.append(h, wrap);
+    }
+    $('main').append(root);
+  }
+  const tabs = $('tabs');
+  for (const t of TABS) {
+    const b = el('button', { type: 'button', id: 'tabbtn-' + t.id, textContent: t.label });
+    b.setAttribute('role', 'tab');
+    b.onclick = () => setTab(t.id);
+    tabs.append(b);
+  }
+  setTab(tab);
+}
+
+function setTab(id) {
+  if (id !== tab) for (const k in audios) for (const a of audios[k]) a.pause();
+  tab = id;
+  for (const t of TABS) {
+    $('tab-' + t.id).hidden = t.id !== id;
+    $('tabbtn-' + t.id).setAttribute('aria-selected', t.id === id);
+  }
+  const tools = $('tools'); tools.replaceChildren();
+  if (id === 'sounds') {
+    const layer = el('button', { type: 'button', textContent: 'Layer', title: 'Play several sounds at once' });
+    layer.setAttribute('aria-pressed', layerMode);
+    layer.onclick = () => {
+      layerMode = !layerMode;
+      layer.setAttribute('aria-pressed', layerMode);
+      document.body.classList.toggle('layer', layerMode);
+      if (!layerMode) { let first = true; for (const a of audios.sounds) if (!a.paused) { if (!first) a.pause(); first = false; } }
+    };
+    document.body.classList.toggle('layer', layerMode);
+    tools.append(layer, el('button', { type: 'button', textContent: 'Stop all', onclick: () => stopAll('sounds') }));
+  } else document.body.classList.remove('layer');
+  if (id === 'music') tools.append(el('button', { type: 'button', textContent: 'Stop', onclick: () => stopAll('music') }));
+  refresh();
+}
+
+function refresh() {
+  const q = $('q').value.trim().toLowerCase();
+  const kept = $('keptOnly').getAttribute('aria-pressed') === 'true';
+  for (const t of TABS) {
+    for (const s of sections[t.id]) {
+      let n = 0;
+      for (const e of s.entries) {
+        const note = (picks[pk(t.id, e.item)]?.note ?? '').toLowerCase();
+        const show = (!q || e.text.includes(q) || note.includes(q)) && (!kept || isKept(t.id, e.item));
+        e.node.hidden = !show;
+        if (show) n++;
+      }
+      s.h.hidden = s.wrap.hidden = n === 0;
+      s.h.firstElementChild.textContent = n === s.entries.length ? `${n}` : `${n}/${s.entries.length}`;
+    }
+  }
+  $('counts').replaceChildren(...TABS.flatMap((t, i) => {
+    const n = data[t.id].filter((x) => isKept(t.id, x)).length;
+    return [el('span', { className: 'meta' }, `${i ? ' · ' : ''}${t.label} `), el('b', { textContent: n })];
+  }));
+  if (viewing) { $('vKeep').setAttribute('aria-pressed', isKept('models', viewing)); $('vKeep').textContent = isKept('models', viewing) ? '★ Kept' : '☆ Keep'; }
+}
+$('q').oninput = refresh;
+$('keptOnly').onclick = (e) => { e.target.setAttribute('aria-pressed', e.target.getAttribute('aria-pressed') !== 'true'); refresh(); };
+
+// ---- export -----------------------------------------------------------------
+function picksJson() {
+  const out = [];
+  for (const t of TABS) for (const item of data[t.id]) {
+    if (isKept(t.id, item)) out.push({ tab: t.id, ...item, pickNote: picks[pk(t.id, item)].note || undefined });
+  }
+  return JSON.stringify(out, null, 2);
+}
+$('export').onclick = () => { $('json').value = picksJson(); $('copied').textContent = ''; $('dlg').showModal(); };
+$('dlgClose').onclick = () => $('dlg').close();
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('json').value); $('copied').textContent = 'Copied'; }
+  catch { $('json').select(); $('copied').textContent = 'Press Ctrl/Cmd+C'; }
+};
+$('dl').onclick = () => {
+  const a = el('a', { href: URL.createObjectURL(new Blob([$('json').value], { type: 'application/json' })), download: 'picks.json' });
+  a.click(); URL.revokeObjectURL(a.href);
+};
+
+// ---- shared 3D viewer -------------------------------------------------------
+let renderer, scene, camera, controls, pivot, mixer, action, clock, viewing = null, raf = 0;
+let celMode = false, loadToken = 0, extraDisposables = [];
+const loader = new GLTFLoader();
+const gradient = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([70, 160, 255]), 3, 1, THREE.RedFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
+})();
+const outlineMat = new THREE.MeshBasicMaterial({ color: 0x0a1220, side: THREE.BackSide });
+outlineMat.onBeforeCompile = (s) => {
+  s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    vec2 nv = (normalMatrix * normal).xy;
+    gl_Position.xy += normalize(nv + 1e-6) * gl_Position.w * 0.007;`);
+};
+
+function initViewer() {
+  if (renderer) return;
+  const stage = $('vStage');
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  stage.prepend(renderer.domElement);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  scene.add(new THREE.HemisphereLight(0xcfe3f2, 0x24405a, 1.4));
+  const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
+  sun.position.set(3, 5, 4); scene.add(sun);
+  clock = { t: performance.now(), getDelta() { const n = performance.now(), d = (n - this.t) / 1000; this.t = n; return Math.min(d, 0.1); } };
+  new ResizeObserver(resize).observe(stage);
+}
+function resize() {
+  const s = $('vStage'); if (!renderer || !s.clientWidth) return;
+  renderer.setSize(s.clientWidth, s.clientHeight, false);
+  camera.aspect = s.clientWidth / s.clientHeight; camera.updateProjectionMatrix();
+}
+function tick() {
+  raf = requestAnimationFrame(tick);
+  mixer?.update(clock.getDelta());
+  controls.update();
+  renderer.render(scene, camera);
+}
+function disposeModel() {
+  if (mixer) { mixer.stopAllAction(); mixer = null; action = null; }
+  if (pivot) {
+    scene.remove(pivot);
+    const seen = new Set();
+    pivot.traverse((o) => {
+      if (!o.isMesh || o.userData.outline) return;
+      o.geometry.dispose();
+      for (const m of [o.userData.orig ?? o.material].flat()) {
+        if (seen.has(m)) continue; seen.add(m);
+        for (const v of Object.values(m)) if (v?.isTexture) v.dispose();
+        m.dispose();
+      }
+      o.userData.cel?.dispose();
+    });
+    pivot = null;
+  }
+  for (const d of extraDisposables) d.dispose();
+  extraDisposables = [];
+}
+function applyMode() {
+  if (!pivot) return;
+  pivot.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.userData.outline) { o.visible = celMode; return; }
+    o.material = celMode ? o.userData.cel : o.userData.orig;
+  });
+  $('vCel').setAttribute('aria-pressed', celMode);
+}
+function prepareCel(root) {
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const cache = new Map();
+  const toon = (m) => {
+    if (!cache.has(m)) {
+      const t = new THREE.MeshToonMaterial({ color: m.color ?? 0xffffff, map: m.map ?? null, gradientMap: gradient,
+        vertexColors: !!m.vertexColors, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest,
+        side: m.side, emissive: m.emissive ?? 0x000000, emissiveMap: m.emissiveMap ?? null });
+      cache.set(m, t); extraDisposables.push(t);
+    }
+    return cache.get(m);
+  };
+  for (const o of meshes) {
+    o.userData.orig = o.material;
+    o.userData.cel = Array.isArray(o.material) ? o.material.map(toon) : toon(o.material);
+    // Outline hull: weld by position so flat-shaded faces extrude together, then push along the smooth normal.
+    const g = o.geometry.clone();
+    for (const n of ['normal', 'uv', 'uv1', 'color']) g.deleteAttribute(n);
+    const hull = mergeVertices(g, 1e-4);
+    hull.computeVertexNormals();
+    extraDisposables.push(g, hull);
+    const ol = o.isSkinnedMesh ? new THREE.SkinnedMesh(hull, outlineMat) : new THREE.Mesh(hull, outlineMat);
+    if (o.isSkinnedMesh) ol.bind(o.skeleton, o.bindMatrix);
+    ol.userData.outline = true;
+    ol.visible = false; ol.frustumCulled = false;
+    ol.position.copy(o.position); ol.quaternion.copy(o.quaternion); ol.scale.copy(o.scale);
+    o.parent.add(ol);
+  }
+}
+
+async function openViewer(item) {
+  initViewer();
+  viewing = item;
+  const token = ++loadToken;
+  $('viewer').classList.add('open');
+  $('vTitle').textContent = `${item.title} · ${item.author}`;
+  $('vInfo').textContent = '';
+  $('vMsg').textContent = 'LOADING';
+  $('vAnim').hidden = true;
+  disposeModel();
+  resize();
+  refresh();
+  cancelAnimationFrame(raf); tick();
+  $('vClose').focus();
+  try {
+    const gltf = await loader.loadAsync(BASE + item.file);
+    if (token !== loadToken) { gltf.scene.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); return; }
+    const model = gltf.scene;
+    prepareCel(model);
+    // normalise: centre on bbox, scale longest side to 4
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const k = 4 / Math.max(size.x, size.y, size.z, 1e-6);
+    model.position.sub(c);
+    pivot = new THREE.Group(); pivot.scale.setScalar(k); pivot.add(model);
+    scene.add(pivot);
+    controls.target.set(0, 0, 0);
+    camera.position.set(4.5, 2.6, 5.5);
+    camera.near = 0.05; camera.updateProjectionMatrix();
+    controls.update();
+    applyMode();
+    const bb = item.bbox ?? size.toArray().map((v) => +v.toFixed(2));
+    $('vInfo').textContent = `${item.tris.toLocaleString()} tris · bbox ${bb.join(' × ')} · fitted ×${k.toPrecision(3)}`;
+    $('vMsg').textContent = '';
+    if (gltf.animations.length) {
+      mixer = new THREE.AnimationMixer(model);
+      const sel = $('vClip'); sel.replaceChildren(...gltf.animations.map((a, i) => el('option', { value: i, textContent: a.name || `clip ${i}` })));
+      const playClip = (i) => { action?.stop(); action = mixer.clipAction(gltf.animations[i]); action.play(); setPaused(false); };
+      sel.onchange = () => playClip(+sel.value);
+      playClip(0);
+      $('vAnim').hidden = false;
+    }
+  } catch (e) {
+    $('vMsg').textContent = 'FAILED: ' + e.message;
+  }
+}
+function setPaused(p) {
+  if (action) action.paused = p;
+  $('vPlay').setAttribute('aria-pressed', p);
+  $('vPlay').textContent = p ? 'Play' : 'Pause';
+}
+$('vPlay').onclick = () => setPaused(!action?.paused);
+$('vCel').onclick = () => { celMode = !celMode; applyMode(); };
+$('vKeep').onclick = () => { const p = (picks[pk('models', viewing)] ??= {}); p.keep = !p.keep; save(); syncCards(); refresh(); };
+function syncCards() { for (const e of nodes.models) { e.node.classList.toggle('kept', isKept('models', e.item)); e.node.querySelector('.keep').setAttribute('aria-pressed', isKept('models', e.item)); e.node.querySelector('.keep').textContent = isKept('models', e.item) ? '★ Kept' : '☆ Keep'; } }
+function closeViewer() {
+  loadToken++; cancelAnimationFrame(raf);
+  disposeModel(); viewing = null;
+  $('viewer').classList.remove('open');
+}
+$('vClose').onclick = closeViewer;
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('viewer').classList.contains('open') && !$('dlg').open) closeViewer(); });
+
+await build();
+if (params.get('q')) { $('q').value = params.get('q'); refresh(); }
+celMode = params.get('cel') === '1'; $('vCel').setAttribute('aria-pressed', celMode);
+const vid = params.get('view');
+if (vid) { const it = data.models.find((m) => m.id === vid); if (it) openViewer(it); }
+</script>
+</body>
+</html>
