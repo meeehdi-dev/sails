@@ -8,6 +8,16 @@ export interface FlapFx { freq: number; amp: number; halfSpan: number; phase: nu
 /** Tail/body sway along z (tail at +z): x offset grows toward +z. */
 export interface WiggleFx { freq: number; amp: number; k: number; halfLen: number; zCenter: number; phase: number }
 
+/** Layer of the shadow casters (the shadow pass renders only this layer; casters also stay on layer 0). */
+export const SHADOW_LAYER = 2;
+
+/** Make every toon mesh under `root` (not its outlines or masks) cast shadows. */
+export function markShadow(root: Object3D): void {
+  root.traverse((o) => {
+    if (o instanceof Mesh && o.material instanceof ShaderMaterial && o.material.vertexShader === TOON_V) o.layers.enable(SHADOW_LAYER);
+  });
+}
+
 export interface ToonOptions {
   vertexColors?: boolean;
   flap?: FlapFx;

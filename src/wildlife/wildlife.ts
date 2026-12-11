@@ -2,6 +2,7 @@
 import type { Scene } from 'three';
 import { catalog } from '../assets/catalog.ts';
 import { createInstanced, loadModel, type LoadedModel } from '../render/models.ts';
+import { markShadow } from '../render/toon.ts';
 import type { Quality } from '../settings.ts';
 import { islandsNear, type IslandData } from '../world/gen.ts';
 import type { NearestIsland } from '../world/state.ts';
@@ -90,6 +91,7 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
     for (const m of gulls) {
       if (!m) continue;
       const set = createInstanced(m, GULL_CAP, { outline: 0.012 }); // static model: resting, no FLAP
+      markShadow(set.root);
       scene.add(set.root); pools.push(set); gullPools.push(createPool(set));
     }
     const [dolphin, stork, manta, shark, whale] = await Promise.all(['dolphin', 'stork', 'manta', 'shark', 'whale'].map(load));

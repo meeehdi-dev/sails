@@ -1,6 +1,7 @@
 // The wildlife actors. Positions are WORLD coordinates (doubles); every frame they are written as local = world - origin.
 // Calm only: nothing chases or attacks. Models face -Z, so yaw = yawOf(velocity).
 import { Matrix4, type Scene } from 'three';
+import { markShadow } from '../render/toon.ts';
 import { disposeInstance, instantiate, type Instance, type LoadedModel } from '../render/models.ts';
 import { waveHeight } from '../ocean/waves.ts';
 import { TAU, clamp, fadeOf, poseMatrix, rand, setPose, smooth, wrapPi, yawOf, type Actor, type Ctx, type Pool } from './kit.ts';
@@ -20,6 +21,7 @@ const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)]!
 function spawnInst(res: Res, model: LoadedModel, scale: number, outlineM: number, clip?: string): Instance {
   const inst = instantiate(model, { outline: outlineM / (scale * kOf(model)) });
   inst.play(clip);
+  markShadow(inst.root);
   inst.root.visible = false;
   res.scene.add(inst.root);
   return inst;

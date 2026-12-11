@@ -16,12 +16,19 @@ export interface Environment {
   stars: number;
   /** 0 in daylight, 1 at night: how visible the lamp pool is. */
   lampFade: number;
+  /** Unit vector toward the light that casts shadows: whichever of sun/moon is higher. */
+  shadowDir: Vec3;
+  /** 1 when that light is the moon. */
+  shadowMoon: number;
+  /** 0..1, fades to 0 as the light nears the horizon (no long shadows, no pop at the sun/moon hand-over). */
+  shadowStrength: number;
 }
 
 export function makeEnvironment(): Environment {
   return {
     sunDir: [0, 1, 0], moonDir: [0, -1, 0], sunCol: [0, 0, 0], moonCol: [0, 0, 0], sunIntensity: 0, moonIntensity: 0,
     zenith: [0, 0, 0], fog: [0, 0, 0], ambient: [0, 0, 0], stars: 0, lampFade: 1,
+    shadowDir: [0, 1, 0], shadowMoon: 0, shadowStrength: 0,
   };
 }
 
@@ -75,4 +82,8 @@ export function computeEnvironment(hour: number, out: Environment): void {
   palette(ZEN, e, out.zenith); palette(HOR, e, out.fog); palette(AMB, e, out.ambient);
   out.stars = smoothstep(-e, -0.05, 0.15);
   out.lampFade = 1 - smoothstep(e, -0.12, 0.08);
+  const moon = out.moonDir[1] > e, d = moon ? out.moonDir : out.sunDir;
+  out.shadowDir[0] = d[0]; out.shadowDir[1] = d[1]; out.shadowDir[2] = d[2];
+  out.shadowMoon = moon ? 1 : 0;
+  out.shadowStrength = (moon ? 0.5 : 0.85) * smoothstep(d[1], 0.1, 0.34); // ~6 deg: 0, ~20 deg: full
 }

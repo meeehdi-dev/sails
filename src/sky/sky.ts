@@ -48,6 +48,8 @@ export function createSky(scene: Scene): Sky {
       set(G.uSunCol.value, env.sunCol); set(G.uMoonCol.value, env.moonCol);
       set(G.uZenith.value, env.zenith); set(G.uFogColor.value, env.fog); set(G.uAmbient.value, env.ambient);
       G.uStars.value = env.stars;
+      G.uShadowDir.value.set(env.shadowDir[0], env.shadowDir[1], env.shadowDir[2]);
+      G.uShadowMoon.value = env.shadowMoon; G.uShadowStrength.value = env.shadowStrength;
       sunLight.position.copy(G.uSunDir.value).multiplyScalar(100);
       moonLight.position.copy(G.uMoonDir.value).multiplyScalar(100);
       sunLight.intensity = env.sunIntensity; moonLight.intensity = env.moonIntensity;

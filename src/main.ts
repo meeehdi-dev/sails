@@ -64,7 +64,7 @@ if (params.dist !== null) input.camDist = params.dist; // ?dist=<m>: orbit dista
 input.orbitYaw = params.camyaw ?? 0; // ?camyaw=<rad>: fixed orbit for screenshots
 const cam = createChaseCamera(r.camera, start.yaw);
 const clock = { hour: start.hour, auto: params.hour === null };
-const ui = createDebugUI(params.debug, clock, input);
+const ui = createDebugUI(params.debug, clock, input, r);
 const audio = createAudio();
 const audioState = makeAudioState();
 const ambience = createAmbience(audio, nearestIsland);
@@ -86,6 +86,7 @@ function applySettings(s: Settings): void {
   const q = params.quality ?? s.quality;
   r.setDprCap(s.dprCap);
   r.setQuality(q);
+  r.shadows = params.shadows ?? q !== 'low';
   ocean.setQuality(q);
   islands.setQuality(q);
   audio.setVolumes(s.volume);
@@ -231,6 +232,7 @@ function frame(now: number): void {
   r.camera.getWorldDirection(fwd);
   audio.setListener(cp.x, cp.y, cp.z, fwd.x, fwd.y, fwd.z, r.camera.up.x, r.camera.up.y, r.camera.up.z);
 
+  r.setShadowFocus(boat.x - ox, boat.z - oz, ox, oz);
   r.render(ocean.mesh);
   ui.update(dt, boat.speed, seed, boat.x, boat.z);
 }

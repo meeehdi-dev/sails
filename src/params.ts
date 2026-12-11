@@ -22,6 +22,8 @@ export interface Params {
   quality: Quality | null;
   /** Dev override of the saved boat id. */
   boat: string | null;
+  /** ?shadows=0|1: force shadows off / on (on even at low quality). */
+  shadows: boolean | null;
 }
 
 export function parseParams(search: string): Params {
@@ -44,6 +46,7 @@ export function parseParams(search: string): Params {
     dist: num('dist'),
     seed: q.get('seed')?.trim() ? parseSeed(q.get('seed')!) : null,
     boat: isBoatId(q.get('boat')) ? q.get('boat') : null,
+    shadows: q.get('shadows') === '0' ? false : q.get('shadows') === '1' ? true : null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
   };
 }

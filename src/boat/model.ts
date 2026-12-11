@@ -1,7 +1,7 @@
 import { AlwaysStencilFunc, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, ReplaceStencilOp, PointLight, ShaderMaterial, Vector3, type Object3D, type Scene } from 'three';
 import { catalog } from '../assets/catalog.ts';
 import { disposeInstance, instantiate, loadModel, type Instance } from '../render/models.ts';
-import { addOutlined, toonMat } from '../render/toon.ts';
+import { addOutlined, markShadow, toonMat } from '../render/toon.ts';
 import { G } from '../uniforms.ts';
 import { convexHull, insetConvex, type P2 } from './mask.ts';
 import { DEFAULT_BOAT, boatEntry, isBoatId, type BoatEntry } from './catalog.ts';
@@ -132,7 +132,9 @@ function buildClassic(): Current {
   addOutlined(sailPivot, sailGeometry(), toonMat(0xf3ead2, { side: DoubleSide, sail: 1 }), 0, true);
   addOutlined(sailPivot, new BoxGeometry(0.07, 0.07, 2.5).translate(0, 0, 1.25), toonMat(DARK), 0.03);
   const mask = addWaterMask(holder, [[-0.8, 1.8], [0.8, 1.8], [0.8, -0.8], [0, -2.6], [-0.8, -0.8]], 0.42);
-  return { holder, mask, sailPivot, lantern: addLantern(holder, new Vector3(0, 1.8, 1.7)) };
+  const lantern = addLantern(holder, new Vector3(0, 1.8, 1.7));
+  markShadow(holder);
+  return { holder, mask, sailPivot, lantern };
 }
 
 function buildGlb(e: BoatEntry, inst: Instance): Current {
@@ -154,7 +156,9 @@ function buildGlb(e: BoatEntry, inst: Instance): Current {
   });
   const mask = addWaterMask(holder, pts, gun);
   const flutter = e.sail ? inst.root.getObjectByName('Sail') ?? undefined : undefined;
-  return { holder, mask, inst, flutter, lantern: addLantern(holder, anchor) };
+  const lantern = addLantern(holder, anchor);
+  markShadow(holder);
+  return { holder, mask, inst, flutter, lantern };
 }
 
 /** Boat, local forward = -Z. Starts as Classic; call setBoat to swap. */

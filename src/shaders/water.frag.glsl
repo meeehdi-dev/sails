@@ -29,7 +29,8 @@ void main(){
   N=normalize(N+vec3(pn.x,0.0,pn.y));
   vec3 V=normalize(cameraPosition-vW);
   vec3 lamp=lampLight(vW,N)*0.9;
-  vec3 lit=(uAmbient+uSunCol*tb(dot(N,uSunDir))+uMoonCol*tb(dot(N,uMoonDir)))*0.8+lamp;
+  float shW=shadowAt(vW,vec3(0.0,1.0,0.0)); vec2 shd=shadowTerms(shW);
+  vec3 lit=(uAmbient+uSunCol*tb(dot(N,uSunDir))*shd.x+uMoonCol*tb(dot(N,uMoonDir))*shd.y)*0.8+lamp;
 
   // ---- thickness from the under pass ----
   // uUnder=0 (low quality): no under pass, so the water is opaque deep water and has no shore foam (th0 huge)
@@ -60,6 +61,8 @@ void main(){
   float fr=pow(1.0-max(dot(N,V),0.0),3.0);
   col=mix(col,skyc*0.9,(step(0.1,fr)+step(0.28,fr)+step(0.55,fr))/3.0*0.55);
 
+  col*=1.0-0.25*(1.0-shW);                                                       // shadowed water reads as a darker patch
+
   // ---- light shining through thin wave faces (stylized subsurface): two hard bands just under the crest ----
   float sunK=smoothstep(0.0,0.4,max(uSunCol.r,max(uSunCol.g,uSunCol.b)));
   float moonK=smoothstep(0.0,0.4,max(uMoonCol.r,max(uMoonCol.g,uMoonCol.b)));
@@ -75,10 +78,10 @@ void main(){
   vec3 sunT=uSunCol/max(max(uSunCol.r,max(uSunCol.g,uSunCol.b)),0.001);
   // back-lit: the sun is behind the wave as seen from the camera (horizontal directions, so a low sun works)
   float sBack=pow(clamp(dot(-vh,normalize(uSunDir.xz+1e-4)),0.0,1.0),3.0)*step(-0.1,uSunDir.y);
-  float sT=sBack*thin;
+  float sT=sBack*thin*shd.x;
   vec3 sCol=mix(vec3(0.1,0.75,0.55),sunT,0.3)*step(0.3,sT)
            +(mix(vec3(0.5,1.0,0.8),sunT,0.3)-mix(vec3(0.1,0.75,0.55),sunT,0.3))*step(0.6,sT);
-  float mT=pow(clamp(dot(-vh,normalize(uMoonDir.xz+1e-4)),0.0,1.0),3.0)*thin;
+  float mT=pow(clamp(dot(-vh,normalize(uMoonDir.xz+1e-4)),0.0,1.0),3.0)*thin*shd.y;
   vec3 mCol=vec3(0.25,0.55,0.75)*step(0.35,mT)+vec3(0.2,0.3,0.3)*step(0.65,mT);
   vec3 dl=uLampPos-vW; float ld=length(dl);
   float lT=clamp(dot(-vh,normalize(dl.xz+1e-4)),0.0,1.0)*thin*(1.0-step(6.0,ld));
@@ -93,8 +96,8 @@ void main(){
   float ss=dot(N,normalize(uSunDir+V)), sm=dot(N,normalize(uMoonDir+V));
   float pxw=max(fwidth(vB.x),fwidth(vB.y));
   // a low sun is dim but its glitter road should still pop, so sparkles use a boosted sun factor
-  col+=uSparkle*(mix(sunT,vec3(1.0),0.45)*smoothstep(0.0,0.12,max(uSunCol.r,max(uSunCol.g,uSunCol.b)))*(glitter(vB,pxw,smoothstep(0.87,0.98,ss)*mix(0.9,0.35,smoothstep(0.3,0.8,uSunDir.y)))+step(0.9998,ss)*0.7)*3.0
-                +vec3(0.8,0.9,1.0)*moonK*1.6*glitter(vB,pxw,pow(smoothstep(0.9,0.998,sm),2.0)*0.7));
+  col+=uSparkle*(mix(sunT,vec3(1.0),0.45)*smoothstep(0.0,0.12,max(uSunCol.r,max(uSunCol.g,uSunCol.b)))*(glitter(vB,pxw,smoothstep(0.87,0.98,ss)*mix(0.9,0.35,smoothstep(0.3,0.8,uSunDir.y)))+step(0.9998,ss)*0.7)*3.0*shd.x
+                +vec3(0.8,0.9,1.0)*moonK*1.6*shd.y*glitter(vB,pxw,pow(smoothstep(0.9,0.998,sm),2.0)*0.7));
 
   // ---- foam (all hard-edged, broken up by the bubble texture) ----
   float tex=foamTex(nb);

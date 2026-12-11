@@ -1,4 +1,4 @@
-import { Color, Vector2, Vector3 } from 'three';
+import { Color, Matrix4, Vector2, Vector3, type Texture } from 'three';
 
 type U<T> = { value: T };
 
@@ -28,6 +28,19 @@ export interface SharedUniforms {
   uCrest: U<number>;
   uFacets: U<number>;
   uRefr: U<number>;
+  /** Directional shadow (see render/renderer.ts): depth map of the casters seen from the shadow light. */
+  uShadowMap: U<Texture | null>;
+  /** local (world) -> shadow clip space. */
+  uShadowMatrix: U<Matrix4>;
+  /** Unit vector toward the shadow light (sun by day, moon by night). */
+  uShadowDir: U<Vector3>;
+  /** x: metres per texel, y: 1 / map size, z: depth range in metres. */
+  uShadowTexel: U<Vector3>;
+  uShadowOn: U<number>;
+  /** 0..1 darkness of the shadow; fades to 0 as the light nears the horizon. */
+  uShadowStrength: U<number>;
+  /** 1 when the shadow light is the moon (dims the moon term), 0 for the sun. */
+  uShadowMoon: U<number>;
 }
 
 export const G: SharedUniforms = {
@@ -39,6 +52,8 @@ export const G: SharedUniforms = {
   uRes: { value: new Vector2(1, 1) }, uBelly: { value: 0 }, uStars: { value: 0 },
   uTransp: { value: 1 }, uScatter: { value: 1 }, uSparkle: { value: 1 }, uCausOn: { value: 1 },
   uCrest: { value: 1 }, uFacets: { value: 0.6 }, uRefr: { value: 0.5 },
+  uShadowMap: { value: null }, uShadowMatrix: { value: new Matrix4() }, uShadowDir: { value: new Vector3(0, 1, 0) },
+  uShadowTexel: { value: new Vector3(0.1, 1 / 1024, 100) }, uShadowOn: { value: 0 }, uShadowStrength: { value: 0 }, uShadowMoon: { value: 0 },
 };
 
 /** Must match the comment in noise.glsl. */

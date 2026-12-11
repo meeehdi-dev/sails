@@ -19,7 +19,7 @@ const CSS = `
 #ui input[type=range]{width:112px}
 #ui span{opacity:.7;min-width:44px;text-align:right}`;
 
-export function createDebugUI(enabled: boolean, state: DebugState, lamp: { lampOn: boolean }): DebugUI {
+export function createDebugUI(enabled: boolean, state: DebugState, lamp: { lampOn: boolean }, shadow: { shadows: boolean }): DebugUI {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -64,6 +64,7 @@ export function createDebugUI(enabled: boolean, state: DebugState, lamp: { lampO
   const timeOut = time.nextElementSibling as HTMLElement;
   check('Auto cycle', state.auto, (v) => { state.auto = v; });
   const lampBox = check('Lamp (L)', lamp.lampOn, (v) => { lamp.lampOn = v; });
+  check('Shadows', shadow.shadows, (v) => { shadow.shadows = v; });
   slider('Waves', 0.2, 1.8, 0.05, 1, (v) => { waveParams.strength = G.uWaveStr.value = v; }, (v) => v.toFixed(2));
   slider('Fog', 0.006, 0.04, 0.001, G.uFogDens.value, (v) => { G.uFogDens.value = v; }, (v) => v.toFixed(3));
   const sep = document.createElement('div');

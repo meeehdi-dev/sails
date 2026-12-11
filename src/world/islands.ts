@@ -2,7 +2,7 @@ import { BufferGeometry, ConeGeometry, Float32BufferAttribute, Group, Matrix4, M
 import type { Circle } from '../boat/physics.ts';
 import { catalog } from '../assets/catalog.ts';
 import { createInstanced, loadModel, type InstancedSet, type LoadedModel } from '../render/models.ts';
-import { addOutlined, flat, toonMat } from '../render/toon.ts';
+import { addOutlined, flat, markShadow, toonMat } from '../render/toon.ts';
 import type { Quality } from '../settings.ts';
 import { DOCK_LEN, decorate, type Decor } from './decor.ts';
 import { GRASS, GROUND, RINGS, SAND_TOP, SEGMENTS, SHORE, groundY, hillH, ringScale, shoreScale, shoreY } from './shore.ts';
@@ -91,6 +91,7 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
     addOutlined(g, new ConeGeometry(r * GRASS, hh, 7).translate(0, SAND_TOP - 0.2 + hh / 2, 0), grass, 0.4);
     if (peak2) addOutlined(g, new ConeGeometry(r * SHORE * 0.3, hh * 0.7, 6).translate(r * SHORE * 0.3, SAND_TOP - 0.2 + hh * 0.35, r * SHORE * 0.1), grass2, 0.4);
     g.position.set(x - origin.x, 0, z - origin.z);
+    markShadow(g);
     scene.add(g);
     return g;
   }
@@ -176,6 +177,7 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
         set.set(i, _m, (Math.abs(l[o]!) * 0.37 + Math.abs(l[o + 2]!) * 0.71) % 6.28);
       }
       set.commit();
+      markShadow(set.root);
       decorRoot.add(set.root);
       sets.push(set);
     }
