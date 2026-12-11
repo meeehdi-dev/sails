@@ -22,6 +22,7 @@
  * The shell never calls writeSave itself; persistence is the integrator's job. It only handles Esc/Enter/Space
  * (Enter/Space only on the title screen, never on a focused control) and never preventDefaults other keys.
  */
+import { BOATS, boatEntry } from '../boat/catalog.ts';
 import { DPR_CAPS, QUALITIES, sanitizeSettings, type Settings } from '../settings.ts';
 import './shell.css';
 
@@ -91,6 +92,25 @@ export function createShell(opts: ShellOptions): Shell {
   title.appendChild(el('div', 'sh-horizon'));
   const note = el('p', 'sh-note');
   title.appendChild(note);
+  // Boat cycler (title only; it never listens for keys, so A/D/arrows stay the game's).
+  const cycler = el('div', 'sh-boat');
+  cycler.setAttribute('role', 'group');
+  cycler.setAttribute('aria-label', 'Boat');
+  const boatName = el('span', 'sh-boat-name');
+  boatName.setAttribute('aria-live', 'polite');
+  const cycle = (d: number): void => {
+    const i = BOATS.findIndex((b) => b.id === settings.boat);
+    settings.boat = BOATS[(i + d + BOATS.length) % BOATS.length]!.id;
+    renderBoat();
+    emit();
+  };
+  const prevBoat = button('‹', 'sh-arrow', () => cycle(-1));
+  const nextBoat = button('›', 'sh-arrow', () => cycle(1));
+  prevBoat.setAttribute('aria-label', 'Previous boat');
+  nextBoat.setAttribute('aria-label', 'Next boat');
+  cycler.append(prevBoat, boatName, nextBoat);
+  cycler.addEventListener('click', (e) => e.stopPropagation()); // clicking the label must not start the game
+  title.appendChild(cycler);
   const titleRow = el('div', 'sh-row');
   const startBtn = button('Set sail', 'main', () => start(false));
   const newSeaBtn = button('New sea', 'quiet', () => start(true));
@@ -112,6 +132,7 @@ export function createShell(opts: ShellOptions): Shell {
   const scol = el('div', 'sh-col');
   scol.appendChild(el('h2', undefined, 'settings'));
   const emit = (): void => opts.onSettingsChange(sanitizeSettings(settings));
+  const boatSeg = (): HTMLElement => seg('boat', 'Boat', BOATS.map((b) => b.id), BOATS.map((b) => b.name), settings.boat, (v) => { settings.boat = v; renderBoat(); });
 
   const seg = (name: string, label: string, values: readonly (string | number)[], names: string[], cur: string | number, set: (v: string) => void): HTMLElement => {
     const f = el('fieldset', 'sh-field');
@@ -146,7 +167,9 @@ export function createShell(opts: ShellOptions): Shell {
   hintsBox.addEventListener('change', () => { settings.showHints = hintsBox.checked; emit(); });
   hintsField.append(hintsLabel, hintsBox);
 
+  const boatField = boatSeg();
   scol.append(
+    boatField,
     seg('q', 'Quality', QUALITIES, ['Low', 'Medium', 'High'], settings.quality, (v) => { settings.quality = sanitizeSettings({ quality: v }).quality; }),
     seg('dpr', 'Sharpness cap', DPR_CAPS, ['1×', '1.5×', '2×'], settings.dprCap, (v) => { settings.dprCap = Number(v); }),
     slider('sh-vm', 'Master volume', 'master'),
@@ -185,6 +208,10 @@ export function createShell(opts: ShellOptions): Shell {
     note.textContent = hasSave ? 'Pick up where you left off.' : 'An endless sea. No destination.';
     startBtn.textContent = hasSave ? 'Keep sailing' : 'Set sail';
     newSeaBtn.hidden = !hasSave;
+  }
+  function renderBoat(): void {
+    boatName.textContent = boatEntry(settings.boat).name;
+    boatField.querySelectorAll('input').forEach((i) => { i.checked = i.value === settings.boat; });
   }
   function renderSeed(): void {
     seedBtn.textContent = `Sea ${opts.getSeed()} · copy`;
@@ -251,6 +278,7 @@ export function createShell(opts: ShellOptions): Shell {
   addEventListener('keydown', onKey);
   document.addEventListener('visibilitychange', onVis);
   renderTitle();
+  renderBoat();
 
   return {
     ready() {

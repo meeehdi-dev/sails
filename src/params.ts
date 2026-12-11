@@ -1,3 +1,4 @@
+import { isBoatId } from './boat/catalog.ts';
 import { QUALITIES, type Quality } from './settings.ts';
 import { parseSeed } from './world/rng.ts';
 
@@ -13,8 +14,12 @@ export interface Params {
   seed: number | null;
   /** Camera orbit pitch. */
   pitch: number | null;
+  /** Camera orbit yaw (screenshots; also freezes the orbit decay). */
+  camyaw: number | null;
   /** Dev override of the saved quality setting. */
   quality: Quality | null;
+  /** Dev override of the saved boat id. */
+  boat: string | null;
 }
 
 export function parseParams(search: string): Params {
@@ -33,7 +38,9 @@ export function parseParams(search: string): Params {
     z: num('z'),
     yaw: num('yaw'),
     pitch: num('pitch'),
+    camyaw: num('camyaw'),
     seed: q.get('seed')?.trim() ? parseSeed(q.get('seed')!) : null,
+    boat: isBoatId(q.get('boat')) ? q.get('boat') : null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
   };
 }

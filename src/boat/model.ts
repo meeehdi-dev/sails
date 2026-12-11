@@ -1,6 +1,9 @@
-import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, PointLight, type Scene } from 'three';
+import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh, PointLight, ShaderMaterial, Vector3, type Object3D, type Scene } from 'three';
+import { catalog } from '../assets/catalog.ts';
+import { disposeInstance, instantiate, loadModel, type Instance } from '../render/models.ts';
 import { addOutlined, toonMat } from '../render/toon.ts';
 import { G } from '../uniforms.ts';
+import { DEFAULT_BOAT, boatEntry, isBoatId, type BoatEntry } from './catalog.ts';
 import type { BoatState } from './physics.ts';
 
 const HULL = 0xc4503a, WOOD = 0xd9b27c, DARK = 0x6b4a2f;
@@ -25,44 +28,38 @@ function sailGeometry(): BufferGeometry {
 }
 
 export interface BoatModel {
+  /** Receives the physics transform; the current boat lives inside it. */
   group: Group;
-  light: PointLight;
   /** Update the lamp flicker, bulb glow and the lamp uniforms. */
   updateLamp(on: boolean, t: number, fade: number): void;
   /** Apply physics state to the transform and sail; (ox, oz) is the floating origin (position is local = world - origin). */
   apply(s: BoatState, ox: number, oz: number): void;
+  /** Swap the boat. Keeps the current one until the new one is loaded; a failed load falls back to Classic. */
+  setBoat(id: string): Promise<void>;
 }
 
-/** Boat, local forward = -Z. */
-export function createBoat(scene: Scene): BoatModel {
+export interface Lantern {
+  light: PointLight;
+  /** Holds every lantern part (so it can be disposed apart from a shared model). */
+  root: Group;
+  update(on: boolean, t: number, fade: number): void;
+}
+
+/** Lantern on a post rising from the deck to `anchor` (the bulb). Parts are added to `group`. */
+export function addLantern(parent: Object3D, anchor: Vector3): Lantern {
+  const { x, y, z } = anchor;
   const group = new Group();
-  scene.add(group);
-
-  addOutlined(group, new BoxGeometry(1.6, 0.7, 2.6).translate(0, 0, 0.5), toonMat(HULL), 0.07);
-  const bow = new ConeGeometry(1.131, 1.8, 4).rotateY(Math.PI / 4).rotateX(-Math.PI / 2).scale(1, 0.4375, 1).translate(0, 0, -1.7);
-  addOutlined(group, bow, toonMat(HULL), 0.07);
-  addOutlined(group, new BoxGeometry(1.5, 0.08, 2.5).translate(0, 0.37, 0.5), toonMat(WOOD), 0.04);
-  addOutlined(group, new BoxGeometry(0.8, 0.45, 0.9).translate(0, 0.6, 0.7), toonMat(0xefe3c4), 0.05);
-  addOutlined(group, new CylinderGeometry(0.06, 0.08, 4.0, 6).translate(0, 2.4, -0.3), toonMat(DARK), 0.04);
-
-  const sailPivot = new Group();
-  sailPivot.position.set(0, 0.95, -0.3);
-  group.add(sailPivot);
-  addOutlined(sailPivot, sailGeometry(), toonMat(0xf3ead2, { side: DoubleSide, sail: 1 }), 0, true);
-  addOutlined(sailPivot, new BoxGeometry(0.07, 0.07, 2.5).translate(0, 0, 1.25), toonMat(DARK), 0.03);
-
-  // Lantern on a post at the stern.
-  addOutlined(group, new CylinderGeometry(0.04, 0.05, 1.3, 5).translate(0, 1.0, 1.7), toonMat(DARK), 0.03);
+  parent.add(group);
+  addOutlined(group, new CylinderGeometry(0.04, 0.05, y - 0.5, 5).translate(x, (0.35 + y - 0.15) / 2, z), toonMat(DARK), 0.03);
   const bulbMat = toonMat(0xffc060, { emissive: 0xffa040 });
-  const bulb = addOutlined(group, new IcosahedronGeometry(0.17, 1).translate(0, 1.8, 1.7), bulbMat, 0.04);
-  addOutlined(group, new ConeGeometry(0.22, 0.2, 6).translate(0, 2.05, 1.7), toonMat(0x2a2a33), 0.03);
+  const bulb = addOutlined(group, new IcosahedronGeometry(0.17, 1).translate(x, y, z), bulbMat, 0.04);
+  addOutlined(group, new ConeGeometry(0.22, 0.2, 6).translate(x, y + 0.25, z), toonMat(0x2a2a33), 0.03);
   const light = new PointLight(0xffa040, 1, 25);
   bulb.add(light);
-  light.position.set(0, 1.8, 1.7);
-
+  light.position.set(x, y, z);
   return {
-    group, light,
-    updateLamp(on, t, fade) {
+    light, root: group,
+    update(on, t, fade) {
       // Gentle flicker; feeds both the PointLight and the shader uniforms.
       light.intensity = on ? 1.1 * (1 + 0.04 * Math.sin(t * 11) + 0.03 * Math.sin(t * 17.3)) : 0;
       // The pool fades in daylight so it only reads at dusk/night.
@@ -70,12 +67,106 @@ export function createBoat(scene: Scene): BoatModel {
       light.getWorldPosition(G.uLampPos.value);
       bulbMat.uniforms['uEmissive']!.value.setRGB(1, 0.63, 0.25).multiplyScalar(on ? 1 : 0.1);
     },
+  };
+}
+
+/** Dispose geometries/materials owned by a subtree built from primitives (never use on cached GLB data). */
+function disposeTree(root: Object3D): void {
+  root.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    o.geometry.dispose();
+    (o.material as ShaderMaterial).dispose();
+  });
+  root.removeFromParent();
+}
+
+interface Current {
+  holder: Group;
+  lantern: Lantern;
+  /** Classic only. */
+  sailPivot?: Group;
+  /** GLB only. */
+  inst?: Instance;
+  flutter?: Object3D;
+}
+
+function buildClassic(): Current {
+  const holder = new Group();
+  addOutlined(holder, new BoxGeometry(1.6, 0.7, 2.6).translate(0, 0, 0.5), toonMat(HULL), 0.07);
+  const bow = new ConeGeometry(1.131, 1.8, 4).rotateY(Math.PI / 4).rotateX(-Math.PI / 2).scale(1, 0.4375, 1).translate(0, 0, -1.7);
+  addOutlined(holder, bow, toonMat(HULL), 0.07);
+  addOutlined(holder, new BoxGeometry(1.5, 0.08, 2.5).translate(0, 0.37, 0.5), toonMat(WOOD), 0.04);
+  addOutlined(holder, new BoxGeometry(0.8, 0.45, 0.9).translate(0, 0.6, 0.7), toonMat(0xefe3c4), 0.05);
+  addOutlined(holder, new CylinderGeometry(0.06, 0.08, 4.0, 6).translate(0, 2.4, -0.3), toonMat(DARK), 0.04);
+
+  const sailPivot = new Group();
+  sailPivot.position.set(0, 0.95, -0.3);
+  holder.add(sailPivot);
+  addOutlined(sailPivot, sailGeometry(), toonMat(0xf3ead2, { side: DoubleSide, sail: 1 }), 0, true);
+  addOutlined(sailPivot, new BoxGeometry(0.07, 0.07, 2.5).translate(0, 0, 1.25), toonMat(DARK), 0.03);
+  return { holder, sailPivot, lantern: addLantern(holder, new Vector3(0, 1.8, 1.7)) };
+}
+
+function buildGlb(e: BoatEntry, inst: Instance): Current {
+  const holder = new Group();
+  inst.root.position.y = e.y ?? 0;
+  holder.add(inst.root);
+  // catalog position wins (stern lantern, to port); the GLB's LampAnchor node is the fallback
+  const anchor = new Vector3(...(e.lamp ?? [0, 1.6, 1.9]));
+  const node = e.lamp ? null : inst.root.getObjectByName('LampAnchor');
+  if (node) node.getWorldPosition(anchor); // world = holder space here (holder is unparented), includes the y tweak
+  else anchor.y += inst.root.position.y;
+  const flutter = e.sail ? inst.root.getObjectByName('Sail') ?? undefined : undefined;
+  return { holder, inst, flutter, lantern: addLantern(holder, anchor) };
+}
+
+/** Boat, local forward = -Z. Starts as Classic; call setBoat to swap. */
+export function createBoat(scene: Scene): BoatModel {
+  const group = new Group();
+  scene.add(group);
+  let cur = buildClassic();
+  group.add(cur.holder);
+  let id = DEFAULT_BOAT, wanted = DEFAULT_BOAT;
+
+  function swap(next: Current, nextId: string): void {
+    const old = cur;
+    cur = next;
+    id = nextId;
+    group.add(next.holder);
+    if (old.inst) { disposeInstance(old.inst); disposeTree(old.lantern.root); } // GLB geometry/materials are cached: keep them
+    if (old.inst) old.holder.removeFromParent(); else disposeTree(old.holder);
+  }
+
+  return {
+    group,
+    updateLamp: (on, t, fade) => cur.lantern.update(on, t, fade),
     apply(s, ox, oz) {
       group.position.set(s.x - ox, s.heave + 0.1, s.z - oz);
       group.rotation.set(s.pitch, s.yaw, s.roll, 'YXZ');
       group.updateMatrixWorld(true);
-      sailPivot.rotation.y = s.sailPhi;
-      G.uBelly.value = s.belly;
+      if (cur.sailPivot) cur.sailPivot.rotation.y = s.sailPhi;
+      if (cur.flutter) {
+        const a = 0.015 + 0.04 * Math.abs(s.belly), w = 2 + s.speed * 0.3;
+        cur.flutter.rotation.y = a * Math.sin(s.t * w);
+        cur.flutter.rotation.z = a * 0.5 * Math.sin(s.t * w * 1.3 + 1);
+      }
+      G.uBelly.value = cur.sailPivot ? s.belly : 0;
+    },
+    async setBoat(next) {
+      wanted = isBoatId(next) ? next : DEFAULT_BOAT;
+      if (wanted === id) return;
+      const e = boatEntry(wanted), key = e.model && catalog.models[e.model];
+      if (!e.model || !key) { swap(buildClassic(), 'classic'); return; }
+      let inst: Instance;
+      try {
+        inst = instantiate(await loadModel(key.url), { outline: e.outline, sheet: 'Sail', doubleSided: true });
+      } catch (err) {
+        console.warn(`boat "${e.id}" failed to load, using Classic`, err);
+        if (wanted === e.id) { wanted = DEFAULT_BOAT; if (id !== 'classic') swap(buildClassic(), 'classic'); }
+        return;
+      }
+      if (wanted !== e.id || id === e.id) { disposeInstance(inst); return; } // superseded, or a duplicate request already swapped
+      swap(buildGlb(e, inst), e.id);
     },
   };
 }

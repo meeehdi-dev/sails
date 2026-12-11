@@ -90,3 +90,9 @@
 @media (prefers-reduced-motion: reduce) {
   .sh *, .sh *::before, .sh *::after { transition-duration: 0.01s !important; transition-delay: 0s !important; animation: none !important; }
 }
+
+/* Boat cycler on the title: ‹ name ›, quiet, under the note. */
+.sh-boat { display: flex; align-items: center; gap: 10px; margin: 0 0 22px; color: var(--mist); }
+.sh-boat-name { min-width: 6.5em; text-align: center; font-size: 17px; letter-spacing: 0.1em; color: var(--foam); }
+.sh-btn.sh-arrow { font-size: 22px; padding: 0 8px; line-height: 1.2; border-bottom-color: transparent; color: var(--mist); }
+.sh-btn.sh-arrow:hover { color: var(--lamp); border-bottom-color: var(--lamp); }

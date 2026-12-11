@@ -1,5 +1,5 @@
 import {
-  AnimationMixer, Box3, BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh,
+  AnimationMixer, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh,
   Object3D, ShaderMaterial, SkinnedMesh, Vector3, type AnimationClip, type Material,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -25,6 +25,10 @@ export interface ModelOpts {
   wiggle?: WiggleOpts;
   /** Base color override (replaces the glTF material color and ignores vertex colors). */
   color?: number;
+  /** Meshes under a node with this name are rendered double-sided and get no outline (flat sheets such as sails). */
+  sheet?: string;
+  /** Render every mesh double-sided (boats whose sails are part of the hull mesh). */
+  doubleSided?: boolean;
 }
 
 export interface Instance {
@@ -113,12 +117,18 @@ function srcColor(mesh: Mesh): number {
   return m?.color ? m.color.getHex() : 0xffffff;
 }
 
+function underNode(mesh: Object3D, name: string): boolean {
+  for (let p: Object3D | null = mesh; p; p = p.parent) if (p.name === name) return true;
+  return false;
+}
+
 function toonFor(mesh: Mesh, o: ModelOpts, fx: { flap?: FlapFx; wiggle?: WiggleFx }): ShaderMaterial {
   const vc = o.color === undefined && mesh.geometry.hasAttribute('color');
   const color = o.color ?? srcColor(mesh);
-  const key = `${color}|${vc}|${JSON.stringify(fx)}`;
+  const side = o.doubleSided || (o.sheet && underNode(mesh, o.sheet)) ? DoubleSide : FrontSide;
+  const key = `${color}|${vc}|${side}|${JSON.stringify(fx)}`;
   let m = toonCache.get(key);
-  if (!m) toonCache.set(key, m = toonMat(color, { vertexColors: vc, ...fx }));
+  if (!m) toonCache.set(key, m = toonMat(color, { vertexColors: vc, side, ...fx }));
   return m;
 }
 
@@ -141,7 +151,7 @@ export function instantiate(model: LoadedModel, opts: ModelOpts = {}): Instance 
     mesh.castShadow = mesh.receiveShadow = false;
     const animated = mesh instanceof SkinnedMesh || mesh.morphTargetInfluences !== undefined;
     if (animated) mesh.frustumCulled = false; // bounds come from the bind pose / base shape
-    if (!opts.outline) continue;
+    if (!opts.outline || (opts.sheet && underNode(mesh, opts.sheet))) continue;
     const om = outlineFor(opts.outline, toon, fx);
     const geo = outlineGeo(mesh.geometry);
     let outline: Mesh;

@@ -24,3 +24,7 @@ test('old saves without music get the default; music is clamped', () => {
   assert.equal(sanitizeSettings({ volume: { master: 0.5, ambience: 0.5, sfx: 0.5 } }).volume.music, 0.6);
   assert.equal(sanitizeSettings({ volume: { music: 7 } }).volume.music, 1);
 });
+test('boat: known ids kept, unknown falls back to classic', () => {
+  assert.equal(sanitizeSettings({ boat: 'poly-3' }).boat, 'poly-3');
+  for (const j of ['nope', 5, null, undefined]) assert.equal(sanitizeSettings({ boat: j }).boat, 'classic');
+});
