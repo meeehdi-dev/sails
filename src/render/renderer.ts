@@ -2,6 +2,7 @@ import {
   DepthTexture, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene,
   ShaderMaterial, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
+import { MASK_LAYER } from '../boat/model.ts';
 import { POST_F, POST_V } from '../shaders/index.ts';
 import type { Quality } from '../settings.ts';
 import { G } from '../uniforms.ts';
@@ -30,7 +31,7 @@ export function createRenderer(container: HTMLElement): Renderer {
   const camera = new PerspectiveCamera(60, 1, NEAR, FAR);
 
   const opts = { minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: true } as const;
-  const rt = new WebGLRenderTarget(16, 16, { ...opts, samples: 4 });
+  const rt = new WebGLRenderTarget(16, 16, { ...opts, samples: 4, stencilBuffer: true }) // stencil: the boat water mask;
   const underRT = new WebGLRenderTarget(16, 16, { ...opts, samples: 0, depthTexture: new DepthTexture(16, 16) });
 
   const post = new ShaderMaterial({
@@ -69,10 +70,12 @@ export function createRenderer(container: HTMLElement): Renderer {
     render(ocean) {
       if (quality !== 'low') {
         ocean.visible = false;
+        camera.layers.disable(MASK_LAYER); // the under pass has no ocean to mask
         gl.setRenderTarget(underRT);
         gl.render(scene, camera);
         ocean.visible = true;
       }
+      camera.layers.enable(MASK_LAYER);
       gl.setRenderTarget(rt);
       gl.render(scene, camera);
       gl.setRenderTarget(null);

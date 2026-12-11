@@ -1,8 +1,9 @@
-import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh, PointLight, ShaderMaterial, Vector3, type Object3D, type Scene } from 'three';
+import { AlwaysStencilFunc, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, ReplaceStencilOp, PointLight, ShaderMaterial, Vector3, type Object3D, type Scene } from 'three';
 import { catalog } from '../assets/catalog.ts';
 import { disposeInstance, instantiate, loadModel, type Instance } from '../render/models.ts';
 import { addOutlined, toonMat } from '../render/toon.ts';
 import { G } from '../uniforms.ts';
+import { convexHull, insetConvex, type P2 } from './mask.ts';
 import { DEFAULT_BOAT, boatEntry, isBoatId, type BoatEntry } from './catalog.ts';
 import type { BoatState } from './physics.ts';
 
@@ -25,6 +26,31 @@ function sailGeometry(): BufferGeometry {
   g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
   g.setIndex(idx);
   return g;
+}
+
+/** Layer of the water masks: the main pass enables it, the under pass doesn't (see render/renderer.ts). */
+export const MASK_LAYER = 1;
+/** Draw order of the masks: after the opaque scene (depth-tested against the hull), before the ocean (see ocean.ts). */
+export const MASK_ORDER = 1, OCEAN_ORDER = 2;
+const maskMat = new MeshBasicMaterial({
+  colorWrite: false, depthWrite: false, depthTest: true, side: DoubleSide,
+  stencilWrite: true, stencilRef: 1, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp,
+});
+
+/** Flat cap (boat space) over the hull interior at `y`, shrunk by `inset`; it stencils the ocean out of the hull. */
+function addWaterMask(holder: Group, pts: readonly P2[], y: number, inset = 0.04): Mesh {
+  const poly = insetConvex(convexHull(pts), inset), pos: number[] = [], idx: number[] = [];
+  for (const [x, z] of poly) pos.push(x, y, z);
+  for (let i = 1; i < poly.length - 1; i++) idx.push(0, i, i + 1);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const m = new Mesh(g, maskMat);
+  m.layers.set(MASK_LAYER);
+  m.renderOrder = MASK_ORDER;
+  m.frustumCulled = false;
+  holder.add(m);
+  return m;
 }
 
 export interface BoatModel {
@@ -82,6 +108,7 @@ function disposeTree(root: Object3D): void {
 
 interface Current {
   holder: Group;
+  mask: Mesh;
   lantern: Lantern;
   /** Classic only. */
   sailPivot?: Group;
@@ -104,7 +131,8 @@ function buildClassic(): Current {
   holder.add(sailPivot);
   addOutlined(sailPivot, sailGeometry(), toonMat(0xf3ead2, { side: DoubleSide, sail: 1 }), 0, true);
   addOutlined(sailPivot, new BoxGeometry(0.07, 0.07, 2.5).translate(0, 0, 1.25), toonMat(DARK), 0.03);
-  return { holder, sailPivot, lantern: addLantern(holder, new Vector3(0, 1.8, 1.7)) };
+  const mask = addWaterMask(holder, [[-0.8, 1.8], [0.8, 1.8], [0.8, -0.8], [0, -2.6], [-0.8, -0.8]], 0.42);
+  return { holder, mask, sailPivot, lantern: addLantern(holder, new Vector3(0, 1.8, 1.7)) };
 }
 
 function buildGlb(e: BoatEntry, inst: Instance): Current {
@@ -116,8 +144,17 @@ function buildGlb(e: BoatEntry, inst: Instance): Current {
   const node = e.lamp ? null : inst.root.getObjectByName('LampAnchor');
   if (node) node.getWorldPosition(anchor); // world = holder space here (holder is unparented), includes the y tweak
   else anchor.y += inst.root.position.y;
+  // water mask: every vertex under the gunwale (the sail/mast/bowsprit above it are ignored), projected to the boat's XZ plane
+  holder.updateMatrixWorld(true);
+  const gun = (e.gunwale ?? 0.4) + (e.y ?? 0), v = new Vector3(), pts: P2[] = [];
+  inst.root.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const p = o.geometry.getAttribute('position');
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (v.y <= gun) pts.push([v.x, v.z]); }
+  });
+  const mask = addWaterMask(holder, pts, gun);
   const flutter = e.sail ? inst.root.getObjectByName('Sail') ?? undefined : undefined;
-  return { holder, inst, flutter, lantern: addLantern(holder, anchor) };
+  return { holder, mask, inst, flutter, lantern: addLantern(holder, anchor) };
 }
 
 /** Boat, local forward = -Z. Starts as Classic; call setBoat to swap. */
@@ -130,6 +167,7 @@ export function createBoat(scene: Scene): BoatModel {
 
   function swap(next: Current, nextId: string): void {
     const old = cur;
+    old.mask.geometry.dispose(); // (the shared mask material stays)
     cur = next;
     id = nextId;
     group.add(next.holder);

@@ -1,4 +1,5 @@
-import { Mesh, PlaneGeometry, ShaderMaterial, Vector2, type Scene, type WebGLRenderTarget } from 'three';
+import { Mesh, NotEqualStencilFunc, PlaneGeometry, ShaderMaterial, Vector2, type Scene, type WebGLRenderTarget } from 'three';
+import { OCEAN_ORDER } from '../boat/model.ts';
 import { toonMat } from '../render/toon.ts';
 import { NEAR, FAR } from '../render/renderer.ts';
 import { WATER_F, WATER_V } from '../shaders/index.ts';
@@ -34,9 +35,12 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
         uNF: { value: new Vector2(NEAR, FAR) }, uUnder,
       },
       vertexShader: WATER_V, fragmentShader: WATER_F,
+      // skip pixels the boat's water mask stenciled (hull interior); keep ops = no stencil writes
+      stencilWrite: true, stencilRef: 1, stencilFunc: NotEqualStencilFunc,
     }),
   );
   mesh.frustumCulled = false;
+  mesh.renderOrder = OCEAN_ORDER;
   scene.add(mesh);
 
   // Sandy seabed that follows the boat (open water floor at y=-9).
