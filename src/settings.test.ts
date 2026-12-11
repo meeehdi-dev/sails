@@ -9,7 +9,7 @@ test('clamps and ignores bad fields', () => {
   const s = sanitizeSettings({ quality: 'ultra', dprCap: 9, volume: { master: -1, ambience: NaN, sfx: 0.3 }, showHints: 'yes', invertOrbit: true });
   assert.equal(s.quality, DEFAULT_SETTINGS.quality);
   assert.equal(s.dprCap, 2);
-  assert.deepEqual(s.volume, { master: 0, ambience: DEFAULT_SETTINGS.volume.ambience, sfx: 0.3 });
+  assert.deepEqual(s.volume, { master: 0, ambience: DEFAULT_SETTINGS.volume.ambience, sfx: 0.3, music: DEFAULT_SETTINGS.volume.music });
   assert.equal(s.showHints, true);
   assert.equal(s.invertOrbit, true);
 });
@@ -19,4 +19,8 @@ test('valid input is kept; defaults are not shared', () => {
   assert.equal(s.dprCap, 1.5);
   assert.equal(s.showHints, false);
   assert.notEqual(s.volume, DEFAULT_SETTINGS.volume);
+});
+test('old saves without music get the default; music is clamped', () => {
+  assert.equal(sanitizeSettings({ volume: { master: 0.5, ambience: 0.5, sfx: 0.5 } }).volume.music, 0.6);
+  assert.equal(sanitizeSettings({ volume: { music: 7 } }).volume.music, 1);
 });

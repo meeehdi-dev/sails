@@ -1,5 +1,7 @@
+import { catalog } from './assets/catalog.ts';
 import { ColorManagement, Vector3 } from 'three';
 import { createAudio } from './audio/engine.ts';
+import { createMusicDirector, type MusicCommand, type MusicTrack } from './audio/music.ts';
 import { makeAudioState } from './audio/state.ts';
 import { createBoat as createBoatModel } from './boat/model.ts';
 import { MAX_SPEED, createBoat, stepBoat } from './boat/physics.ts';
@@ -10,6 +12,7 @@ import { packWake, pushWake, createWake } from './ocean/wake.ts';
 import { WP, waveHeight, wavePhase } from './ocean/waves.ts';
 import { parseParams } from './params.ts';
 import { createRenderer } from './render/renderer.ts';
+import { createZoo } from './render/zoo.ts';
 import { createAutosave, loadSave, writeSave } from './save.ts';
 import type { Settings } from './settings.ts';
 import { createSky } from './sky/sky.ts';
@@ -59,6 +62,18 @@ const ui = createDebugUI(params.debug, clock, input);
 const audio = createAudio();
 const audioState = makeAudioState();
 islands.update(boat.x, boat.z, true);
+
+// Music: the director decides, the engine plays.
+const musicTracks: readonly MusicTrack[] = catalog.music;
+const music = createMusicDirector(musicTracks, Math.random);
+const runMusic = (c: MusicCommand | null): void => {
+  if (c?.type === 'play') audio.playMusic(c.track.url, c.fadeIn);
+  else if (c?.type === 'fadeOut') audio.fadeOutMusic(c.duration);
+};
+audio.onMusicEnded(() => music.onEnded());
+/** Hook for later slices (wildlife etc.): plays a stinger if nothing is playing and the cooldown allows. */
+export const musicStinger = (event: string): void => runMusic(music.stinger(event, musicT));
+let musicT = 0, musicNext = 0; // music clock: advances only while playing
 
 function applySettings(s: Settings): void {
   const q = params.quality ?? s.quality;
@@ -111,6 +126,8 @@ const shell = createShell({
   },
 });
 
+const zooParam = new URLSearchParams(location.search).get('zoo');
+const zoo = zooParam === null ? null : createZoo(r.scene, zooParam); // ?zoo[=url#size=4,...]: model showcase
 const fwd = new Vector3();
 const mod = (v: number, m: number): number => ((v % m) + m) % m;
 let last = performance.now(), acc = 0, T = 0;
@@ -121,6 +138,10 @@ function frame(now: number): void {
   // Menus/title keep rendering (the sea is the backdrop) but the sim, clock and input are frozen.
   const playing = shell.state === 'playing';
   input.enabled = playing;
+  if (playing) {
+    musicT += dt;
+    if (musicT >= musicNext) { musicNext = musicT + 1; runMusic(music.update(musicT, clock.hour, false)); }
+  }
   if (playing && clock.auto) clock.hour = (clock.hour + (dt * 24) / DAY_SECONDS) % 24;
 
   // input → fixed-step sim (world coordinates)
@@ -151,6 +172,7 @@ function frame(now: number): void {
 
   // camera
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
+  zoo?.update(T, dt, r.camera, boat.x - ox, boat.z - oz, ox, oz);
   sky.dome.position.copy(r.camera.position);
 
   // audio: LOCAL coordinates for both listener and sources

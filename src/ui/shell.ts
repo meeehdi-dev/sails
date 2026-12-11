@@ -152,6 +152,7 @@ export function createShell(opts: ShellOptions): Shell {
     slider('sh-vm', 'Master volume', 'master'),
     slider('sh-va', 'Ambience', 'ambience'),
     slider('sh-vs', 'Effects', 'sfx'),
+    slider('sh-vu', 'Music', 'music'),
     hintsField,
   );
   const backBtn = button('Back', 'quiet', () => go('paused'));

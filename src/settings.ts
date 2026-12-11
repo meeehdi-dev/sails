@@ -6,7 +6,7 @@ export const DPR_CAPS: readonly number[] = [1, 1.5, 2];
 export interface Settings {
   quality: Quality;
   dprCap: number;
-  volume: { master: number; ambience: number; sfx: number };
+  volume: { master: number; ambience: number; sfx: number; music: number };
   invertOrbit?: boolean;
   showHints: boolean;
 }
@@ -14,7 +14,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   quality: 'high',
   dprCap: 2,
-  volume: { master: 0.8, ambience: 0.8, sfx: 0.8 },
+  volume: { master: 0.8, ambience: 0.8, sfx: 0.8, music: 0.6 },
   showHints: true,
 };
 
@@ -34,6 +34,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       master: num(v.master, 0, 1, d.volume.master),
       ambience: num(v.ambience, 0, 1, d.volume.ambience),
       sfx: num(v.sfx, 0, 1, d.volume.sfx),
+      music: num(v.music, 0, 1, d.volume.music),
     },
     showHints: bool(o.showHints, d.showHints),
   };
