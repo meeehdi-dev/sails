@@ -10,7 +10,7 @@ import { createChaseCamera } from './camera.ts';
 import { DEFAULT_PITCH, createInput } from './input.ts';
 import { createOcean } from './ocean/ocean.ts';
 import { packWake, pushWake, createWake } from './ocean/wake.ts';
-import { WP, calmCount, setCalmSources, waveHeight, wavePhase } from './ocean/waves.ts';
+import { WP, calmAt, calmCount, setCalmSources, waveHeight, wavePhase } from './ocean/waves.ts';
 import { parseParams } from './params.ts';
 import { createRenderer } from './render/renderer.ts';
 import { createZoo } from './render/zoo.ts';
@@ -222,7 +222,8 @@ function frame(now: number): void {
   // audio: LOCAL coordinates for both listener and sources
   const a = audioState;
   a.speed = boat.speed; a.maxSpeed = MAX_SPEED; a.heaveVel = boat.heaveV; a.waveHeight = boat.heave;
-  a.windStrength = 0.5; a.night = sky.env.lampFade; // wind isn't exposed by the physics: gentle constant
+  a.rollVel = boat.rollV; a.calm = calmAt(boat.x, boat.z); a.quiet = ambience.quiet;
+  a.windStrength = 0.5; a.night = sky.env.lampFade; // true wind isn't exposed by the physics: constant, a small share of the apparent wind
   a.x = boat.x - ox; a.y = model.group.position.y; a.z = boat.z - oz;
   a.fx = -Math.sin(boat.yaw); a.fz = -Math.cos(boat.yaw);
   if (playing || title) { audio.update(a, dt); ambience.update(dt, boat, sky.env.lampFade, ox, oz); } // before unlock both no-op

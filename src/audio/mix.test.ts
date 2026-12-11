@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createQuiet, createTriggers, crossfade, lifeGain, makeTriggerOut, shoreGain, QUIET_EVERY, QUIET_LEN, type TriggerInput } from './mix.ts';
+import { beachGain, createFlutter, createSplashes, splashRate, BEACH_END, createQuiet, createTriggers, crossfade, lifeGain, makeTriggerOut, shoreGain, QUIET_EVERY, QUIET_LEN, type TriggerInput } from './mix.ts';
 
 test('crossfade is equal power', () => {
   const p = { a: 0, b: 0 };
@@ -57,4 +57,28 @@ test('quiet schedule stays within bounds', () => {
     if (!now && was) assert.ok(len >= QUIET_LEN[0] - 1 && len <= QUIET_LEN[1] + 1, `len ${len}`);
     was = now;
   }
+});
+
+test('beach gain: full near, exactly 0 at its end (longer reach than the shore loop), monotonic', () => {
+  assert.equal(beachGain(20), 1); assert.equal(beachGain(BEACH_END), 0); assert.equal(beachGain(500), 0);
+  assert.ok(beachGain(150) > 0 && shoreGain(150) === 0);
+  for (let d = 0; d < 190; d += 5) assert.ok(beachGain(d + 5) <= beachGain(d));
+});
+
+test('splash rate: 0 when stopped, rises with speed; scheduler fires on the bow going down', () => {
+  assert.equal(splashRate(0), 0);
+  for (let f = 0.1; f < 0.85; f += 0.1) assert.ok(splashRate(f + 0.1) > splashRate(f));
+  const count = (sp: number, secs: number): number => {
+    const s = createSplashes(() => 0.5); let n = 0;
+    for (let i = 0; i < 60 * secs; i++) if (s.step(1 / 60, sp, Math.sin(i / 60 * 2 * Math.PI * 0.4), false) > 0) n++;
+    return n;
+  };
+  assert.equal(count(0, 60), 0);
+  assert.ok(count(0.2, 60) > 0 && count(1, 60) > count(0.2, 60));
+});
+
+test('flutter: none when slow or quiet, more often when fast', () => {
+  const count = (sp: number, q: boolean): number => { const f = createFlutter(() => 0.5); let n = 0; for (let i = 0; i < 60 * 60; i++) if (f.step(1 / 60, sp, q) > 0) n++; return n; };
+  assert.equal(count(0, false), 0); assert.equal(count(1, true), 0);
+  assert.ok(count(1, false) > count(0.3, false));
 });
