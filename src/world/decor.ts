@@ -1,0 +1,84 @@
+// PURE island decoration (no three): palms, rocks, cliff and dock as a function of (island, seed).
+// Uses its own RNG stream so gen.ts draws (and therefore saved worlds) never change.
+import type { IslandData } from './gen.ts';
+import { hash3, mulberry32 } from './rng.ts';
+
+export interface Prop { x: number; z: number; yaw: number; scale: number; variant: number }
+/** A rock; y is the base height above the water (negative = partly submerged). */
+export interface Rock extends Prop { y: number }
+export interface Dock { x: number; z: number; yaw: number }
+export interface Decor {
+  hasTrees: boolean;
+  palms: Prop[];
+  rocks: Rock[];
+  cliff: Prop | null;
+  dock: Dock | null;
+}
+
+/** Island shape (see islands.ts): sand cylinder radius r with its top at y = SAND_TOP, grass cone radius GRASS * r. */
+export const GRASS = 0.72, SAND_TOP = 1, PALM_MIN_D = 0.76, PALM_MAX_D = 0.93, PALM_SPACING = 3;
+/** The dock model is 10 m long (local z) and 4.25 m wide; extra margin keeps props off it. */
+/** Height of the cliff model (m). */
+export const CLIFF_H = 15;
+export const DOCK_LEN = 10, DOCK_HALF_W = 2.2;
+const SALT = 0xdec0;
+
+/** Is (x, z) inside the dock footprint (grown by `pad`)? */
+export function inDock(d: Dock | null, x: number, z: number, pad = 0): boolean {
+  if (!d) return false;
+  const dx = x - d.x, dz = z - d.z, s = Math.sin(d.yaw), c = Math.cos(d.yaw);
+  const along = dx * s + dz * c, across = dx * c - dz * s;
+  return Math.abs(along) <= DOCK_LEN / 2 + pad && Math.abs(across) <= DOCK_HALF_W + pad;
+}
+
+export function decorate(island: IslandData, seed: number): Decor {
+  const { x: cx, z: cz, r } = island;
+  const rng = mulberry32(hash3(hash3(Math.round(cx * 4), Math.round(cz * 4), SALT), seed | 0, SALT));
+  const rr = (a: number, b: number): number => a + rng() * (b - a);
+  const at = (d: number, a: number): { x: number; z: number } => ({ x: cx + Math.cos(a) * d, z: cz + Math.sin(a) * d });
+
+  const big = r >= 10;
+  const hasTrees = rng() < (big ? 0.55 : 0.25);
+  const cliffA = rr(0, Math.PI * 2), dockA = cliffA + Math.PI * rr(0.5, 1.5);
+  const hasCliff = r >= 16 && rng() < 0.3;
+  const hasDock = r >= 12 && rng() < 0.12;
+
+  let cliff: Prop | null = null;
+  if (hasCliff) {
+    // beside the peak on the shore side (on the sand/grass edge), 0.5-0.9 of the island's height
+    const p = at(r * 0.66, cliffA);
+    cliff = { ...p, yaw: Math.atan2(Math.cos(cliffA), Math.sin(cliffA)), scale: (rr(0.5, 0.9) * island.h) / CLIFF_H, variant: 0 };
+  }
+  let dock: Dock | null = null;
+  if (hasDock) {
+    const p = at(r * 0.95 + DOCK_LEN / 2, dockA);
+    dock = { ...p, yaw: Math.atan2(Math.cos(dockA), Math.sin(dockA)) };
+  }
+
+  const palms: Prop[] = [];
+  if (hasTrees) {
+    const want = big ? Math.min(9, Math.max(3, Math.round(3 + ((r - 10) / 12) * 6 + rr(-1, 1)))) : 1 + Math.floor(rng() * 2);
+    for (let n = 0, tries = 0; n < want && tries < 60; tries++) {
+      const p = at(r * rr(PALM_MIN_D, PALM_MAX_D), rr(0, Math.PI * 2));
+      if (inDock(dock, p.x, p.z, 3)) continue;
+      if (cliff && Math.hypot(p.x - cliff.x, p.z - cliff.z) < 9 * cliff.scale) continue;
+      if (palms.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < PALM_SPACING)) continue;
+      palms.push({ ...p, yaw: rr(0, Math.PI * 2), scale: rr(0.7, 1.2), variant: rng() < 0.5 ? 0 : 1 });
+      n++;
+    }
+  }
+
+  const rocks: Rock[] = [];
+  const nRocks = 1 + Math.floor(rng() * 3);
+  for (let n = 0, tries = 0; n < nRocks && tries < 20; tries++) {
+    const a = tries === 0 && island.rock ? island.rockAng : rr(0, Math.PI * 2);
+    const d = rr(0.9, 1.1);
+    const p = at(r * d, a);
+    if (inDock(dock, p.x, p.z, 2.5)) continue;
+    // sand top is flat out to r, then slopes down (cylinder r -> 1.3 r over 3 m)
+    const y = d <= 1 ? SAND_TOP : SAND_TOP - ((d - 1) / 0.3) * 3;
+    rocks.push({ ...p, y: y - rr(0, 0.6), yaw: rr(0, Math.PI * 2), scale: rr(0.6, 1.3), variant: rng() < 0.5 ? 0 : 1 });
+    n++;
+  }
+  return { hasTrees, palms, rocks, cliff, dock };
+}

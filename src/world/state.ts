@@ -11,3 +11,15 @@ export interface WorldState {
 }
 
 export const WORLD_SPAWN: Point = { x: 0, z: 0 };
+
+/** Result of nearestIsland (world coordinates); callers keep one and reuse it. */
+export interface NearestIsland {
+  /** Distance to the shoreline (centre distance minus the radius), >= 0. */
+  dist: number;
+  shoreX: number; shoreZ: number;
+  centerX: number; centerZ: number;
+  radius: number;
+  hasTrees: boolean;
+  /** Centroid of the palms (the centre when there are none). */
+  treesX: number; treesZ: number;
+}
