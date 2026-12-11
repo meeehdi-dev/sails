@@ -24,11 +24,11 @@ export interface WindParams { gain: number; bandFreq: number; lowFreq: number; w
 export interface WashParams { gain: number; freq: number }
 export interface SeaParams { gain: number; freq: number; swell: number }
 
-/** Max gains per layer; their sum (0.8) bounds the ambience bus. */
+/** Max gains per layer; their sum (0.65) bounds the ambience bus. */
 export const MAX_WIND_GAIN = 0.3;
 export const MAX_WHISTLE_GAIN = 0.05;
 export const MAX_WASH_GAIN = 0.25;
-export const MAX_SEA_GAIN = 0.2;
+export const MAX_SEA_GAIN = 0.07; // the sampled sea beds lead (ambience.ts); this is just a low rumble under them
 
 /** Finite number or 0, then clamped. */
 const cl = (v: number, a: number, b: number): number => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : v > 0 ? b : a);

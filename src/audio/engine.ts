@@ -24,6 +24,8 @@ export interface AudioEngine {
   update(state: AudioState, dt: number): void;
   setListener(px: number, py: number, pz: number, fx: number, fy: number, fz: number, ux: number, uy: number, uz: number): void;
   loadBuffer(url: string): Promise<AudioBuffer>;
+  /** The live context + buses once unlocked (null before): lets ambience.ts build its own panned/filtered graphs. */
+  graph(): { ctx: AudioContext; ambience: GainNode; sfx: GainNode } | null;
   /** Fire-and-forget; spatialized if x/y/z given. */
   playOneShot(buffer: AudioBuffer, opts?: SoundOpts): void;
   /** Returns a stop function. */
@@ -153,6 +155,7 @@ export function createAudio(): AudioEngine {
       fadeTimer = window.setTimeout(() => { musicEl?.pause(); musicEnded(); }, sec * 1000 + 100);
     },
     onMusicEnded(cb) { musicCb = cb; },
+    graph() { return ctx ? { ctx, ambience, sfx } : null; },
     async loadBuffer(url) {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`audio: ${url} ${res.status}`);

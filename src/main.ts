@@ -1,5 +1,6 @@
 import { catalog } from './assets/catalog.ts';
 import { ColorManagement, Vector3 } from 'three';
+import { createAmbience } from './audio/ambience.ts';
 import { createAudio } from './audio/engine.ts';
 import { createMusicDirector, type MusicCommand, type MusicTrack } from './audio/music.ts';
 import { makeAudioState } from './audio/state.ts';
@@ -20,6 +21,9 @@ import { createDebugUI } from './ui/debug.ts';
 import { createShell } from './ui/shell.ts';
 import { G, NOISE_PERIOD, TIME_PERIOD } from './uniforms.ts';
 import { createIslands } from './world/islands.ts';
+import { nearestIsland } from './world/query.ts';
+import { createWildlife, type Wildlife } from './wildlife/wildlife.ts';
+import { parseSpecies } from './wildlife/spawn.ts';
 import { createOrigin, rebase, recenter, type Shift } from './world/origin.ts';
 import { applySnapshot, bindSession, getSnapshot } from './world/session.ts';
 import { WORLD_SPAWN, type WorldSnapshot } from './world/state.ts';
@@ -56,11 +60,13 @@ const model = createBoatModel(r.scene);
 const boat = createBoat(start.x, start.z, start.yaw);
 const wake = createWake();
 const input = createInput(r.gl.domElement, params.pitch ?? DEFAULT_PITCH);
+input.orbitYaw = params.camyaw ?? 0; // ?camyaw=<rad>: fixed orbit for screenshots
 const cam = createChaseCamera(r.camera, start.yaw);
 const clock = { hour: start.hour, auto: params.hour === null };
 const ui = createDebugUI(params.debug, clock, input);
 const audio = createAudio();
 const audioState = makeAudioState();
+const ambience = createAmbience(audio, nearestIsland);
 islands.update(boat.x, boat.z, true);
 
 // Music: the director decides, the engine plays.
@@ -80,8 +86,12 @@ function applySettings(s: Settings): void {
   r.setDprCap(s.dprCap);
   r.setQuality(q);
   ocean.setQuality(q);
+  islands.setQuality(q);
   audio.setVolumes(s.volume);
+  boatLoad = model.setBoat(s.boat);
 }
+let boatLoad: Promise<void> = Promise.resolve();
+if (params.boat) settings = { ...settings, boat: params.boat }; // ?boat=<id> wins at boot only
 applySettings(settings);
 
 let started = false; // false until the first start: nothing to save yet
@@ -100,11 +110,18 @@ bindSession({
 });
 
 const autosave = createAutosave(() => (started ? getSnapshot() : null), () => settings);
+// Wildlife: created at the first start (its GLBs load lazily after that); events are for the audio/music hooks.
+let wildlife: Wildlife | null = null;
 function begin(): void {
   started = true;
+  if (!wildlife) {
+    const wq = new URLSearchParams(location.search);
+    wildlife = createWildlife(r.scene, { nearestIsland, force: parseSpecies(wq.get('wildlife')), rate: Number(wq.get('wildlifeRate')) || 1, warm: Number(wq.get('warm') ?? 8) });
+    wildlife.onEvent((e) => { ambience.onWildlife(e); if (e.type === 'whaleSighted') musicStinger('whale'); });
+  }
   autosave.start();
 }
-const unlock = (): void => { void audio.unlock().catch(() => {}); };
+const unlock = (): void => { void audio.unlock().then(() => ambience.start()).catch(() => {}); };
 
 const shell = createShell({
   initialSettings: settings,
@@ -140,7 +157,7 @@ function frame(now: number): void {
   input.enabled = playing;
   if (playing) {
     musicT += dt;
-    if (musicT >= musicNext) { musicNext = musicT + 1; runMusic(music.update(musicT, clock.hour, false)); }
+    if (musicT >= musicNext) { musicNext = musicT + 1; runMusic(music.update(musicT, clock.hour, ambience.quiet)); }
   }
   if (playing && clock.auto) clock.hour = (clock.hour + (dt * 24) / DAY_SECONDS) % 24;
 
@@ -171,7 +188,9 @@ function frame(now: number): void {
   sky.clouds.rotation.y = T * 0.004;
 
   // camera
+  if (params.camyaw !== null) input.idle = 0;
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
+  if (playing) wildlife?.update(dt, T, boat, clock.hour, origin, params.quality ?? settings.quality);
   zoo?.update(T, dt, r.camera, boat.x - ox, boat.z - oz, ox, oz);
   sky.dome.position.copy(r.camera.position);
 
@@ -181,7 +200,7 @@ function frame(now: number): void {
   a.windStrength = 0.5; a.night = sky.env.lampFade; // wind isn't exposed by the physics: gentle constant
   a.x = boat.x - ox; a.y = model.group.position.y; a.z = boat.z - oz;
   a.fx = -Math.sin(boat.yaw); a.fz = -Math.cos(boat.yaw);
-  if (playing) audio.update(a, dt);
+  if (playing) { audio.update(a, dt); ambience.update(dt, boat, sky.env.lampFade, ox, oz); }
   const cp = r.camera.position;
   r.camera.getWorldDirection(fwd);
   audio.setListener(cp.x, cp.y, cp.z, fwd.x, fwd.y, fwd.z, r.camera.up.x, r.camera.up.y, r.camera.up.z);
@@ -192,4 +211,5 @@ function frame(now: number): void {
 
 frame(performance.now()); // first frame before the loading screen goes away
 r.gl.setAnimationLoop(frame);
-if (params.autostart) shell.begin(); else shell.ready();
+// Only the selected boat's GLB is awaited before the title; setBoat never rejects.
+void boatLoad.then(() => { if (params.autostart) shell.begin(); else shell.ready(); });
