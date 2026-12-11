@@ -18,7 +18,7 @@ export interface Ctx {
 }
 
 export interface Actor {
-  kind: 'fish' | 'dolphins' | 'gulls' | 'stork' | 'manta' | 'shark' | 'whale';
+  kind: 'fish' | 'dolphins' | 'stork' | 'manta' | 'shark' | 'whale';
   /** Skinned/morph instances (each owns a mixer). */
   animated: number;
   /** false = finished: remove and dispose. */

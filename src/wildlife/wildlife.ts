@@ -3,10 +3,13 @@ import type { Scene } from 'three';
 import { catalog } from '../assets/catalog.ts';
 import { createInstanced, loadModel, type LoadedModel } from '../render/models.ts';
 import type { Quality } from '../settings.ts';
+import { islandsNear, type IslandData } from '../world/gen.ts';
 import type { NearestIsland } from '../world/state.ts';
-import { fishSchool, dolphinPod, gullFlock, storkCrossing, swimmerPass, whaleCruise, type Res } from './actors.ts';
-import { bindPoseModel, createPool, createSpray, type Actor, type Ctx, type EventType, type Spray, type WildlifeEvent } from './kit.ts';
-import { CAPS, createScheduler, makeActive, rollFlock, rollPod, rollSchool, SPECIES, type Species } from './spawn.ts';
+import { WORLD_SPAWN } from '../world/state.ts';
+import { fishSchool, dolphinPod, storkCrossing, swimmerPass, whaleCruise, type Res } from './actors.ts';
+import { bindPoseModel, createPool, createSpray, type Actor, type Pool, type Ctx, type EventType, type Spray, type WildlifeEvent } from './kit.ts';
+import { createPerched } from './perched.ts';
+import { CAPS, createScheduler, makeActive, rollPod, rollSchool, SPECIES, type Species } from './spawn.ts';
 
 export type { EventType, WildlifeEvent } from './kit.ts';
 
@@ -20,6 +23,8 @@ export interface WildlifeOpts {
   /** Debug rate multiplier (1 = normal). */
   rate?: number;
   rng?: () => number;
+  /** World seed (the resting gulls are a function of island + seed). */
+  getSeed: () => number;
 }
 
 export interface BoatState { x: number; z: number; yaw: number; speed: number }
@@ -38,13 +43,13 @@ const url = (id: string): string => catalog.models[id]?.url ?? `/assets/models/$
 const FISH_IDS = ['fish-clown', 'fish-sword', 'fish-butterfly'] as const;
 const GULL_IDS = ['gull-a', 'gull-b'] as const;
 const FISH_CAP = 16 * 3; // per species pool (3 schools of 16 at most)
-const GULL_CAP = 6 * 2 + 6;
+const GULL_CAP = 48; // per model: perched gulls of every island near the boat
 
 export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
   const rng = opts.rng ?? Math.random;
   const sched = createScheduler(rng, opts.rate ?? 1);
   const spray: Spray = createSpray(scene);
-  const res: Res = { scene, fish: [], gullFlap: [], gullGlide: [] };
+  const res: Res = { scene, fish: [],  };
   const ready = Object.fromEntries(SPECIES.map((s) => [s, false])) as Record<Species, boolean>;
   const listeners: ((e: WildlifeEvent) => void)[] = [];
   const ev: WildlifeEvent = { type: 'splash', x: 0, y: 0, z: 0, size: 0 };
@@ -52,6 +57,9 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
   const active = makeActive();
   const isl = { dist: 0, shoreX: 0, shoreZ: 0, centerX: 0, centerZ: 0, radius: 0, hasTrees: false, treesX: 0, treesZ: 0 } satisfies NearestIsland;
   const pools: { dispose(): void }[] = [];
+  const gullPools: Pool[] = [];
+  const seedIslands = (x: number, z: number, radius: number, out: IslandData[]): void => { islandsNear(x, z, radius, opts.getSeed(), out, WORLD_SPAWN); };
+  const perched = createPerched(gullPools, seedIslands, opts.getSeed);
   let alive = true, forced = opts.force ?? null;
 
   const ctx: Ctx = {
@@ -81,12 +89,9 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
     if (!alive) return;
     for (const m of gulls) {
       if (!m) continue;
-      for (const [amp, list] of [[0.38, res.gullFlap], [0.03, res.gullGlide]] as const) {
-        const set = createInstanced(m, GULL_CAP, { outline: 0.012, flap: { freq: amp > 0.1 ? 8 : 1.5, amp } });
-        scene.add(set.root); pools.push(set); list.push(createPool(set));
-      }
+      const set = createInstanced(m, GULL_CAP, { outline: 0.012 }); // static model: resting, no FLAP
+      scene.add(set.root); pools.push(set); gullPools.push(createPool(set));
     }
-    ready.gulls = res.gullFlap.length > 0;
     const [dolphin, stork, manta, shark, whale] = await Promise.all(['dolphin', 'stork', 'manta', 'shark', 'whale'].map(load));
     if (!alive) return;
     if (dolphin) { res.dolphin = dolphin; ready.dolphins = true; }
@@ -98,16 +103,12 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
 
   const animated = (): number => { let n = 0; for (const a of actors) n += a.animated; return n; };
 
-  function spawn(sp: Species, near: boolean, q: Quality, hasIsland: boolean): void {
+  function spawn(sp: Species, near: boolean, q: Quality): void {
     const budget = CAPS[q].animated - animated();
     let a: Actor | null = null;
     switch (sp) {
       case 'fish': a = fishSchool(res, ctx, rollSchool(rng, q), near); break;
       case 'dolphins': a = dolphinPod(res, ctx, rollPod(rng, budget), near); break;
-      case 'gulls': {
-        const island = hasIsland && isl.dist < 250 ? { x: isl.centerX, z: isl.centerZ, r: isl.radius } : null;
-        a = gullFlock(res, ctx, rollFlock(rng), island); break;
-      }
       case 'stork': a = storkCrossing(res, ctx, near); break;
       case 'manta': case 'shark': a = swimmerPass(res, ctx, sp, near); break;
       case 'whale': a = whaleCruise(res, ctx, near); break;
@@ -124,8 +125,7 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
       actors[i] = actors[actors.length - 1]!; actors.pop();
     }
     for (const p of res.fish) p.commit();
-    for (const p of res.gullFlap) p.commit();
-    for (const p of res.gullGlide) p.commit();
+    for (const p of gullPools) p.commit();
     spray.update(c.dt, c.ox, c.oz);
   }
 
@@ -140,14 +140,15 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
       const near = opts.nearestIsland(boat.x, boat.z, isl);
       const islandDist = near ? isl.dist : Infinity;
       if (forced && ready[forced]) { // debug: spawn up close, then fast-forward so a still screenshot catches it mid-action
-        spawn(forced, true, quality, near); forced = null;
+        spawn(forced, true, quality); forced = null;
         for (let k = 0; k < opts.warm * 10; k++) { c.dt = 0.1; c.T += 0.1; step(); }
         c.dt = Math.min(dt, 0.1); c.T = time;
       } else if (!forced) {
         const sp = sched.tick(c.dt, { hour, quality, islandDist, active, animated: animated(), ready });
-        if (sp) spawn(sp, false, quality, near);
+        if (sp) spawn(sp, false, quality);
       }
 
+      perched.update(c);
       step();
     },
     onEvent(cb) {
@@ -157,6 +158,7 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
     stats: () => ({ actors: actors.length, mixers: animated(), fishInstances: res.fish.reduce((n, p) => n + p.set.count, 0) }),
     dispose() {
       alive = false;
+      perched.dispose();
       for (const a of actors) a.dispose();
       actors.length = 0;
       for (const p of pools) p.dispose();

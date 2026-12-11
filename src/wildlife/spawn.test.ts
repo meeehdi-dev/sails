@@ -37,7 +37,7 @@ test('10k seeded rolls respect caps and the animated budget', () => {
   const c = ctx({ quality: 'low', animated: 3 });
   for (let i = 0; i < 10000; i++) {
     const sp = s.tick(1, c);
-    assert.ok(sp === null || sp === 'fish' || sp === 'gulls', `spawned ${sp} with no animated budget`);
+    assert.ok(sp === null || sp === 'fish', `spawned ${sp} with no animated budget`);
     if (sp) c.active[sp] = 0;
   }
 });
@@ -49,9 +49,8 @@ test('low quality: no manta/shark; one at a time otherwise', () => {
   for (let i = 0; i < 5000; i++) assert.notEqual(s.tick(1, c), 'manta');
 });
 
-test('no gulls or stork at night', () => {
+test('no stork at night', () => {
   const r = run(3600 * 100, 5, { hour: 23 });
-  assert.equal(r.gulls, 0);
   assert.equal(r.stork, 0);
   assert.ok(r.fish > 0);
 });
@@ -59,9 +58,4 @@ test('no gulls or stork at night', () => {
 test('whales never spawn near islands, and appear in open sea', () => {
   assert.equal(run(3600 * 300, 6, { islandDist: 250 }).whale, 0);
   assert.ok(run(3600 * 300, 6, { islandDist: 400 }).whale > 0);
-});
-
-test('gulls are more frequent near islands', () => {
-  const near = run(3600 * 50, 8, { islandDist: 50 }).gulls, far = run(3600 * 50, 8, {}).gulls;
-  assert.ok(near > far * 2, `${near} vs ${far}`);
 });

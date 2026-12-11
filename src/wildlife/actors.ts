@@ -8,8 +8,6 @@ import { TAU, clamp, fadeOf, poseMatrix, rand, setPose, smooth, wrapPi, yawOf, t
 export interface Res {
   scene: Scene;
   fish: Pool[];
-  gullFlap: Pool[];
-  gullGlide: Pool[];
   dolphin?: LoadedModel; stork?: LoadedModel; manta?: LoadedModel; shark?: LoadedModel; whale?: LoadedModel;
 }
 
@@ -165,77 +163,6 @@ export function dolphinPod(res: Res, c: Ctx, n: number, near: boolean): Actor | 
       return alive > 0;
     },
     dispose() { for (const p of dl) free(p.inst); },
-  };
-}
-
-// ───────────────────────── gulls ─────────────────────────
-const GULL_SCALE = 3;
-interface Gull {
-  type: number; flap: boolean; slot: number; a: number; r: number; alt: number; ph: number; x: number; z: number; yaw: number; bank: number;
-  vx: number; vz: number; sw: number; call: number; grow: number; y: number;
-}
-
-/** Circles an island (cx,cz,rad), or the boat when `island` is null. */
-export function gullFlock(res: Res, c: Ctx, n: number, island: { x: number; z: number; r: number } | null): Actor | null {
-  const life = rand(60, 120);
-  const dir = Math.random() < 0.5 ? 1 : -1;
-  const gulls: Gull[] = [];
-  const centerX = (): number => island ? island.x : c.bx + c.fx * 20;
-  const centerZ = (): number => island ? island.z : c.bz + c.fz * 20;
-  const a0 = rand(0, TAU);
-  for (let i = 0; i < n; i++) {
-    const type = Math.floor(Math.random() * res.gullFlap.length), flap = Math.random() < 0.5;
-    const slot = (flap ? res.gullFlap : res.gullGlide)[type]!.alloc();
-    if (slot < 0) break;
-    const r = island ? island.r + rand(8, 22) : rand(14, 30);
-    gulls.push({ type, flap, slot, a: a0 + i * rand(0.25, 0.6), r, alt: island ? rand(11, 24) : rand(9, 16), ph: rand(0, TAU), x: 0, z: 0, yaw: 0, bank: 0, vx: 0, vz: 0, sw: rand(2, 6), call: rand(3, 14), grow: 0, y: 0 });
-  }
-  if (gulls.length === 0) return null;
-  let age = 0, leaving = false;
-  const speed = 6;
-  return {
-    kind: 'gulls', animated: 0,
-    update(c) {
-      age += c.dt;
-      if (age > life) leaving = true;
-      const cx = centerX(), cz = centerZ();
-      let alive = 0;
-      for (const g of gulls) {
-        if (g.slot < 0) continue;
-        const px = g.x, pz = g.z;
-        if (leaving) { g.x += g.vx * c.dt; g.z += g.vz * c.dt; g.y += 1.5 * c.dt; } else {
-          g.a += dir * (speed / g.r) * c.dt;
-          g.x = cx + Math.cos(g.a) * g.r; g.z = cz + Math.sin(g.a) * g.r;
-          g.y = g.alt + Math.sin(c.T * 0.4 + g.ph) * 1.2;
-        }
-        if (c.dt > 1e-4 && (px !== 0 || pz !== 0)) {
-          if (!leaving) { g.vx = (g.x - px) / c.dt; g.vz = (g.z - pz) / c.dt; }
-          const want = yawOf(g.vx, g.vz), dy = wrapPi(want - g.yaw);
-          g.yaw += dy * Math.min(1, c.dt * 4);
-          g.bank += (clamp((dy / c.dt) * 0.25, -0.5, 0.5) - g.bank) * Math.min(1, c.dt * 3);
-        } else if (px === 0 && pz === 0) g.yaw = yawOf(-dir * Math.sin(g.a), dir * Math.cos(g.a));
-        g.grow = Math.min(1, g.grow + c.dt / 3);
-        const bd = dist(c, g.x, g.z);
-        const sc = GULL_SCALE * smooth(0, 1, g.grow) * smooth(230, 200, bd);
-        // flap <-> glide: swap between two pools that differ in flap amplitude
-        if ((g.sw -= c.dt) <= 0) {
-          const to = !g.flap, np = (to ? res.gullFlap : res.gullGlide)[g.type]!, op = (g.flap ? res.gullFlap : res.gullGlide)[g.type]!;
-          const s = np.alloc();
-          if (s >= 0) { op.free(g.slot); g.slot = s; g.flap = to; }
-          g.sw = g.flap ? rand(2.5, 5) : rand(4, 9);
-        }
-        (g.flap ? res.gullFlap : res.gullGlide)[g.type]!.put(g.slot, poseMatrix(_m, g.x - c.ox, g.y, g.z - c.oz, g.yaw, leaving ? 0.15 : 0, g.bank, sc), g.ph);
-        if ((g.call -= c.dt) <= 0) {
-          g.call = rand(8, 22);
-          if (bd < 90) c.emit('gullCall', g.x, g.y, g.z, 0.5);
-        }
-        if (bd > 200 && (leaving || (island !== null && age > 3))) {
-          (g.flap ? res.gullFlap : res.gullGlide)[g.type]!.free(g.slot); g.slot = -1;
-        } else alive++;
-      }
-      return alive > 0;
-    },
-    dispose() { for (const g of gulls) if (g.slot >= 0) (g.flap ? res.gullFlap : res.gullGlide)[g.type]!.free(g.slot); },
   };
 }
 
