@@ -33,6 +33,9 @@
   background: linear-gradient(to top, rgba(14, 26, 43, 0.82), rgba(14, 26, 43, 0.35) 55%, rgba(14, 26, 43, 0.1));
 }
 .sh-title { cursor: pointer; }
+/* The title lets pointer events through to the canvas (drag to look around); only its controls catch them. */
+.sh-title.on { pointer-events: none; }
+.sh-title.on button, .sh-title.on .sh-boat { pointer-events: auto; }
 .sh-pause { background: rgba(14, 26, 43, 0.55); backdrop-filter: blur(6px); justify-content: center; }
 .sh-name {
   margin: 0; font-weight: 200; font-size: clamp(64px, 14vw, 168px); line-height: 0.95; letter-spacing: 0.16em;

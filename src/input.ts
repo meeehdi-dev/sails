@@ -11,8 +11,12 @@ export interface Input {
   /** Seconds since the last drag ended / was active. */
   idle: number;
   lampOn: boolean;
-  /** When false (menus, pause) keys, drag and zoom are ignored. */
+  /** When false (menus, pause) keys are ignored. */
   enabled: boolean;
+  /** When false, drag-orbit and zoom are ignored. */
+  cameraEnabled: boolean;
+  /** Pointer travel (px) of the current/last press: lets a plain click be told apart from a drag. */
+  dragDist: number;
   /** Refresh throttle / steer from the held keys. Call once per frame. */
   poll(): void;
 }
@@ -23,7 +27,7 @@ export const DEFAULT_PITCH = 0.3;
 
 export function createInput(canvas: HTMLElement, initialPitch: number): Input {
   const input: Input = {
-    throttle: 0, steer: 0, orbitYaw: 0, orbitPitch: initialPitch, camDist: 11, dragging: false, idle: 0, lampOn: true, enabled: true,
+    throttle: 0, steer: 0, orbitYaw: 0, orbitPitch: initialPitch, camDist: 11, dragging: false, idle: 0, lampOn: true, enabled: true, cameraEnabled: true, dragDist: 0,
     poll: () => {
       const has = (a: string, b: string): number => (keys.has(a) || keys.has(b) ? 1 : 0);
       input.throttle = has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown');
@@ -44,16 +48,22 @@ export function createInput(canvas: HTMLElement, initialPitch: number): Input {
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
 
-  canvas.addEventListener('pointerdown', (e) => { if (!input.enabled) return; input.dragging = true; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointerdown', (e) => {
+    input.dragDist = 0;
+    if (!input.cameraEnabled) return;
+    input.dragging = true;
+    canvas.setPointerCapture(e.pointerId);
+  });
   canvas.addEventListener('pointerup', () => { input.dragging = false; input.idle = 0; });
   canvas.addEventListener('pointermove', (e) => {
-    if (!input.enabled || !input.dragging) return;
+    if (!input.cameraEnabled || !input.dragging) return;
+    input.dragDist += Math.abs(e.movementX) + Math.abs(e.movementY);
     input.orbitYaw -= e.movementX * 0.006;
     input.orbitPitch = clamp(input.orbitPitch + e.movementY * 0.005, MIN_PITCH, MAX_PITCH);
     input.idle = 0;
   });
   canvas.addEventListener('wheel', (e) => {
-    if (!input.enabled) return;
+    if (!input.cameraEnabled) return;
     input.camDist = clamp(input.camDist * (1 + e.deltaY * 0.001), 5, 30);
     e.preventDefault();
   }, { passive: false });

@@ -147,6 +147,9 @@ const zooParam = new URLSearchParams(location.search).get('zoo');
 const zoo = zooParam === null ? null : createZoo(r.scene, zooParam); // ?zoo[=url#size=4,...]: model showcase
 const fwd = new Vector3();
 const mod = (v: number, m: number): number => ((v % m) + m) % m;
+const IDLE = { throttle: 0, steer: 0 };
+// On the title, a plain click on the sea starts sailing; a drag only moves the camera.
+r.gl.domElement.addEventListener('pointerup', () => { if (input.dragDist < 6) shell.sceneClick(); });
 let last = performance.now(), acc = 0, T = 0;
 function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.05);
@@ -154,7 +157,9 @@ function frame(now: number): void {
   T += dt;
   // Menus/title keep rendering (the sea is the backdrop) but the sim, clock and input are frozen.
   const playing = shell.state === 'playing';
+  const title = shell.state === 'title' || shell.state === 'loading';
   input.enabled = playing;
+  input.cameraEnabled = playing || title; // the title lets you look around the boat
   if (playing) {
     musicT += dt;
     if (musicT >= musicNext) { musicNext = musicT + 1; runMusic(music.update(musicT, clock.hour, ambience.quiet)); }
@@ -163,9 +168,12 @@ function frame(now: number): void {
 
   // input → fixed-step sim (world coordinates)
   input.poll();
-  if (playing) {
+  if (playing || title) { // on the title the boat floats and drifts without player input
     acc += dt;
-    for (let i = 0; i < MAX_STEPS && acc >= STEP; i++, acc -= STEP) stepBoat(boat, input, STEP, waveHeight, islands.circles);
+    const ctl = playing ? input : IDLE;
+    const hx = boat.x, hz = boat.z, hy = boat.yaw;
+    for (let i = 0; i < MAX_STEPS && acc >= STEP; i++, acc -= STEP) stepBoat(boat, ctl, STEP, waveHeight, islands.circles);
+    if (!playing) { boat.x = hx; boat.z = hz; boat.yaw = hy; boat.speed = 0; boat.yawRate = 0; } // bob in place: heave/pitch/roll still run
     if (acc > STEP) acc = 0; // dropped frames: don't spiral
   } else { boat.t = T; acc = 0; } // keep the sim clock in step with the animated waves
   islands.update(boat.x, boat.z); // no-op unless the boat changed cell

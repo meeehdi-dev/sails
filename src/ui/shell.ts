@@ -44,6 +44,8 @@ export interface Shell {
   ready(): void;
   /** Dev: skip the title and start sailing (`?autostart`). */
   begin(): void;
+  /** A plain click on the scene (not a camera drag): starts sailing from the title. */
+  sceneClick(): void;
   readonly state: ShellState;
   /** Refresh the displayed seed (call after reseeding). */
   setSeed(seed: number): void;
@@ -160,7 +162,6 @@ export function createShell(opts: ShellOptions): Shell {
   const creditsBtn = button('Credits', 'quiet', () => openCredits('title'));
   titleRow.append(startBtn, newSeaBtn, creditsBtn);
   title.appendChild(titleRow);
-  title.addEventListener('click', () => start(false));
 
   // pause
   const pause = mkLayer('sh-pause', 'Paused');
@@ -381,6 +382,7 @@ export function createShell(opts: ShellOptions): Shell {
       if (new URLSearchParams(location.search).has('credits')) openCredits('title'); // dev: open on load
     },
     begin() { this.ready(); start(false); },
+    sceneClick() { start(false); },
     get state() { return state; },
     setSeed() { if (state === 'paused') renderSeed(); },
     destroy() {
