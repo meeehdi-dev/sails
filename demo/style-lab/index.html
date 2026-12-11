@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sails – style lab</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; font: 12px/1.4 ui-monospace, Menlo, monospace; color: #e8eefc; }
+  canvas { display: block; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #ui { position: fixed; top: 10px; left: 10px; width: 232px; padding: 10px; border-radius: 8px; background: rgba(10,14,30,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); user-select: none; }
+  #head { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  #pname { font-weight: 700; }
+  #fps { opacity: .7; }
+  #presets { display: flex; gap: 4px; margin-bottom: 8px; }
+  #presets button { flex: 1; padding: 5px 2px; font: inherit; font-size: 11px; color: inherit; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); border-radius: 5px; cursor: pointer; }
+  #presets button.on { background: rgba(255,255,255,.3); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 4px 0; }
+  .row input[type=range] { width: 112px; }
+  .row span { opacity: .7; min-width: 44px; text-align: right; }
+  #hint { position: fixed; left: 10px; bottom: 10px; opacity: .6; text-shadow: 0 1px 2px #000; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="ui">
+  <div id="head"><span id="pname">Clean cel</span><span id="fps"></span></div>
+  <div id="presets">
+    <button data-p="clean">Clean cel</button><button data-p="modern">Modern low-res</button><button data-p="ps1">PS1</button>
+  </div>
+  <div class="row">Time <input id="time" type="range" min="0" max="24" step="0.05" value="18"><span id="tv"></span></div>
+  <div class="row">Auto cycle <input id="auto" type="checkbox"></div>
+  <div class="row">Lamp (L) <input id="lamp" type="checkbox" checked></div>
+  <div class="row">Waves <input id="wave" type="range" min="0.2" max="1.8" step="0.05" value="1"><span id="wv"></span></div>
+  <div class="row">Resolution <input id="res" type="range" min="120" max="1100" step="10" value="1100"><span id="rv"></span></div>
+  <div class="row">Fog <input id="fog" type="range" min="0.006" max="0.04" step="0.001" value="0.011"><span id="fv"></span></div>
+  <div class="row">Dithering <input id="dither" type="checkbox"></div>
+  <div class="row">Vertex snap <input id="snap" type="checkbox"></div>
+  <div class="row">Outlines <input id="outline" type="checkbox" checked></div>
+  <div class="row" style="margin-top:8px;opacity:.7">— Water —</div>
+  <div class="row">Transparency <input id="wTransp" type="checkbox" checked></div>
+  <div class="row">Scatter <input id="wScatter" type="range" min="0" max="2" step="0.05" value="1"></div>
+  <div class="row">Sparkles <input id="wSparkle" type="range" min="0" max="2" step="0.05" value="1"></div>
+  <div class="row">Caustics <input id="wCaus" type="checkbox" checked></div>
+  <div class="row">Crest foam <input id="wCrest" type="range" min="0" max="2" step="0.05" value="1"></div>
+  <div class="row">Facets <input id="wFacets" type="range" min="0" max="1" step="0.05" value="0.6"></div>
+  <div class="row">Refraction <input id="wRefr" type="range" min="0" max="1" step="0.05" value="0.5"></div>
+</div>
+<div id="hint">W/S throttle · A/D steer · drag orbit · wheel zoom · L lamp</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Colors are authored in display space and passed straight through (no sRGB conversion).
+THREE.ColorManagement.enabled = false;
+
+const { Vector2, Vector3, Vector4, Color, MathUtils } = THREE;
+const clamp = MathUtils.clamp;
+const $ = (id) => document.getElementById(id);
+
+/* ============================ Waves (shared with GPU) ============================ */
+// [direction angle, wavelength, amplitude, steepness]
+const WAVES = [[0.35, 30, 0.7, 0.6], [1.1, 18, 0.4, 0.6], [-0.6, 10, 0.18, 0.6], [2.4, 6, 0.08, 0.5]];
+const WA = WAVES.map(([a, L, A]) => new Vector4(Math.cos(a), Math.sin(a), 2 * Math.PI / L, A));            // dir.x, dir.z, k, amp
+const WB = WAVES.map(([, L, , Q]) => new Vector2(Math.sqrt(4.0 * 2 * Math.PI / L), Q));                    // omega, steepness
+let waveStr = 1, wdx = 0, wdz = 0, wdy = 0;                                                                // scratch outputs
+
+function gerstner(bx, bz, t) { // displacement of the surface point whose rest position is (bx,bz)
+  wdx = wdz = wdy = 0;
+  for (let i = 0; i < 4; i++) {
+    const w = WA[i], b = WB[i], a = w.w * waveStr;
+    const ph = w.z * (w.x * bx + w.y * bz) - b.x * t, c = Math.cos(ph);
+    wdx += w.x * b.y * a * c; wdz += w.y * b.y * a * c; wdy += a * Math.sin(ph);
+  }
+}
+// Height at world (x,z): invert the horizontal displacement by fixed-point iteration.
+function waveHeight(x, z, t) {
+  let bx = x, bz = z;
+  for (let i = 0; i < 3; i++) { gerstner(bx, bz, t); bx = x - wdx; bz = z - wdz; }
+  gerstner(bx, bz, t);
+  return wdy;
+}
+
+/* ============================ Shared uniforms & GLSL chunks ============================ */
+const G = {
+  uTime: { value: 0 }, uWaveStr: { value: 1 },
+  uSunDir: { value: new Vector3(0, 1, 0) }, uSunCol: { value: new Color() },
+  uMoonDir: { value: new Vector3(0, -1, 0) }, uMoonCol: { value: new Color() },
+  uAmbient: { value: new Color() }, uZenith: { value: new Color() }, uFogColor: { value: new Color() }, uFogDens: { value: 0.011 },
+  uLampPos: { value: new Vector3() }, uLampCol: { value: new Color() },
+  uSnapOn: { value: 0 }, uSnapRes: { value: new Vector2(1, 1) },
+  uWobble: { value: 1 }, uBelly: { value: 0 }, uStars: { value: 0 },
+  uTransp: { value: 1 }, uScatter: { value: 1 }, uSparkle: { value: 1 }, uCausOn: { value: 1 }, uCrest: { value: 1 }, uFacets: { value: 0.6 }, uRefr: { value: 0.5 },
+};
+
+// Shared noise: hash, value noise, 3-octave fbm, 3x3 jittered voronoi (returns F1,F2 distances).
+const NZ = `
+// sin-free hashes (Dave Hoskins): stable at large world coordinates, unlike fract(sin(big))
+float hash(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+vec2 h22(vec2 p){ vec3 p3=fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973)); p3+=dot(p3,p3.yzx+33.33); return fract((p3.xx+p3.yz)*p3.zy); }
+float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y); }
+float fbm3(vec2 p){ return (0.5*vnoise(p)+0.25*vnoise(p*2.03+7.1)+0.125*vnoise(p*4.1+13.7))/0.875; }
+vec2 voro(vec2 p,float t){
+  vec2 i=floor(p),f=fract(p); float d1=8.0,d2=8.0;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    vec2 g=vec2(float(x),float(y)); vec2 o=0.5+0.5*sin(t+6.2831*h22(i+g)); vec2 r=g+o-f; float d=dot(r,r);
+    if(d<d1){ d2=d1; d1=d; } else if(d<d2) d2=d;
+  }
+  return sqrt(vec2(d1,d2));
+}`;
+
+// Vertex-stage helpers: screen-space vertex snapping and sail billow.
+const VU = `
+uniform float uTime, uSnapOn, uWobble, uBelly; uniform vec2 uSnapRes;
+vec4 snapPos(vec4 p){ if(uSnapOn>0.5){ vec2 g=uSnapRes*0.5; p.xy=floor(p.xy/p.w*g+0.5)/g*p.w; } return p; }
+vec3 sailWarp(vec3 p){ float z=p.z; p.x+=uBelly*z*(2.6-z)*0.28+uWobble*0.05*sin(z*3.0+p.y*2.0+uTime*3.0)*z; return p; }`;
+
+// Fragment-stage helpers: toon bands, lamp pool, fog.
+const FU = `
+uniform vec3 uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbient,uZenith,uFogColor,uLampPos,uLampCol; uniform float uTime,uFogDens;
+float tb(float x){ return 0.55*step(0.02,x)+0.45*step(0.5,x); }
+vec3 lampLight(vec3 wp, vec3 n){
+  vec3 d=uLampPos-wp; float x=clamp(1.0-length(d)/8.0,0.0,1.0);
+  float b=(step(0.05,x)+step(0.35,x)+step(0.65,x))/3.0;
+  return uLampCol*b*(0.6+0.4*max(dot(n,normalize(d)),0.0));
+}
+vec3 applyFog(vec3 c, vec3 wp, float mul){ float d=length(cameraPosition-wp)*uFogDens*mul; return mix(c,uFogColor,1.0-exp(-d*d)); }`;
+
+/* ============================ Renderer, scene, post pass ============================ */
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 3000);
+const rt = new THREE.WebGLRenderTarget(16, 16, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, samples: 0 });
+
+// Scene without the ocean (color + depth), sampled by the water for refraction / thickness.
+const underRT = new THREE.WebGLRenderTarget(16, 16, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, samples: 0, depthTexture: new THREE.DepthTexture(16, 16) });
+
+const post = new THREE.ShaderMaterial({
+  uniforms: { tDiffuse: { value: rt.texture }, uRes: { value: new Vector2(1, 1) }, uQuantOn: { value: 0 }, uLevels: { value: 31 }, uDither: { value: 0 } },
+  depthTest: false, depthWrite: false,
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uQuantOn,uLevels,uDither; varying vec2 vUv;
+    const float B[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+    void main(){
+      vec3 c=texture2D(tDiffuse,vUv).rgb;
+      vec2 px=floor(vUv*uRes);
+      float b=(B[int(mod(px.x,4.0))+4*int(mod(px.y,4.0))]+0.5)/16.0-0.5;   // 4x4 Bayer in internal pixels
+      float lv=uQuantOn>0.5?uLevels:64.0;
+      c+=b*uDither/lv;
+      if(uQuantOn>0.5) c=floor(c*lv+0.5)/lv;
+      gl_FragColor=vec4(clamp(c,0.0,1.0),1.0);
+    }`,
+});
+const postScene = new THREE.Scene();
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post);
+quad.frustumCulled = false;
+postScene.add(quad);
+
+/* ============================ Lights (state holders mirrored into uniforms) ============================ */
+const sunLight = new THREE.DirectionalLight(0xffffff, 1);
+const moonLight = new THREE.DirectionalLight(0x8fa8ff, 0);
+const lampLight = new THREE.PointLight(0xffa040, 1, 25);
+scene.add(sunLight, moonLight);
+
+/* ============================ Sky ============================ */
+const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({
+  uniforms: G, side: THREE.BackSide, depthWrite: false, depthTest: false,
+  vertexShader: `varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform vec3 uZenith,uFogColor,uSunDir,uMoonDir; uniform float uStars,uTime; varying vec3 vDir;
+    float h3(vec3 p){ p=fract(p*0.3183099+vec3(0.1,0.2,0.3)); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+    void main(){
+      vec3 d=normalize(vDir); float y=d.y;
+      vec3 c=mix(uFogColor,uZenith,pow(clamp(y,0.0,1.0),0.5));
+      float up=step(-0.03,y);
+      // stars (cells of a cube grid, round dots, twinkling)
+      vec3 q=d*140.0; float r=h3(floor(q));
+      float st=step(0.98,r)*step(length(fract(q)-0.5),0.38)*smoothstep(0.02,0.25,y);
+      c+=vec3(st*uStars*(0.6+0.4*sin(uTime*2.0+r*50.0)));
+      // sun: banded halo + hard disc
+      vec3 sc=mix(vec3(1.0,0.5,0.25),vec3(1.0,0.95,0.75),smoothstep(0.0,0.3,uSunDir.y));
+      float s=dot(d,uSunDir);
+      c=mix(c,sc,up*0.18*step(0.975,s)); c=mix(c,sc,up*0.3*step(0.99,s)); c=mix(c,sc,up*step(0.999,s));
+      // moon
+      float m=dot(d,uMoonDir); vec3 mc=vec3(0.9,0.93,1.0);
+      c=mix(c,mc,up*0.12*step(0.985,m)); c=mix(c,mc,up*step(0.9988,m));
+      gl_FragColor=vec4(c,1.0);
+    }`,
+}));
+sky.frustumCulled = false; sky.renderOrder = -10;
+scene.add(sky);
+
+/* ============================ Toon + outline materials ============================ */
+const TOON_V = `${VU}
+uniform float uSail; varying vec3 vN; varying vec3 vW;
+void main(){
+  vec3 p=position; if(uSail>0.5) p=sailWarp(p);
+  vec4 w=modelMatrix*vec4(p,1.0); vW=w.xyz; vN=normalize(mat3(modelMatrix)*normal);
+  gl_Position=snapPos(projectionMatrix*viewMatrix*w);
+}`;
+const TOON_F = `${FU}${NZ}
+uniform vec3 uColor,uEmissive; uniform float uFogMul,uCaus,uCausOn; varying vec3 vN; varying vec3 vW;
+// Cartoony caustics: union of cell edges of two voronoi layers, hard 2-level threshold.
+float caus(vec2 p){
+  float t=uTime;
+  vec2 a=voro(p*0.42+vec2(t*0.06,0.0),t*0.7), b=voro(mat2(0.8,0.6,-0.6,0.8)*p*0.73+vec2(0.0,-t*0.09),2.0-t*0.9);
+  float e=min(a.y-a.x,b.y-b.x);
+  return step(e,0.14)*0.5+step(e,0.07)*0.5;
+}
+void main(){
+  vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n;
+  vec3 lit=uAmbient+uSunCol*tb(dot(n,uSunDir))+uMoonCol*tb(dot(n,uMoonDir))+lampLight(vW,n);
+  if(uCaus>0.5 && uCausOn>0.5 && vW.y<-0.1){
+    float k=(1.0-smoothstep(0.8,8.0,-vW.y))*caus(vW.xz);
+    lit+=(uSunCol*smoothstep(0.0,0.25,uSunDir.y)+uMoonCol*0.35*smoothstep(0.0,0.25,uMoonDir.y))*k*0.7;
+  }
+  gl_FragColor=vec4(applyFog(uColor*lit+uEmissive,vW,uFogMul),1.0);
+}`;
+const OUT_V = `${VU}
+uniform float uSail,uWidth,uMode; varying vec3 vW;
+void main(){
+  vec3 p=position;
+  if(uMode>0.5){ vec3 c=vec3(0.0,1.03,0.8); p=c+(p-c)*1.12; } else p+=normal*uWidth;   // sheet: scale in-plane; solid: push along smooth normal
+  if(uSail>0.5) p=sailWarp(p);
+  vec4 w=modelMatrix*vec4(p,1.0); vW=w.xyz;
+  gl_Position=snapPos(projectionMatrix*viewMatrix*w);
+}`;
+const OUT_F = `${FU}
+uniform float uFogMul; varying vec3 vW;
+void main(){ gl_FragColor=vec4(applyFog(vec3(0.05,0.05,0.09),vW,uFogMul),1.0); }`;
+
+function toonMat(color, { emissive = 0, side = THREE.FrontSide, sail = 0, fogMul = 1, caus = 0 } = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...G, uColor: { value: new Color(color) }, uEmissive: { value: new Color(emissive) }, uSail: { value: sail }, uFogMul: { value: fogMul }, uCaus: { value: caus } },
+    vertexShader: TOON_V, fragmentShader: TOON_F, side,
+  });
+}
+const outlines = [];
+function flat(geo) { const g = geo.index ? geo.toNonIndexed() : geo; g.computeVertexNormals(); return g; }
+
+// Inverted hull: back-face copy pushed out along welded (smooth) normals, drawn in ink color.
+function addOutlined(parent, geo, mat, width, sail = false) {
+  const mesh = new THREE.Mesh(sail ? geo : flat(geo), mat);
+  parent.add(mesh);
+  let og = mesh.geometry.clone();
+  if (!sail) { og.deleteAttribute('normal'); og.deleteAttribute('uv'); og = mergeVertices(og, 1e-3); og.computeVertexNormals(); }
+  const om = new THREE.ShaderMaterial({
+    uniforms: { ...G, uWidth: { value: width }, uSail: { value: sail ? 1 : 0 }, uMode: { value: sail ? 1 : 0 }, uFogMul: mat.uniforms.uFogMul },
+    vertexShader: OUT_V, fragmentShader: OUT_F, side: sail ? THREE.DoubleSide : THREE.BackSide,
+    polygonOffset: sail, polygonOffsetFactor: 4, polygonOffsetUnits: 4,
+  });
+  const outline = new THREE.Mesh(og, om);
+  outline.frustumCulled = false;
+  mesh.add(outline); outlines.push(outline);
+  return mesh;
+}
+
+/* ============================ Ocean ============================ */
+const WATER_V = `${VU}
+uniform vec4 uWA[4]; uniform vec2 uWB[4]; uniform float uWaveStr;
+varying vec3 vW; varying vec2 vB; varying float vH; varying float vJ; varying vec3 vNs;
+void main(){
+  vec3 base=(modelMatrix*vec4(position,1.0)).xyz; vec3 d=vec3(0.0);
+  float dxx=0.0,dzz=0.0,dxz=0.0,dyx=0.0,dyz=0.0;
+  for(int i=0;i<4;i++){
+    vec4 w=uWA[i]; float a=w.w*uWaveStr;
+    float ph=w.z*(w.x*base.x+w.y*base.z)-uWB[i].x*uTime, c=cos(ph), s=sin(ph), q=uWB[i].y*a*w.z;
+    d.xz+=w.xy*(uWB[i].y*a*c); d.y+=a*s;
+    dxx-=q*s*w.x*w.x; dzz-=q*s*w.y*w.y; dxz-=q*s*w.x*w.y;          // horizontal displacement partials
+    dyx+=a*w.z*c*w.x; dyz+=a*w.z*c*w.y;                            // height slopes
+  }
+  vJ=(1.0+dxx)*(1.0+dzz)-dxz*dxz;                                  // Gerstner Jacobian: <1 where the surface folds
+  vNs=normalize(cross(vec3(dxz,dyz,1.0+dzz),vec3(1.0+dxx,dyx,dxz)));
+  vec3 p=base+d; vW=p; vB=base.xz; vH=d.y/1.2;
+  gl_Position=snapPos(projectionMatrix*viewMatrix*vec4(p,1.0));
+}`;
+const WATER_F = `${FU}${NZ}
+uniform vec4 uWake[32]; uniform vec2 uOceanC,uSnapRes,uNF; uniform sampler2D tUnder,tDepth;
+uniform float uTransp,uScatter,uSparkle,uCrest,uFacets,uRefr;
+varying vec3 vW; varying vec2 vB; varying float vH; varying float vJ; varying vec3 vNs;
+const vec3 DEEP=vec3(0.05,0.24,0.42), SHAL=vec3(0.16,0.62,0.68), CLEAR=vec3(0.42,0.88,0.80), FOAM=vec3(0.95,0.98,1.0), TEAL=vec3(0.55,0.92,0.88);
+float eyeZ(float d){ float z=d*2.0-1.0; return 2.0*uNF.x*uNF.y/((uNF.y+uNF.x)-z*(uNF.y-uNF.x)); }
+// lace mask in 0..1: domain-warped voronoi cell edges (0 on edges) + fbm breakup. Foam shows where tex < amount,
+// so low amounts give thin lace lines and high amounts fill the cells, leaving holes.
+// one 4-point star per 0.35-unit cell at a random offset; arm length clamped to 1.5..4 px; short random blink
+float glitter(vec2 b,float px,float dens){
+  if(dens<=0.0) return 0.0;
+  vec2 g=b/0.35, c=floor(g); vec2 pt=0.3+0.4*vec2(hash(c+3.7),hash(c+9.1));
+  float L=clamp(0.06,2.5*px,5.0*px), w=0.7*px; vec2 d=abs((fract(g)-pt)*0.35);
+  float star=max(step(d.y,w)*step(d.x,L),step(d.x,w)*step(d.y,L));
+  float on=step(fract(uTime*0.6+hash(c+1.3)),0.2+0.45*dens);                    // denser path = longer on-time
+  return star*on*step(hash(c),dens);
+}
+float foamTex(vec2 p){
+  vec2 w=p*1.9+(vec2(fbm3(p*0.4+uTime*0.03),fbm3(p*0.4+5.2-uTime*0.03))-0.5)*2.4;
+  vec2 v=voro(w,uTime*0.4);
+  return clamp((v.y-v.x)*1.5,0.0,1.0)*0.75+fbm3(p*1.6+uTime*0.05)*0.25;
+}
+void main(){
+  vec3 Nf=normalize(cross(dFdx(vW),dFdy(vW))); if(Nf.y<0.0) Nf=-Nf;                // faceted normal
+  vec3 N=normalize(mix(normalize(vNs),Nf,uFacets));
+  // two scrolling fbm layers perturb the normal so the light bands break up organically
+  vec2 q1=vB*0.33+vec2(uTime*0.07,uTime*0.03), q2=vB*0.8-vec2(uTime*0.05,uTime*0.09);
+  vec2 pn=(vec2(fbm3(q1),fbm3(q1+31.7))-0.5)*0.55+(vec2(fbm3(q2),fbm3(q2+17.3))-0.5)*0.35;
+  N=normalize(N+vec3(pn.x,0.0,pn.y));
+  vec3 V=normalize(cameraPosition-vW);
+  vec3 lamp=lampLight(vW,N)*0.9;
+  vec3 lit=(uAmbient+uSunCol*tb(dot(N,uSunDir))+uMoonCol*tb(dot(N,uMoonDir)))*0.8+lamp;
+
+  // ---- thickness from the under pass ----
+  vec2 uv=gl_FragCoord.xy/uSnapRes;
+  float wd=-(viewMatrix*vec4(vW,1.0)).z;
+  float th0=max(eyeZ(texture2D(tDepth,uv).r)-wd,0.0);
+  vec2 nv=(mat3(viewMatrix)*N).xy;
+  vec2 uv2=clamp(uv+nv*uRefr*0.05*clamp(th0,0.0,1.5),0.002,0.998);
+  float d2=eyeZ(texture2D(tDepth,uv2).r);
+  if(d2<wd) uv2=uv;                                                 // offset sample is in front of the water: reject
+  float th=max(eyeZ(texture2D(tDepth,uv2).r)-wd,0.0);
+  vec3 refr=texture2D(tUnder,uv2).rgb;
+
+  // ---- absorption in 4 toon bands ----
+  float b=(step(0.8,th)+step(2.2,th)+step(4.5,th)+step(8.0,th))*uTransp+4.0*(1.0-uTransp), bk=b/4.0;
+  float hb=floor(clamp(vH*0.5+0.5,0.0,1.0)*4.0)/4.0;
+  vec3 alb=mix(mix(CLEAR,DEEP,bk),SHAL,hb*(0.15+0.75*bk));
+  vec3 col=alb*lit;
+  float alpha=0.75*(1.0-bk)*uTransp;
+  col=mix(col,refr*mix(vec3(1.0),alb*1.5,0.5),alpha);
+
+  // ---- sky reflection (toon, grazing = stronger), on top of the refracted color ----
+  vec3 R=reflect(-V,N); float ry=max(R.y,0.0);
+  vec3 skyc=mix(uFogColor,uZenith,step(0.12,ry)*0.5+step(0.45,ry)*0.5);
+  float fr=pow(1.0-max(dot(N,V),0.0),3.0);
+  col=mix(col,skyc*0.9,(step(0.1,fr)+step(0.28,fr)+step(0.55,fr))/3.0*0.55);
+
+  // ---- light shining through thin wave faces (stylized subsurface): two hard bands just under the crest ----
+  float sunK=smoothstep(0.0,0.4,max(uSunCol.r,max(uSunCol.g,uSunCol.b)));
+  float moonK=smoothstep(0.0,0.4,max(uMoonCol.r,max(uMoonCol.g,uMoonCol.b)));
+  // Uses the real wave geometry (smooth normal vNs, height vH), not the noisy shading normal:
+  // light passes through the steep face turned toward the camera, in the top part of the wave.
+  vec2 vh=normalize(V.xz+1e-4);
+  float face=smoothstep(0.08,0.16,dot(vNs.xz,vh));                               // steep camera-side slope only
+  float tip=smoothstep(0.3,0.45,vH)*(1.0-smoothstep(0.85,1.0,vH));               // a stripe below the crest line
+  float graze=1.0-smoothstep(0.12,0.3,V.y);                                      // light only reaches the eye through waves seen side-on
+  float thin=face*tip*graze*(0.75+0.25*fbm3(vB*0.5+uTime*0.1))                         // organic breakup of the band edge
+            *(1.0-smoothstep(45.0,80.0,length(cameraPosition-vW)));             // far crests would merge into flat strips
+  vec3 sunT=uSunCol/max(max(uSunCol.r,max(uSunCol.g,uSunCol.b)),0.001);
+  // back-lit: the sun is behind the wave as seen from the camera (horizontal directions, so a low sun works)
+  float sBack=pow(clamp(dot(-vh,normalize(uSunDir.xz+1e-4)),0.0,1.0),3.0)*step(-0.1,uSunDir.y);
+  float sT=sBack*thin;
+  vec3 sCol=mix(vec3(0.1,0.75,0.55),sunT,0.3)*step(0.3,sT)
+           +(mix(vec3(0.5,1.0,0.8),sunT,0.3)-mix(vec3(0.1,0.75,0.55),sunT,0.3))*step(0.6,sT);
+  float mT=pow(clamp(dot(-vh,normalize(uMoonDir.xz+1e-4)),0.0,1.0),3.0)*thin;
+  vec3 mCol=vec3(0.25,0.55,0.75)*step(0.35,mT)+vec3(0.2,0.3,0.3)*step(0.65,mT);
+  vec3 dl=uLampPos-vW; float ld=length(dl);
+  float lT=clamp(dot(-vh,normalize(dl.xz+1e-4)),0.0,1.0)*thin*(1.0-step(6.0,ld));
+  vec3 lCol=uLampCol*vec3(0.9,0.6,0.3)*step(0.4,lT);
+  // replace (not add) so the glow reads as saturated light through the water, not a pale wash; mask the backlit stripe
+  float sMask=step(0.3,sT)*sunK, mMask=step(0.35,mT)*moonK*0.45, lMask=step(0.4,lT)*0.7;
+  col=mix(col,sCol*1.15,clamp(sMask*uScatter*0.85,0.0,1.0));
+  col=mix(col,mCol,clamp(mMask*uScatter,0.0,1.0));
+  col=mix(col,lCol*1.6+col*0.3,clamp(lMask*uScatter,0.0,1.0)*step(0.01,max(uLampCol.r,uLampCol.g)));
+
+  // ---- glitter: tiny 4-point stars on a world grid, dense near the sun/moon reflection path ----
+  float ss=dot(N,normalize(uSunDir+V)), sm=dot(N,normalize(uMoonDir+V));
+  float pxw=max(fwidth(vB.x),fwidth(vB.y));
+  // a low sun is dim but its glitter road should still pop, so sparkles use a boosted sun factor
+  col+=uSparkle*(mix(sunT,vec3(1.0),0.45)*smoothstep(0.0,0.12,max(uSunCol.r,max(uSunCol.g,uSunCol.b)))*(glitter(vB,pxw,smoothstep(0.87,0.98,ss)*mix(0.9,0.35,smoothstep(0.3,0.8,uSunDir.y)))+step(0.9998,ss)*0.7)*3.0
+                +vec3(0.8,0.9,1.0)*moonK*1.6*glitter(vB,pxw,pow(smoothstep(0.9,0.998,sm),2.0)*0.7));
+
+  // ---- foam (all hard-edged, broken up by the bubble texture) ----
+  float tex=foamTex(vB);
+  // crest: lace where the surface folds (Jacobian) near the top; solid-ish caps only on the sharpest folds
+  // amount rises steeply toward the fold, so the crest core goes solid and only its fringe is lace
+  float cf=uCrest*(pow(smoothstep(0.95,0.45,vJ),2.0)*1.1+smoothstep(0.6,1.1,vH)*0.25)*smoothstep(0.3,0.65,vH)
+          *smoothstep(0.4,0.7,fbm3(vB*0.12+vec2(uTime*0.02,0.0)));                  // patchy: not every crest breaks
+  float foam=step(tex,cf);
+  float sh=clamp(1.0-th0/0.9,0.0,1.0);                                     // shoreline / hull intersection bands
+  float ring=step(0.0,sin(th0*8.0-uTime*1.2));
+  foam=max(foam,step(th0,0.9)*step(tex,sh*(0.35+0.6*ring)+step(th0,0.12)*0.6));
+  vec3 foamCol=FOAM;
+  float wz=0.0;                                                             // wake: 3 core, 2 edge ring, 1 outer
+  for(int i=0;i<32;i++){
+    vec4 w=uWake[i];
+    if(w.z>0.0){
+      float a=1.0-w.z, rc=0.9+1.5*a, ro=rc*1.8, s=w.z*w.w, d=length(vW.xz-w.xy);
+      if(d<ro+0.2){
+        float e=d/ro;                                              // 0 at the trail point, 1 at the outer edge
+        if(d<rc && tex<s*(0.9-0.5*a)) wz=max(wz,3.0);             // core dissolves into lace with age
+        else if(abs(d-ro)<0.25 && tex<s*0.5) wz=max(wz,2.0);
+        else if(d<ro && tex<s*0.35*(1.0-e*0.5)) wz=max(wz,1.0);
+      }
+    }
+  }
+  if(wz>0.0){ foam=1.0; foamCol=wz==1.0?TEAL:FOAM; }
+  // foam is lit without the facing term so back-lit crests stay white instead of going muddy
+  col=mix(col,foamCol*(uAmbient+uSunCol*0.85+uMoonCol*0.7+lamp)*0.85,foam);
+
+  // fog + hide the plane edge
+  float f=1.0-exp(-pow(length(cameraPosition-vW)*uFogDens,2.0));
+  f=max(f,smoothstep(150.0,195.0,length(vW.xz-uOceanC)));
+  gl_FragColor=vec4(mix(col,uFogColor,f),1.0);
+}`;
+
+const WAKE_N = 32, WAKE_LIFE = 8;
+const uWake = Array.from({ length: WAKE_N }, () => new Vector4());
+const ocean = new THREE.Mesh(new THREE.PlaneGeometry(400, 400, 200, 200).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+  uniforms: { ...G, uWA: { value: WA }, uWB: { value: WB }, uWake: { value: uWake }, uOceanC: { value: new Vector2() },
+    tUnder: { value: underRT.texture }, tDepth: { value: underRT.depthTexture }, uNF: { value: new Vector2(camera.near, camera.far) } },
+  vertexShader: WATER_V, fragmentShader: WATER_F,
+}));
+ocean.frustumCulled = false;
+scene.add(ocean);
+
+// Sandy seabed that follows the boat (open water floor at y=-9).
+const seabed = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2).translate(0, -9, 0), toonMat(0xe0cc92, { caus: 1 }));
+seabed.frustumCulled = false;
+scene.add(seabed);
+
+/* ============================ Boat (local forward = -Z) ============================ */
+const boat = new THREE.Group();
+scene.add(boat);
+const HULL = 0xc4503a, WOOD = 0xd9b27c, DARK = 0x6b4a2f;
+
+const hullBox = new THREE.BoxGeometry(1.6, 0.7, 2.6).translate(0, 0, 0.5);
+addOutlined(boat, hullBox, toonMat(HULL), 0.07);
+const bow = new THREE.ConeGeometry(1.131, 1.8, 4).rotateY(Math.PI / 4).rotateX(-Math.PI / 2).scale(1, 0.4375, 1).translate(0, 0, -1.7);
+addOutlined(boat, bow, toonMat(HULL), 0.07);
+addOutlined(boat, new THREE.BoxGeometry(1.5, 0.08, 2.5).translate(0, 0.37, 0.5), toonMat(WOOD), 0.04);
+addOutlined(boat, new THREE.BoxGeometry(0.8, 0.45, 0.9).translate(0, 0.6, 0.7), toonMat(0xefe3c4), 0.05);
+addOutlined(boat, new THREE.CylinderGeometry(0.06, 0.08, 4.0, 6).translate(0, 2.4, -0.3), toonMat(DARK), 0.04);
+
+// Sail: triangular grid (mast edge at z=0, boom along +z), double-sided, billows in the vertex shader.
+const sailPivot = new THREE.Group();
+sailPivot.position.set(0, 0.95, -0.3);
+boat.add(sailPivot);
+function sailGeometry() {
+  const N = 6, M = 6, H = 3.2, W = 2.4, pos = [], nor = [], idx = [];
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) {
+    const f = i / N; pos.push(0, f * H, W * (1 - f) * j / M); nor.push(1, 0, 0);
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
+    const a = i * (M + 1) + j, b = a + 1, c = a + M + 1, d = c + 1; idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}
+addOutlined(sailPivot, sailGeometry(), toonMat(0xf3ead2, { side: THREE.DoubleSide, sail: 1 }), 0, true);
+addOutlined(sailPivot, new THREE.BoxGeometry(0.07, 0.07, 2.5).translate(0, 0, 1.25), toonMat(DARK), 0.03);
+
+// Lantern on a post at the stern.
+addOutlined(boat, new THREE.CylinderGeometry(0.04, 0.05, 1.3, 5).translate(0, 1.0, 1.7), toonMat(DARK), 0.03);
+const bulbMat = toonMat(0xffc060, { emissive: 0xffa040 });
+const bulb = addOutlined(boat, new THREE.IcosahedronGeometry(0.17, 1).translate(0, 1.8, 1.7), bulbMat, 0.04);
+addOutlined(boat, new THREE.ConeGeometry(0.22, 0.2, 6).translate(0, 2.05, 1.7), toonMat(0x2a2a33), 0.03);
+bulb.add(lampLight);
+lampLight.position.set(0, 1.8, 1.7);
+
+/* ============================ Islands & clouds ============================ */
+const islandMats = { sand: toonMat(0xe8d49a), grass: toonMat(0x4f9a5a), grass2: toonMat(0x3f7f4d), rock: toonMat(0x7a7480), skirt: toonMat(0xe0cc92, { caus: 1 }) };
+function island(x, z, r, h, peak2) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+  addOutlined(g, new THREE.CylinderGeometry(r, r * 1.3, 3, 9).translate(0, -0.5, 0), islandMats.sand, 0.4);
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(r * 1.25, r * 2.4, 8.8, 28, 1, true).translate(0, -4.6, 0), islandMats.skirt));   // sand skirt sloping to the seabed
+  addOutlined(g, new THREE.ConeGeometry(r * 0.72, h, 7).translate(0, 1 + h / 2 - 0.5, 0), islandMats.grass, 0.4);
+  if (peak2) addOutlined(g, new THREE.ConeGeometry(r * 0.45, h * 0.7, 6).translate(r * 0.55, 1 + h * 0.35 - 0.5, r * 0.2), islandMats.grass2, 0.4);
+  addOutlined(g, new THREE.IcosahedronGeometry(r * 0.22, 0).translate(-r * 0.9, 0.2, r * 0.3), islandMats.rock, 0.3);
+}
+island(-70, -95, 16, 11, true);
+island(105, -60, 12, 8, false);
+island(60, 110, 20, 14, true);
+island(-120, 50, 14, 9, false);
+island(-20, 140, 9, 6, false);
+
+const cloudMat = toonMat(0xffffff, { fogMul: 0.3 });
+const clouds = new THREE.Group(); scene.add(clouds);
+for (let i = 0; i < 9; i++) {
+  const a = i / 9 * Math.PI * 2 + Math.sin(i * 12.9) * 0.3, rad = 140 + (i * 53 % 90), y = 55 + (i * 17 % 30);
+  for (let k = 0; k < 3; k++) {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1).scale(14 + k * 3, 4 + k, 9 + k * 2), cloudMat);
+    m.geometry = flat(m.geometry);
+    m.position.set(Math.cos(a) * rad + (k - 1) * 14, y + (k === 1 ? 3 : 0), Math.sin(a) * rad + k * 3);
+    clouds.add(m);
+  }
+}
+
+/* ============================ Time of day ============================ */
+// Palettes indexed by sun elevation (sin of altitude).
+const SKY_E = [-0.3, -0.12, 0, 0.12, 0.4];
+const col = (a) => a.map((h) => new Color(h));
+const ZEN = col([0x070b24, 0x131a45, 0x3a4a8f, 0x4f8ad0, 0x3c82dc]);
+const HOR = col([0x182650, 0x4b3f78, 0xf08a5a, 0xf7c090, 0xaee0f2]);
+const AMB = [[0.16, 0.2, 0.34], [0.28, 0.26, 0.42], [0.5, 0.42, 0.5], [0.6, 0.58, 0.66], [0.62, 0.7, 0.8]].map((c) => new Color(...c));
+function palette(arr, e, out) {
+  let i = 0; while (i < 3 && e > SKY_E[i + 1]) i++;
+  out.copy(arr[i]).lerp(arr[i + 1], clamp((e - SKY_E[i]) / (SKY_E[i + 1] - SKY_E[i]), 0, 1));
+}
+const ORANGE = new Color(1, 0.55, 0.3), WARM = new Color(1, 0.95, 0.85);
+let hour = 18;
+function updateEnvironment() {
+  const a = (hour - 6) / 24 * Math.PI * 2;
+  const sd = G.uSunDir.value.set(Math.cos(a), Math.sin(a), -0.45).normalize();
+  const md = G.uMoonDir.value.set(-Math.cos(a) * 0.95, -Math.sin(a), -0.3).normalize();
+  const e = sd.y;
+  sunLight.color.copy(ORANGE).lerp(WARM, MathUtils.smoothstep(e, 0, 0.35));
+  sunLight.intensity = 0.95 * MathUtils.smoothstep(e, -0.08, 0.15);
+  moonLight.intensity = 0.75 * MathUtils.smoothstep(md.y, -0.08, 0.15);
+  sunLight.position.copy(sd).multiplyScalar(100); moonLight.position.copy(md).multiplyScalar(100);
+  G.uSunCol.value.copy(sunLight.color).multiplyScalar(sunLight.intensity);
+  G.uMoonCol.value.copy(moonLight.color).multiplyScalar(moonLight.intensity);
+  palette(ZEN, e, G.uZenith.value); palette(HOR, e, G.uFogColor.value); palette(AMB, e, G.uAmbient.value);
+  G.uStars.value = MathUtils.smoothstep(-e, -0.05, 0.15);
+}
+
+/* ============================ UI, presets, resolution ============================ */
+const PRESETS = {
+  clean:  { name: 'Clean cel',      res: 1100, dither: false, snap: false, outline: true, fog: 0.011, quant: 0,  wobble: 1 },
+  modern: { name: 'Modern low-res', res: 480,  dither: true,  snap: false, outline: true, fog: 0.013, quant: 24, wobble: 0 },
+  ps1:    { name: 'PS1',            res: 240,  dither: true,  snap: true,  outline: true, fog: 0.026, quant: 32, wobble: 1 },
+};
+let preset = PRESETS.clean, native = true, lastSamples = 0;
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+  renderer.setPixelRatio(dpr); renderer.setSize(W, H);
+  camera.aspect = W / H; camera.updateProjectionMatrix();
+  const ih = native ? Math.round(H * dpr) : Math.min(+$('res').value, Math.round(H * dpr)), iw = Math.round(ih * W / H);
+  const samples = native ? 4 : 0;
+  if (samples !== lastSamples) { rt.samples = samples; rt.dispose(); lastSamples = samples; }
+  rt.setSize(iw, ih); underRT.setSize(iw, ih);
+  post.uniforms.uRes.value.set(iw, ih); G.uSnapRes.value.set(iw, ih);
+}
+function applyUI() {
+  native = +$('res').value >= 1100;
+  $('rv').textContent = native ? 'native' : $('res').value + 'p';
+  $('wv').textContent = (+$('wave').value).toFixed(2);
+  $('fv').textContent = (+$('fog').value).toFixed(3);
+  waveStr = G.uWaveStr.value = +$('wave').value;
+  G.uFogDens.value = +$('fog').value;
+  G.uSnapOn.value = $('snap').checked ? 1 : 0;
+  G.uWobble.value = preset.wobble;
+  post.uniforms.uDither.value = $('dither').checked ? 1 : 0;
+  post.uniforms.uQuantOn.value = preset.quant ? 1 : 0;
+  post.uniforms.uLevels.value = Math.max(preset.quant - 1, 1);
+  for (const o of outlines) o.visible = $('outline').checked;
+  lampOn = $('lamp').checked;
+  G.uTransp.value = $('wTransp').checked ? 1 : 0; G.uScatter.value = +$('wScatter').value; G.uSparkle.value = +$('wSparkle').value; G.uCausOn.value = $('wCaus').checked ? 1 : 0;
+  G.uCrest.value = +$('wCrest').value; G.uFacets.value = +$('wFacets').value; G.uRefr.value = +$('wRefr').value;
+  resize();
+}
+function setPreset(key) {
+  preset = PRESETS[key];
+  $('pname').textContent = preset.name;
+  $('res').value = preset.res; $('fog').value = preset.fog;
+  $('dither').checked = preset.dither; $('snap').checked = preset.snap; $('outline').checked = preset.outline;
+  for (const b of document.querySelectorAll('#presets button')) b.classList.toggle('on', b.dataset.p === key);
+  applyUI();
+}
+let lampOn = true;
+for (const b of document.querySelectorAll('#presets button')) b.onclick = () => setPreset(b.dataset.p);
+for (const el of document.querySelectorAll('#ui input')) {
+  el.addEventListener('input', applyUI);
+  el.addEventListener('change', () => el.blur()); // keep arrow keys for steering
+}
+$('time').addEventListener('input', () => { hour = +$('time').value; });
+addEventListener('resize', resize);
+
+/* ============================ Input ============================ */
+const keys = new Set();
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyL' && !e.repeat) { $('lamp').checked = !$('lamp').checked; applyUI(); }
+  if (/^(Arrow|Key[WASD])/.test(e.code)) { document.activeElement?.blur?.(); keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+let orbitYaw = 0, orbitPitch = 0.3, camDist = 11, dragging = false, idle = 0;
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', (e) => { dragging = true; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointerup', () => { dragging = false; idle = 0; });
+cv.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  orbitYaw -= e.movementX * 0.006; orbitPitch = clamp(orbitPitch + e.movementY * 0.005, 0.05, 1.3); idle = 0;
+});
+cv.addEventListener('wheel', (e) => { camDist = clamp(camDist * (1 + e.deltaY * 0.001), 5, 30); e.preventDefault(); }, { passive: false });
+
+/* ============================ Boat simulation ============================ */
+let bx = 0, bz = 0, yaw = 0, speed = 0, yawRate = 0, throttle = 0.15, steer = 0;
+let heave = 0, heaveV = 0, pitch = 0, pitchV = 0, roll = 0, rollV = 0, sailPhi = 0.5, belly = 0;
+const MAX_SPEED = 7;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// (local x, local z) of the four hull sample points: bow, stern, port, starboard
+const HP = [[0, -2.2], [0, 1.6], [-0.8, 0], [0.8, 0]], hh = [0, 0, 0, 0];
+
+function spring(x, v, target, k, c, dt) { v += (k * (target - x) - c * v) * dt; return [x + v * dt, v]; }
+
+function updateBoat(dt, t) {
+  const up = keys.has('KeyW') || keys.has('ArrowUp'), dn = keys.has('KeyS') || keys.has('ArrowDown');
+  const lf = keys.has('KeyA') || keys.has('ArrowLeft'), rt_ = keys.has('KeyD') || keys.has('ArrowRight');
+  throttle = clamp(throttle + ((up ? 1 : 0) - (dn ? 1 : 0)) * 0.5 * dt, 0, 1);
+  steer += ((lf ? 1 : 0) - (rt_ ? 1 : 0) + 0.04 * Math.sin(t * 0.2) - steer) * (1 - Math.exp(-dt * 3));
+
+  const sy = Math.sin(yaw), cy = Math.cos(yaw);
+  const windA = 0.6 + 0.3 * Math.sin(t * 0.02), wx = Math.cos(windA), wz = Math.sin(windA);   // direction the wind blows toward
+  const lx = wx * cy - wz * sy, lz = wx * sy + wz * cy;                                         // wind in boat space
+  const along = -sy * wx - cy * wz;                                                             // wind along the heading
+  const target = throttle * MAX_SPEED * clamp(0.65 + 0.35 * along, 0.3, 1);
+  speed += (target - speed) * (1 - Math.exp(-dt * 0.5));
+  yawRate += (steer * 0.7 * (0.3 + 0.7 * Math.min(speed / 3, 1)) - yawRate) * (1 - Math.exp(-dt * 1.5));
+  yaw += yawRate * dt;
+  bx -= Math.sin(yaw) * speed * dt; bz -= Math.cos(yaw) * speed * dt;
+
+  // Sail trims to the wind and billows with lateral wind.
+  sailPhi += (clamp(Math.atan2(lx, lz) * 0.6, -1.1, 1.1) - sailPhi) * (1 - Math.exp(-dt * 1.2));
+  const lateral = clamp(lx * Math.cos(sailPhi) - lz * Math.sin(sailPhi), -1, 1) * (0.5 + 0.5 * throttle);
+  belly += (lateral - belly) * (1 - Math.exp(-dt * 2));
+  G.uBelly.value = belly; sailPivot.rotation.y = sailPhi;
+
+  // Wave sampling at four hull points -> heave / pitch / roll targets, then springs.
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  for (let i = 0; i < 4; i++) hh[i] = waveHeight(bx + HP[i][0] * c + HP[i][1] * s, bz - HP[i][0] * s + HP[i][1] * c, t);
+  const heaveT = (hh[0] + hh[1] + hh[2] + hh[3]) / 4;
+  const pitchT = Math.atan2(hh[0] - hh[1], 3.8) * 0.9;
+  const rollT = Math.atan2(hh[3] - hh[2], 1.6) * 0.9 + yawRate * speed * 0.05 - lx * 0.12 * (0.4 + throttle);   // heel into turns, away from wind
+  [heave, heaveV] = spring(heave, heaveV, heaveT, 30, 6, dt);
+  [pitch, pitchV] = spring(pitch, pitchV, pitchT, 25, 5, dt);
+  [roll, rollV] = spring(roll, rollV, rollT, 18, 4, dt);
+  boat.position.set(bx, heave + 0.1, bz);
+  boat.rotation.set(pitch, yaw, roll, 'YXZ');
+  boat.updateMatrixWorld(true);
+}
+
+/* ============================ Wake ============================ */
+const wakeX = new Float32Array(WAKE_N), wakeZ = new Float32Array(WAKE_N), wakeT = new Float32Array(WAKE_N).fill(-1e9), wakeS = new Float32Array(WAKE_N);
+let wakeHead = 0, lastWX = 0, lastWZ = 0;
+function updateWake(t) {
+  const ex = bx + Math.sin(yaw) * 1.4, ez = bz + Math.cos(yaw) * 1.4;   // stern
+  if (speed > 0.3 && Math.hypot(ex - lastWX, ez - lastWZ) > Math.max(0.8, speed * 0.25)) {
+    wakeX[wakeHead] = ex; wakeZ[wakeHead] = ez; wakeT[wakeHead] = t; wakeS[wakeHead] = Math.min(speed / 3, 1);
+    wakeHead = (wakeHead + 1) % WAKE_N; lastWX = ex; lastWZ = ez;
+  }
+  for (let i = 0; i < WAKE_N; i++) uWake[i].set(wakeX[i], wakeZ[i], Math.max(0, 1 - (t - wakeT[i]) / WAKE_LIFE), wakeS[i]);   // x, z, life 1->0, strength
+}
+
+/* ============================ Camera ============================ */
+let camHead = 0, camInit = false;
+const camTarget = new Vector3(), camWant = new Vector3(), tmp = new Vector3();
+function updateCamera(dt, t) {
+  camHead += wrap(yaw - camHead) * (1 - Math.exp(-dt * 1.4));
+  tmp.set(bx, boat.position.y + 1.4, bz);
+  if (!camInit) camTarget.copy(tmp); else camTarget.lerp(tmp, 1 - Math.exp(-dt * 3.5));
+  if (!dragging && (idle += dt) > 3) { orbitYaw *= Math.exp(-dt * 0.8); orbitPitch += (0.3 - orbitPitch) * (1 - Math.exp(-dt * 0.8)); }
+  const a = camHead + orbitYaw, cp = Math.cos(orbitPitch);
+  camWant.set(camTarget.x + Math.sin(a) * cp * camDist + Math.sin(t * 0.4) * 0.25,
+              camTarget.y + Math.sin(orbitPitch) * camDist + Math.sin(t * 0.55) * 0.2,
+              camTarget.z + Math.cos(a) * cp * camDist);
+  if (!camInit) { camera.position.copy(camWant); camInit = true; } else camera.position.lerp(camWant, 1 - Math.exp(-dt * 6));
+  camera.position.y = Math.max(camera.position.y, waveHeight(camera.position.x, camera.position.z, t) + 0.9);
+  camera.lookAt(camTarget);
+  camera.rotateZ(roll * 0.3);
+}
+
+/* ============================ Main loop ============================ */
+let last = performance.now(), T = 0, fpsAcc = 0, fpsN = 0;
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05); last = now; T += dt;
+  fpsAcc += dt; fpsN++;
+  if (fpsAcc > 0.5) {
+    $('fps').textContent = `${Math.round(fpsN / fpsAcc)} fps · ${(speed * 1.94).toFixed(1)} kn`;
+    const hh_ = Math.floor(hour), mm = Math.floor((hour - hh_) * 60);
+    $('tv').textContent = `${String(hh_).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    fpsAcc = 0; fpsN = 0;
+  }
+  if ($('auto').checked) { hour = (hour + dt * 24 / 240) % 24; $('time').value = hour; }   // full day in 4 minutes
+
+  G.uTime.value = T;
+  updateBoat(dt, T); updateWake(T); updateEnvironment();
+
+  // Lamp (with a gentle flicker) feeds both the PointLight and the shader uniforms.
+  lampLight.intensity = lampOn ? 1.1 * (1 + 0.04 * Math.sin(T * 11) + 0.03 * Math.sin(T * 17.3)) : 0;
+  // Lamp pool fades in daylight so it only reads at dusk/night.
+  G.uLampCol.value.copy(lampLight.color).multiplyScalar(lampLight.intensity * (1 - MathUtils.smoothstep(G.uSunDir.value.y, -0.12, 0.08)));
+  lampLight.getWorldPosition(G.uLampPos.value);
+  bulbMat.uniforms.uEmissive.value.setRGB(1, 0.63, 0.25).multiplyScalar(lampOn ? 1 : 0.1);
+
+  // Ocean follows the boat, snapped to the grid step (400/200 = 2) so facets don't swim.
+  ocean.position.set(Math.round(bx / 2) * 2, 0, Math.round(bz / 2) * 2);
+  ocean.material.uniforms.uOceanC.value.set(ocean.position.x, ocean.position.z);
+  seabed.position.set(ocean.position.x, 0, ocean.position.z);
+  clouds.position.set(bx * 0.92, 0, bz * 0.92); clouds.rotation.y = T * 0.004;
+
+  updateCamera(dt, T);
+  sky.position.copy(camera.position);
+
+  ocean.visible = false;
+  renderer.setRenderTarget(underRT); renderer.render(scene, camera);
+  ocean.visible = true;
+  renderer.setRenderTarget(rt); renderer.render(scene, camera);
+  renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+}
+
+setPreset('clean');
+updateEnvironment();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>
