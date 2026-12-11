@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GRASS, PALM_SPACING, decorate, inDock } from './decor.ts';
 import { islandsInCell, type IslandData } from './gen.ts';
+import { SHORE, shoreY } from './shore.ts';
 import { nearestIsland, setLiveIslands } from './query.ts';
 import type { NearestIsland } from './state.ts';
 
@@ -29,12 +30,12 @@ test('palms stand on land, keep spacing, and stay off the dock and the cliff', (
     if (!d.hasTrees) assert.equal(d.palms.length, 0);
     d.palms.forEach((p, k) => {
       const dist = Math.hypot(p.x - i.x, p.z - i.z) / i.r;
-      assert.ok(dist >= GRASS && dist <= 0.95, `palm at ${dist} r`);
+      assert.ok(dist >= GRASS && dist <= 1.0, `palm at ${dist} r`);
       assert.ok(p.scale >= 0.7 && p.scale <= 1.2);
       assert.ok(!inDock(d.dock, p.x, p.z));
       for (let j = 0; j < k; j++) assert.ok(Math.hypot(p.x - d.palms[j]!.x, p.z - d.palms[j]!.z) >= PALM_SPACING);
     });
-    d.rocks.forEach((p) => { const q = Math.hypot(p.x - i.x, p.z - i.z) / i.r; assert.ok(q >= 0.89 && q <= 1.11); });
+    d.rocks.forEach((p) => { const q = Math.hypot(p.x - i.x, p.z - i.z) / i.r; assert.ok(q >= 1.04 && q <= 1.51); });
     assert.ok(d.rocks.length >= 1 && d.rocks.length <= 3);
   }
   assert.ok(docks > 0 && cliffs > 0, `docks ${docks}, cliffs ${cliffs}`);
@@ -51,10 +52,17 @@ test('nearestIsland: shore point on the circle, correct distance, range cut-off'
   const o = {} as NearestIsland;
   assert.ok(nearestIsland(30, 40, o));
   assert.equal(o.centerX, 100);
-  assert.ok(Math.abs(o.dist - (Math.hypot(70, 40) - 10)) < 1e-9);
-  assert.ok(Math.abs(Math.hypot(o.shoreX - 100, o.shoreZ) - 10) < 1e-9);
+  assert.ok(Math.abs(o.dist - (Math.hypot(70, 40) - 10 * SHORE)) < 1e-9);
+  assert.ok(Math.abs(Math.hypot(o.shoreX - 100, o.shoreZ) - 10 * SHORE) < 1e-9);
   assert.ok(o.hasTrees && o.treesX === 101);
-  assert.ok(nearestIsland(100, 3, o) && o.dist === 0);
+  assert.ok(nearestIsland(100 + 10 * SHORE - 1, 3, o) && o.dist === 0);
   assert.equal(nearestIsland(5000, 5000, o), false);
   setLiveIslands([]);
+});
+
+test('shoreY: plateau, waterline at SHORE, shelf, deep below the seabed', () => {
+  assert.equal(shoreY(0.5), 0.8);
+  assert.ok(Math.abs(shoreY(SHORE)) < 1e-9);
+  assert.ok(shoreY(1.6) < -1 && shoreY(1.6) > -1.5);
+  assert.ok(shoreY(3) <= -12);
 });

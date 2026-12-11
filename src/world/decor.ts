@@ -1,6 +1,7 @@
 // PURE island decoration (no three): palms, rocks, cliff and dock as a function of (island, seed).
 // Uses its own RNG stream so gen.ts draws (and therefore saved worlds) never change.
 import type { IslandData } from './gen.ts';
+import { SAND_TOP, SHORE, shoreY } from './shore.ts';
 import { hash3, mulberry32 } from './rng.ts';
 
 export interface Prop { x: number; z: number; yaw: number; scale: number; variant: number }
@@ -15,8 +16,9 @@ export interface Decor {
   dock: Dock | null;
 }
 
-/** Island shape (see islands.ts): sand cylinder radius r with its top at y = SAND_TOP, grass cone radius GRASS * r. */
-export const GRASS = 0.72, SAND_TOP = 1, PALM_MIN_D = 0.76, PALM_MAX_D = 0.93, PALM_SPACING = 3;
+/** Island shape (see shore.ts / islands.ts): sand profile with a plateau at y = SAND_TOP, grass cone radius GRASS * r. */
+export { SAND_TOP };
+export const GRASS = 0.72, PALM_MIN_D = 0.74, PALM_MAX_D = 1.0, PALM_SPACING = 3;
 /** The dock model is 10 m long (local z) and 4.25 m wide; extra margin keeps props off it. */
 /** Height of the cliff model (m). */
 export const CLIFF_H = 15;
@@ -51,7 +53,7 @@ export function decorate(island: IslandData, seed: number): Decor {
   }
   let dock: Dock | null = null;
   if (hasDock) {
-    const p = at(r * 0.95 + DOCK_LEN / 2, dockA);
+    const p = at(r * SHORE - 1 + DOCK_LEN / 2, dockA);
     dock = { ...p, yaw: Math.atan2(Math.cos(dockA), Math.sin(dockA)) };
   }
 
@@ -72,11 +74,10 @@ export function decorate(island: IslandData, seed: number): Decor {
   const nRocks = 1 + Math.floor(rng() * 3);
   for (let n = 0, tries = 0; n < nRocks && tries < 20; tries++) {
     const a = tries === 0 && island.rock ? island.rockAng : rr(0, Math.PI * 2);
-    const d = rr(0.9, 1.1);
+    const d = rr(1.05, 1.5); // waterline rocks and some in the shallows
     const p = at(r * d, a);
     if (inDock(dock, p.x, p.z, 2.5)) continue;
-    // sand top is flat out to r, then slopes down (cylinder r -> 1.3 r over 3 m)
-    const y = d <= 1 ? SAND_TOP : SAND_TOP - ((d - 1) / 0.3) * 3;
+    const y = shoreY(d);
     rocks.push({ ...p, y: y - rr(0, 0.6), yaw: rr(0, Math.PI * 2), scale: rr(0.6, 1.3), variant: rng() < 0.5 ? 0 : 1 });
     n++;
   }

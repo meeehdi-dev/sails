@@ -1,11 +1,12 @@
-import { ConeGeometry, CylinderGeometry, Group, Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry, type Scene, type ShaderMaterial } from 'three';
+import { BufferGeometry, ConeGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3, type Scene, type ShaderMaterial } from 'three';
 import type { Circle } from '../boat/physics.ts';
 import { catalog } from '../assets/catalog.ts';
 import { createInstanced, loadModel, type InstancedSet, type LoadedModel } from '../render/models.ts';
-import { addOutlined, toonMat } from '../render/toon.ts';
+import { addOutlined, flat, toonMat } from '../render/toon.ts';
 import type { Quality } from '../settings.ts';
-import { DOCK_LEN, SAND_TOP, decorate, type Decor } from './decor.ts';
-import { CELL, SAND, islandsNear, type IslandData } from './gen.ts';
+import { DOCK_LEN, decorate, type Decor } from './decor.ts';
+import { GROUND, RINGS, SAND_TOP, SEGMENTS, shoreNoise, shoreY } from './shore.ts';
+import { CELL, islandsNear, type IslandData } from './gen.ts';
 import type { Origin } from './origin.ts';
 import { setLiveIslands, type IslandInfo } from './query.ts';
 import { WORLD_SPAWN, type Point } from './state.ts';
@@ -38,12 +39,39 @@ export interface Islands {
   dispose(): void;
 }
 
+/** Faceted lathe of the shore profile: dry sand above the waterline, darker wet sand below (vertex-color multiplier). */
+function shoreGeometry(x: number, z: number, r: number): BufferGeometry {
+  const pos: number[] = [], idx: number[] = [];
+  for (const rho of RINGS) {
+    for (let k = 0; k < SEGMENTS; k++) {
+      const a = (k / SEGMENTS) * Math.PI * 2, d = rho * r * (rho > 0 ? shoreNoise(x, z, k) : 1);
+      pos.push(Math.cos(a) * d, shoreY(rho), Math.sin(a) * d);
+    }
+  }
+  for (let i = 0; i + 1 < RINGS.length; i++) {
+    for (let k = 0; k < SEGMENTS; k++) {
+      const k1 = (k + 1) % SEGMENTS, a = i * SEGMENTS + k, b = (i + 1) * SEGMENTS + k, c = i * SEGMENTS + k1, e = (i + 1) * SEGMENTS + k1;
+      if (i === 0) idx.push(a, e, b); else idx.push(a, c, b, c, e, b);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const f = flat(g);
+  const p = f.getAttribute('position'), col = new Float32Array(p.count * 3);
+  for (let v = 0; v < p.count; v += 3) {
+    const y = (p.getY(v) + p.getY(v + 1) + p.getY(v + 2)) / 3;
+    col.fill(y > 0.02 ? 1 : y > -1.5 ? 0.86 : 0.72, v * 3, v * 3 + 9);
+  }
+  f.setAttribute('color', new Float32BufferAttribute(col, 3));
+  return f;
+}
+
 export function createIslands(scene: Scene, origin: Origin, seed: number, spawn: Point = WORLD_SPAWN): Islands {
   // Shared by every island; never disposed per island.
-  const sand = toonMat(0xe8d49a), grass = toonMat(0x4f9a5a), grass2 = toonMat(0x3f7f4d);
-  
-  const skirt = toonMat(0xe0cc92, { caus: 1 });
-  const shared = new Set<ShaderMaterial>([sand, grass, grass2, skirt]);
+  // one sand material: per-face grey multiplier (dry / wet) in vertex colors; caustics only act below the waterline
+  const sand = toonMat(0xe8d49a, { caus: 1, vertexColors: true }), grass = toonMat(0x4f9a5a), grass2 = toonMat(0x3f7f4d);
+  const shared = new Set<ShaderMaterial>([sand, grass, grass2]);
 
   const live = new Map<string, Live>();
   const circles: Circle[] = [];
@@ -58,11 +86,9 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
 
   function build({ x, z, r, h, peak2 }: IslandData): Group {
     const g = new Group();
-    addOutlined(g, new CylinderGeometry(r, r * 1.3, 3, 9).translate(0, -0.5, 0), sand, 0.4);
-    // sand skirt sloping to the seabed
-    g.add(new Mesh(new CylinderGeometry(r * 1.25, r * 2.4, 8.8, 28, 1, true).translate(0, -4.6, 0), skirt));
-    addOutlined(g, new ConeGeometry(r * 0.72, h, 7).translate(0, 1 + h / 2 - 0.5, 0), grass, 0.4);
-    if (peak2) addOutlined(g, new ConeGeometry(r * 0.45, h * 0.7, 6).translate(r * 0.55, 1 + h * 0.35 - 0.5, r * 0.2), grass2, 0.4);
+    g.add(new Mesh(shoreGeometry(x, z, r), sand));
+    addOutlined(g, new ConeGeometry(r * 0.72, h, 7).translate(0, SAND_TOP - 0.2 + h / 2, 0), grass, 0.4);
+    if (peak2) addOutlined(g, new ConeGeometry(r * 0.45, h * 0.7, 6).translate(r * 0.55, SAND_TOP - 0.2 + h * 0.35, r * 0.2), grass2, 0.4);
     g.position.set(x - origin.x, 0, z - origin.z);
     scene.add(g);
     return g;
@@ -88,7 +114,7 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
     let n = 0;
     for (const { data } of live.values()) {
       const c = circles[n] ?? (circles[n] = { x: 0, z: 0, r: 0 });
-      c.x = data.x; c.z = data.z; c.r = data.r * SAND;
+      c.x = data.x; c.z = data.z; c.r = data.r * GROUND;
       n++;
     }
     for (const { decor } of live.values()) {
@@ -132,8 +158,8 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
       lists.get(n)!.push(x - anchorX, y, z - anchorZ, yaw, sc);
     };
     const keep = quality === 'low' ? 2 : 1; // low: every other palm
-    for (const { decor } of live.values()) {
-      decor.palms.forEach((p, i) => { if (i % keep === 0) push(p.variant ? 'palm-b' : 'palm-a', p.x, SAND_TOP, p.z, p.yaw, p.scale); });
+    for (const { data, decor } of live.values()) {
+      decor.palms.forEach((p, i) => { if (i % keep === 0) push(p.variant ? 'palm-b' : 'palm-a', p.x, shoreY(Math.hypot(p.x - data.x, p.z - data.z) / data.r), p.z, p.yaw, p.scale); });
       for (const p of decor.rocks) push(p.variant ? 'rock-b' : 'rock-a', p.x, p.y, p.z, p.yaw, p.scale * ROCK_SCALE);
       if (decor.cliff) push('cliff', decor.cliff.x, 0.2, decor.cliff.z, decor.cliff.yaw, decor.cliff.scale);
       if (decor.dock) push('dock', decor.dock.x, 0.3, decor.dock.z, decor.dock.yaw, 1);

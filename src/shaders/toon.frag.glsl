@@ -11,8 +11,9 @@ void main(){
   vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n;
   vec3 lit=uAmbient+uSunCol*tb(dot(n,uSunDir))+uMoonCol*tb(dot(n,uMoonDir))+lampLight(vW,n);
   if(uCaus>0.5 && uCausOn>0.5 && vW.y<-0.1){
-    float k=(1.0-smoothstep(0.8,8.0,-vW.y))*caus(vW.xz+uNoiseOff);
-    lit+=(uSunCol*smoothstep(0.0,0.25,uSunDir.y)+uMoonCol*0.35*smoothstep(0.0,0.25,uMoonDir.y))*k*0.7;
+    // fade in below the waterline and out with depth, so the shelf stays readable instead of a white web
+    float k=smoothstep(0.1,0.6,-vW.y)*(1.0-smoothstep(1.5,7.0,-vW.y))*caus(vW.xz+uNoiseOff);
+    lit+=(uSunCol*smoothstep(0.0,0.25,uSunDir.y)+uMoonCol*0.35*smoothstep(0.0,0.25,uMoonDir.y))*k*0.35;
   }
   vec3 base=uColor;
 #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)

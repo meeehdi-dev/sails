@@ -102,9 +102,10 @@ void main(){
   float cf=uCrest*(pow(smoothstep(0.95,0.45,vJ),2.0)*1.1+smoothstep(0.6,1.1,vH)*0.25)*smoothstep(0.3,0.65,vH)
           *smoothstep(0.4,0.7,fbm3(nb*0.12+vec2(uTime*0.02,0.0)));                  // patchy: not every crest breaks
   float foam=step(tex,cf);
-  float sh=clamp(1.0-th0/0.9,0.0,1.0);                                     // shoreline / hull intersection bands
-  float ring=step(0.0,sin(th0*8.0-uTime*1.2));
-  foam=max(foam,step(th0,0.9)*step(tex,sh*(0.35+0.6*ring)+step(th0,0.12)*0.6));
+  // shoreline / hull intersection: a thin solid lip plus one sparse lace ring that rolls in; kept narrow so gentle shelves don't turn white
+  float sh=clamp(1.0-th0/0.35,0.0,1.0);
+  float ring=step(0.75,sin(th0*14.0-uTime*1.2));
+  foam=max(foam,step(th0,0.35)*step(tex,sh*(0.15+0.35*ring))+step(th0,0.06));
   vec3 foamCol=FOAM;
   float wz=0.0;                                                             // wake: 3 core, 2 edge ring, 1 outer
   for(int i=0;i<32;i++){
