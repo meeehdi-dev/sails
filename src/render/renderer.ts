@@ -1,0 +1,74 @@
+import {
+  DepthTexture, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene,
+  ShaderMaterial, WebGLRenderer, WebGLRenderTarget,
+} from 'three';
+import { POST_F, POST_V } from '../shaders/index.ts';
+import { G } from '../uniforms.ts';
+
+export const NEAR = 0.3, FAR = 3000;
+
+export interface Renderer {
+  gl: WebGLRenderer;
+  scene: Scene;
+  camera: PerspectiveCamera;
+  /** Scene without the ocean (color + depth); the water samples it for refraction / thickness. */
+  underRT: WebGLRenderTarget;
+  /** Two passes: scene without ocean -> underRT, full scene -> MSAA rt, then blit to screen. */
+  render(ocean: Mesh): void;
+  dispose(): void;
+}
+
+export function createRenderer(container: HTMLElement): Renderer {
+  const gl = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  container.appendChild(gl.domElement);
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(60, 1, NEAR, FAR);
+
+  const opts = { minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: true } as const;
+  const rt = new WebGLRenderTarget(16, 16, { ...opts, samples: 4 });
+  const underRT = new WebGLRenderTarget(16, 16, { ...opts, samples: 0, depthTexture: new DepthTexture(16, 16) });
+
+  const post = new ShaderMaterial({
+    uniforms: { tDiffuse: { value: rt.texture } },
+    depthTest: false, depthWrite: false, vertexShader: POST_V, fragmentShader: POST_F,
+  });
+  const postScene = new Scene();
+  const postCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quadGeo = new PlaneGeometry(2, 2);
+  const quad = new Mesh(quadGeo, post);
+  quad.frustumCulled = false;
+  postScene.add(quad);
+
+  function resize(): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+    gl.setPixelRatio(dpr);
+    gl.setSize(W, H);
+    camera.aspect = W / H;
+    camera.updateProjectionMatrix();
+    const ih = Math.round(H * dpr), iw = Math.round(W * dpr);
+    rt.setSize(iw, ih);
+    underRT.setSize(iw, ih);
+    G.uRes.value.set(iw, ih);
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  return {
+    gl, scene, camera, underRT,
+    render(ocean) {
+      ocean.visible = false;
+      gl.setRenderTarget(underRT);
+      gl.render(scene, camera);
+      ocean.visible = true;
+      gl.setRenderTarget(rt);
+      gl.render(scene, camera);
+      gl.setRenderTarget(null);
+      gl.render(postScene, postCam);
+    },
+    dispose() {
+      removeEventListener('resize', resize);
+      rt.dispose(); underRT.dispose(); underRT.depthTexture?.dispose();
+      quadGeo.dispose(); post.dispose(); gl.dispose();
+    },
+  };
+}

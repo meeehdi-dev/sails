@@ -1,0 +1,43 @@
+import { PerspectiveCamera, Vector3 } from 'three';
+import type { BoatState } from './boat/physics.ts';
+import type { Input } from './input.ts';
+import { DEFAULT_PITCH } from './input.ts';
+import { waveHeight } from './ocean/waves.ts';
+
+export interface ChaseCamera {
+  heading: number;
+  update(dt: number, t: number, boat: BoatState, boatY: number, input: Input): void;
+}
+
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
+const target = new Vector3(), want = new Vector3(), tmp = new Vector3();
+
+/** Heading starts at the boat yaw so screenshots are deterministic. */
+export function createChaseCamera(camera: PerspectiveCamera, yaw: number): ChaseCamera {
+  let init = false;
+  const cam: ChaseCamera = {
+    heading: yaw,
+    update(dt, t, boat, boatY, input) {
+      cam.heading += wrap(boat.yaw - cam.heading) * (1 - Math.exp(-dt * 1.4));
+      tmp.set(boat.x, boatY + 1.4, boat.z);
+      if (!init) target.copy(tmp); else target.lerp(tmp, 1 - Math.exp(-dt * 3.5));
+      if (!input.dragging && (input.idle += dt) > 3) {
+        input.orbitYaw *= Math.exp(-dt * 0.8);
+        input.orbitPitch += (DEFAULT_PITCH - input.orbitPitch) * (1 - Math.exp(-dt * 0.8));
+      }
+      input.orbitPitch = clamp(input.orbitPitch, 0.05, 1.3);
+      const a = cam.heading + input.orbitYaw, cp = Math.cos(input.orbitPitch), d = input.camDist;
+      want.set(
+        target.x + Math.sin(a) * cp * d + Math.sin(t * 0.4) * 0.25,
+        target.y + Math.sin(input.orbitPitch) * d + Math.sin(t * 0.55) * 0.2,
+        target.z + Math.cos(a) * cp * d,
+      );
+      if (!init) { camera.position.copy(want); init = true; } else camera.position.lerp(want, 1 - Math.exp(-dt * 6));
+      camera.position.y = Math.max(camera.position.y, waveHeight(camera.position.x, camera.position.z, t) + 0.9);
+      camera.lookAt(target);
+      camera.rotateZ(boat.roll * 0.3);
+    },
+  };
+  return cam;
+}

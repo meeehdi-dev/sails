@@ -1,0 +1,58 @@
+// Keyboard / pointer -> axes, orbit, zoom, lamp toggle. Polled once per frame.
+export interface Input {
+  /** W - S, -1..1 */
+  throttle: number;
+  /** A - D, -1..1 (+ = left) */
+  steer: number;
+  orbitYaw: number;
+  orbitPitch: number;
+  camDist: number;
+  dragging: boolean;
+  /** Seconds since the last drag ended / was active. */
+  idle: number;
+  lampOn: boolean;
+  /** Refresh throttle / steer from the held keys. Call once per frame. */
+  poll(): void;
+}
+
+const MIN_PITCH = 0.05, MAX_PITCH = 1.3;
+const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
+export const DEFAULT_PITCH = 0.3;
+
+export function createInput(canvas: HTMLElement, initialPitch: number): Input {
+  const input: Input = {
+    throttle: 0, steer: 0, orbitYaw: 0, orbitPitch: initialPitch, camDist: 11, dragging: false, idle: 0, lampOn: true,
+    poll: () => {
+      const has = (a: string, b: string): number => (keys.has(a) || keys.has(b) ? 1 : 0);
+      input.throttle = has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown');
+      input.steer = has('KeyA', 'ArrowLeft') - has('KeyD', 'ArrowRight');
+    },
+  };
+  const keys = new Set<string>();
+  const KEY = /^(Arrow|Key[WASD])/;
+  addEventListener('keydown', (e) => {
+    if (e.code === 'KeyL' && !e.repeat) input.lampOn = !input.lampOn;
+    if (KEY.test(e.code)) {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      keys.add(e.code);
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+    }
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('blur', () => keys.clear());
+
+  canvas.addEventListener('pointerdown', (e) => { input.dragging = true; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointerup', () => { input.dragging = false; input.idle = 0; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!input.dragging) return;
+    input.orbitYaw -= e.movementX * 0.006;
+    input.orbitPitch = clamp(input.orbitPitch + e.movementY * 0.005, MIN_PITCH, MAX_PITCH);
+    input.idle = 0;
+  });
+  canvas.addEventListener('wheel', (e) => {
+    input.camDist = clamp(input.camDist * (1 + e.deltaY * 0.001), 5, 30);
+    e.preventDefault();
+  }, { passive: false });
+
+  return input;
+}

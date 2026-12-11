@@ -1,0 +1,24 @@
+import noise from './noise.glsl?raw';
+import commonV from './common.vert.glsl?raw';
+import commonF from './common.frag.glsl?raw';
+import toonV from './toon.vert.glsl?raw';
+import toonF from './toon.frag.glsl?raw';
+import outlineV from './outline.vert.glsl?raw';
+import outlineF from './outline.frag.glsl?raw';
+import waterV from './water.vert.glsl?raw';
+import waterF from './water.frag.glsl?raw';
+import skyV from './sky.vert.glsl?raw';
+import skyF from './sky.frag.glsl?raw';
+import postV from './post.vert.glsl?raw';
+import postF from './post.frag.glsl?raw';
+
+export const TOON_V = commonV + toonV;
+export const TOON_F = commonF + noise + toonF;
+export const OUT_V = commonV + outlineV;
+export const OUT_F = commonF + outlineF;
+export const WATER_V = commonV + waterV;
+export const WATER_F = commonF + noise + waterF;
+export const SKY_V = skyV;
+export const SKY_F = skyF;
+export const POST_V = postV;
+export const POST_F = postF;

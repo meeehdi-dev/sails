@@ -1,0 +1,17 @@
+uniform vec3 uColor,uEmissive; uniform float uFogMul,uCaus,uCausOn; varying vec3 vN; varying vec3 vW;
+// Cartoony caustics: union of cell edges of two voronoi layers, hard 2-level threshold.
+float caus(vec2 p){
+  float t=uTime;
+  vec2 a=voro(p*0.42+vec2(t*0.06,0.0),t*0.7), b=voro(mat2(0.8,0.6,-0.6,0.8)*p*0.73+vec2(0.0,-t*0.09),2.0-t*0.9);
+  float e=min(a.y-a.x,b.y-b.x);
+  return step(e,0.14)*0.5+step(e,0.07)*0.5;
+}
+void main(){
+  vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n;
+  vec3 lit=uAmbient+uSunCol*tb(dot(n,uSunDir))+uMoonCol*tb(dot(n,uMoonDir))+lampLight(vW,n);
+  if(uCaus>0.5 && uCausOn>0.5 && vW.y<-0.1){
+    float k=(1.0-smoothstep(0.8,8.0,-vW.y))*caus(vW.xz);
+    lit+=(uSunCol*smoothstep(0.0,0.25,uSunDir.y)+uMoonCol*0.35*smoothstep(0.0,0.25,uMoonDir.y))*k*0.7;
+  }
+  gl_FragColor=vec4(applyFog(uColor*lit+uEmissive,vW,uFogMul),1.0);
+}
