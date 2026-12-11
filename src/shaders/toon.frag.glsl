@@ -1,3 +1,4 @@
+#include <color_pars_fragment>
 uniform vec2 uNoiseOff; uniform vec3 uColor,uEmissive; uniform float uFogMul,uCaus,uCausOn; varying vec3 vN; varying vec3 vW;
 // Cartoony caustics: union of cell edges of two voronoi layers, hard 2-level threshold.
 float caus(vec2 p){
@@ -13,5 +14,9 @@ void main(){
     float k=(1.0-smoothstep(0.8,8.0,-vW.y))*caus(vW.xz+uNoiseOff);
     lit+=(uSunCol*smoothstep(0.0,0.25,uSunDir.y)+uMoonCol*0.35*smoothstep(0.0,0.25,uMoonDir.y))*k*0.7;
   }
-  gl_FragColor=vec4(applyFog(uColor*lit+uEmissive,vW,uFogMul),1.0);
+  vec3 base=uColor;
+#if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)
+  base*=vColor.rgb;
+#endif
+  gl_FragColor=vec4(applyFog(base*lit+uEmissive,vW,uFogMul),1.0);
 }

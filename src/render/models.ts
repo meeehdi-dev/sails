@@ -1,0 +1,245 @@
+import {
+  AnimationMixer, Box3, BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh,
+  Object3D, ShaderMaterial, SkinnedMesh, Vector3, type AnimationClip, type Material,
+} from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { outlineMat, toonMat, type FlapFx, type WiggleFx } from './toon.ts';
+
+export interface LoadedModel {
+  /** Template scene (never added to the world; instantiate() clones it). */
+  scene: Object3D;
+  animations: AnimationClip[];
+  /** Bounds of the template in its own root space. */
+  bbox: Box3;
+  url: string;
+}
+
+/** FLAP/WIGGLE parameters; anything omitted is derived from each mesh's geometry bounds (x span / z length). Lengths in geometry units. */
+export interface FlapOpts { freq?: number; amp?: number; halfSpan?: number; phase?: number }
+export interface WiggleOpts { freq?: number; amp?: number; k?: number; halfLen?: number; zCenter?: number; phase?: number }
+export interface ModelOpts {
+  /** Outline width in geometry units; omitted/0 = no outline. */
+  outline?: number;
+  flap?: FlapOpts;
+  wiggle?: WiggleOpts;
+  /** Base color override (replaces the glTF material color and ignores vertex colors). */
+  color?: number;
+}
+
+export interface Instance {
+  root: Object3D;
+  mixer?: AnimationMixer;
+  /** Play a clip by name (default: the first one). */
+  play(clipName?: string): void;
+}
+
+export interface InstancedSet {
+  root: Group;
+  count: number;
+  /** Set instance i's transform (and, with FLAP/WIGGLE, its phase). Call commit() after a batch. */
+  set(i: number, m: Matrix4, phase?: number): void;
+  commit(): void;
+  dispose(): void;
+}
+
+const loader = new GLTFLoader();
+const cache = new Map<string, Promise<LoadedModel>>();
+const toonCache = new Map<string, ShaderMaterial>();
+const outCache = new Map<string, ShaderMaterial>();
+const outGeoCache = new WeakMap<BufferGeometry, BufferGeometry>();
+
+export function loadModel(url: string): Promise<LoadedModel> {
+  let p = cache.get(url);
+  if (!p) {
+    p = loader.loadAsync(url).then((g) => {
+      g.scene.updateMatrixWorld(true);
+      return { scene: g.scene, animations: g.animations, bbox: new Box3().setFromObject(g.scene), url };
+    });
+    p.catch(() => cache.delete(url));
+    cache.set(url, p);
+  }
+  return p;
+}
+
+/** Same vertex count/order as `src` (so skin weights and morph targets stay valid), with normals averaged over coincident positions. */
+function smoothedOutline(src: BufferGeometry): BufferGeometry {
+  const g = new BufferGeometry();
+  for (const k of Object.keys(src.attributes)) if (k !== 'normal' && k !== 'uv' && k !== 'uv1' && k !== 'color') g.setAttribute(k, src.attributes[k]!);
+  if (src.index) g.setIndex(src.index);
+  if (src.morphAttributes['position']) g.morphAttributes['position'] = src.morphAttributes['position'];
+  g.morphTargetsRelative = src.morphTargetsRelative;
+  const pos = src.getAttribute('position');
+  let nor = src.getAttribute('normal');
+  if (!nor) { const t = src.clone(); t.computeVertexNormals(); nor = t.getAttribute('normal'); }
+  const key = new Array<string>(pos.count);
+  for (let i = 0; i < pos.count; i++) key[i] = `${Math.round(pos.getX(i) * 1e3)},${Math.round(pos.getY(i) * 1e3)},${Math.round(pos.getZ(i) * 1e3)}`;
+  const acc = new Map<string, Vector3>();
+  for (let i = 0; i < pos.count; i++) {
+    const v = acc.get(key[i]!) ?? acc.set(key[i]!, new Vector3()).get(key[i]!)!;
+    v.x += nor.getX(i); v.y += nor.getY(i); v.z += nor.getZ(i);
+  }
+  const out = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) acc.get(key[i]!)!.clone().normalize().toArray(out, i * 3);
+  g.setAttribute('normal', new BufferAttribute(out, 3));
+  return g;
+}
+
+function outlineGeo(src: BufferGeometry): BufferGeometry {
+  let g = outGeoCache.get(src);
+  if (!g) outGeoCache.set(src, g = smoothedOutline(src));
+  return g;
+}
+
+/** Resolve flap/wiggle values from the options and the mesh's geometry bounds. */
+function resolveFx(geo: BufferGeometry, o: ModelOpts): { flap?: FlapFx; wiggle?: WiggleFx } {
+  if (!o.flap && !o.wiggle) return {};
+  geo.computeBoundingBox();
+  const b = geo.boundingBox!;
+  const flap = o.flap && {
+    freq: o.flap.freq ?? 7, amp: o.flap.amp ?? 0.35, phase: o.flap.phase ?? 0,
+    halfSpan: o.flap.halfSpan ?? Math.max(Math.abs(b.min.x), Math.abs(b.max.x), 1e-3),
+  };
+  const w = o.wiggle;
+  const wiggle = w && {
+    freq: w.freq ?? 5, amp: w.amp ?? 0.12, k: w.k ?? 2 / Math.max((b.max.z - b.min.z) * 0.5, 1e-3), phase: w.phase ?? 0,
+    halfLen: w.halfLen ?? Math.max((b.max.z - b.min.z) * 0.5, 1e-3), zCenter: w.zCenter ?? (b.min.z + b.max.z) * 0.5,
+  };
+  return { flap, wiggle };
+}
+
+function srcColor(mesh: Mesh): number {
+  const m = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as Material & { color?: Color } | undefined;
+  return m?.color ? m.color.getHex() : 0xffffff;
+}
+
+function toonFor(mesh: Mesh, o: ModelOpts, fx: { flap?: FlapFx; wiggle?: WiggleFx }): ShaderMaterial {
+  const vc = o.color === undefined && mesh.geometry.hasAttribute('color');
+  const color = o.color ?? srcColor(mesh);
+  const key = `${color}|${vc}|${JSON.stringify(fx)}`;
+  let m = toonCache.get(key);
+  if (!m) toonCache.set(key, m = toonMat(color, { vertexColors: vc, ...fx }));
+  return m;
+}
+
+function outlineFor(width: number, toon: ShaderMaterial, fx: { flap?: FlapFx; wiggle?: WiggleFx }): ShaderMaterial {
+  const key = `${width}|${JSON.stringify(fx)}`;
+  let m = outCache.get(key);
+  if (!m) outCache.set(key, m = outlineMat(width, toon.uniforms['uFogMul']!, fx.flap, fx.wiggle));
+  return m;
+}
+
+/** Clone with every material swapped for the toon material and an inverted-hull outline attached to each mesh. */
+export function instantiate(model: LoadedModel, opts: ModelOpts = {}): Instance {
+  const root = cloneSkinned(model.scene);
+  const meshes: Mesh[] = [];
+  root.traverse((o) => { if (o instanceof Mesh) meshes.push(o); });
+  for (const mesh of meshes) {
+    const fx = resolveFx(mesh.geometry, opts);
+    const toon = toonFor(mesh, opts, fx);
+    mesh.material = toon;
+    mesh.castShadow = mesh.receiveShadow = false;
+    const animated = mesh instanceof SkinnedMesh || mesh.morphTargetInfluences !== undefined;
+    if (animated) mesh.frustumCulled = false; // bounds come from the bind pose / base shape
+    if (!opts.outline) continue;
+    const om = outlineFor(opts.outline, toon, fx);
+    const geo = outlineGeo(mesh.geometry);
+    let outline: Mesh;
+    if (mesh instanceof SkinnedMesh) {
+      const s = new SkinnedMesh(geo, om);
+      s.bindMode = mesh.bindMode;
+      s.bind(mesh.skeleton, mesh.bindMatrix); // the SAME skeleton: the hull follows the animated bones
+      outline = s;
+    } else outline = new Mesh(geo, om);
+    if (mesh.morphTargetInfluences) {
+      outline.morphTargetInfluences = mesh.morphTargetInfluences; // shared: animating one animates both
+      outline.morphTargetDictionary = mesh.morphTargetDictionary;
+    }
+    outline.frustumCulled = false;
+    mesh.add(outline);
+  }
+  let mixer: AnimationMixer | undefined;
+  if (model.animations.length) mixer = new AnimationMixer(root);
+  return {
+    root, mixer,
+    play(name) {
+      if (!mixer) return;
+      const clip = name ? model.animations.find((c) => c.name === name) : model.animations[0];
+      if (clip) mixer.clipAction(clip).reset().play();
+    },
+  };
+}
+
+/** Stop animation and free per-instance GPU data (bone textures). Geometry/materials are shared and survive. */
+export function disposeInstance(inst: Instance): void {
+  inst.mixer?.stopAllAction();
+  inst.mixer?.uncacheRoot(inst.root);
+  inst.root.traverse((o) => { if (o instanceof SkinnedMesh) o.skeleton.dispose(); });
+  inst.root.removeFromParent();
+}
+
+const _m = new Matrix4();
+
+/** One InstancedMesh (+ instanced outline) per mesh of a static model; template node transforms are baked in. */
+export function createInstanced(model: LoadedModel, count: number, opts: ModelOpts = {}): InstancedSet {
+  const root = new Group();
+  const owned: BufferGeometry[] = [];
+  const ims: InstancedMesh[] = [];
+  const phase = new Float32Array(count);
+  const phaseAttr = new InstancedBufferAttribute(phase, 1);
+  const sources: Mesh[] = [];
+  model.scene.traverse((o) => { if (o instanceof Mesh && !(o instanceof SkinnedMesh)) sources.push(o); });
+  const fxOn = !!(opts.flap || opts.wiggle);
+  for (const src of sources) {
+    const geo = src.geometry.clone().applyMatrix4(_m.copy(src.matrixWorld));
+    owned.push(geo);
+    const fx = resolveFx(geo, opts);
+    const toon = toonFor(src, opts, fx);
+    const im = new InstancedMesh(geo, toon, count);
+    ims.push(im);
+    if (fxOn) geo.setAttribute('aPhase', phaseAttr);
+    if (opts.outline) {
+      const og = smoothedOutline(geo);
+      if (fxOn) og.setAttribute('aPhase', phaseAttr);
+      owned.push(og);
+      const om = new InstancedMesh(og, outlineFor(opts.outline, toon, fx), count);
+      om.instanceMatrix = im.instanceMatrix; // one matrix buffer for both
+      ims.push(om);
+    }
+  }
+  for (const im of ims) { im.frustumCulled = false; root.add(im); }
+  return {
+    root, count,
+    set(i, m, ph = 0) {
+      for (const im of ims) im.setMatrixAt(i, m); // outline shares the buffer: second write is identical
+      phase[i] = ph;
+    },
+    commit() {
+      for (const im of ims) im.instanceMatrix.needsUpdate = true;
+      phaseAttr.needsUpdate = true;
+    },
+    dispose() {
+      root.removeFromParent();
+      for (const im of ims) im.dispose();
+      for (const g of owned) g.dispose();
+    },
+  };
+}
+
+/** Free a loaded template, its cached outline geometry and (all) cached toon/outline materials. */
+export function disposeModel(model: LoadedModel): void {
+  cache.delete(model.url);
+  model.scene.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    outGeoCache.get(o.geometry)?.dispose();
+    outGeoCache.delete(o.geometry);
+    o.geometry.dispose();
+  });
+}
+
+/** Drop every cached toon/outline material (call when no instance uses them any more). */
+export function disposeModelMaterials(): void {
+  for (const m of toonCache.values()) m.dispose();
+  for (const m of outCache.values()) m.dispose();
+  toonCache.clear(); outCache.clear();
+}

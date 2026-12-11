@@ -1,9 +1,17 @@
-import { BackSide, BufferGeometry, Color, DoubleSide, FrontSide, Mesh, ShaderMaterial, type Object3D, type Side } from 'three';
+import { BackSide, BufferGeometry, Color, DoubleSide, FrontSide, Mesh, ShaderMaterial, Vector2, Vector4, type Object3D, type Side } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OUT_F, OUT_V, TOON_F, TOON_V } from '../shaders/index.ts';
 import { G } from '../uniforms.ts';
 
+/** Bird wing flap (static meshes): wings span x, tips move up/down. Lengths in model units. */
+export interface FlapFx { freq: number; amp: number; halfSpan: number; phase: number }
+/** Tail/body sway along z (tail at +z): x offset grows toward +z. */
+export interface WiggleFx { freq: number; amp: number; k: number; halfLen: number; zCenter: number; phase: number }
+
 export interface ToonOptions {
+  vertexColors?: boolean;
+  flap?: FlapFx;
+  wiggle?: WiggleFx;
   emissive?: number;
   side?: Side;
   sail?: number;
@@ -11,10 +19,27 @@ export interface ToonOptions {
   caus?: number;
 }
 
-export function toonMat(color: number, { emissive = 0, side = FrontSide, sail = 0, fogMul = 1, caus = 0 }: ToonOptions = {}): ShaderMaterial {
+/** Defines + uniforms for the optional FLAP / WIGGLE vertex effects (shared by toon and outline materials). */
+export function fxParts(flap?: FlapFx, wiggle?: WiggleFx): { defines: Record<string, string>; uniforms: Record<string, { value: Vector4 | Vector2 }> } {
+  const defines: Record<string, string> = {}, uniforms: Record<string, { value: Vector4 | Vector2 }> = {};
+  if (flap) {
+    defines['FLAP'] = '';
+    uniforms['uFlap'] = { value: new Vector4(flap.freq, flap.amp, flap.halfSpan, flap.phase) };
+  }
+  if (wiggle) {
+    defines['WIGGLE'] = '';
+    uniforms['uWig'] = { value: new Vector4(wiggle.freq, wiggle.amp, wiggle.k, wiggle.halfLen) };
+    uniforms['uWigB'] = { value: new Vector2(wiggle.zCenter, wiggle.phase) };
+  }
+  return { defines, uniforms };
+}
+
+export function toonMat(color: number, { emissive = 0, side = FrontSide, sail = 0, fogMul = 1, caus = 0, vertexColors = false, flap, wiggle }: ToonOptions = {}): ShaderMaterial {
+  const fx = fxParts(flap, wiggle);
   return new ShaderMaterial({
+    defines: fx.defines, vertexColors,
     uniforms: {
-      ...G, uColor: { value: new Color(color) }, uEmissive: { value: new Color(emissive) },
+      ...G, ...fx.uniforms, uColor: { value: new Color(color) }, uEmissive: { value: new Color(emissive) },
       uSail: { value: sail }, uFogMul: { value: fogMul }, uCaus: { value: caus },
     },
     vertexShader: TOON_V, fragmentShader: TOON_F, side,
@@ -29,6 +54,15 @@ export function flat(geo: BufferGeometry): BufferGeometry {
 }
 
 /** Inverted hull: back-face copy pushed out along welded (smooth) normals, drawn in ink color. */
+export function outlineMat(width: number, fogMul: { value: number }, flap?: FlapFx, wiggle?: WiggleFx): ShaderMaterial {
+  const fx = fxParts(flap, wiggle);
+  return new ShaderMaterial({
+    defines: fx.defines,
+    uniforms: { ...G, ...fx.uniforms, uWidth: { value: width }, uSail: { value: 0 }, uMode: { value: 0 }, uFogMul: fogMul },
+    vertexShader: OUT_V, fragmentShader: OUT_F, side: BackSide,
+  });
+}
+
 export function addOutlined(parent: Object3D, geo: BufferGeometry, mat: ShaderMaterial, width: number, sail = false): Mesh {
   const mesh = new Mesh(sail ? geo : flat(geo), mat);
   parent.add(mesh);
