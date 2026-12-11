@@ -173,7 +173,7 @@ function frame(now: number): void {
   T += dt;
   // Menus/title keep rendering (the sea is the backdrop) but the sim, clock and input are frozen.
   const playing = shell.state === 'playing';
-  const title = shell.state === 'title' || shell.state === 'loading';
+  const title = shell.atTitle || shell.state === 'loading';
   input.enabled = playing;
   input.cameraEnabled = playing || title; // the title lets you look around the boat
   if (playing && musicStarted) {

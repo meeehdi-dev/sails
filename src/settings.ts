@@ -17,7 +17,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   quality: 'high',
   dprCap: 2,
-  volume: { master: 0.8, ambience: 0.8, sfx: 0.8, music: 0.6 },
+  volume: { master: 0.5, ambience: 0.8, sfx: 0.8, music: 0.6 },
   showHints: true,
   boat: DEFAULT_BOAT,
 };

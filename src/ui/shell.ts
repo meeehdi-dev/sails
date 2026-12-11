@@ -47,6 +47,8 @@ export interface Shell {
   /** A plain click on the scene (not a camera drag): starts sailing from the title. */
   sceneClick(): void;
   readonly state: ShellState;
+  /** True on the title and on screens opened from it (options, credits): the boat keeps floating, ambience keeps playing. */
+  readonly atTitle: boolean;
   /** Refresh the displayed seed (call after reseeding). */
   setSeed(seed: number): void;
   destroy(): void;
@@ -159,15 +161,16 @@ export function createShell(opts: ShellOptions): Shell {
   const titleRow = el('div', 'sh-row');
   const startBtn = button('Set sail', 'main', () => start(false));
   const newSeaBtn = button('New sea', 'quiet', () => start(true));
+  const optionsBtn = button('Options', 'quiet', () => openSettings('title'));
   const creditsBtn = button('Credits', 'quiet', () => openCredits('title'));
-  titleRow.append(startBtn, newSeaBtn, creditsBtn);
+  titleRow.append(startBtn, newSeaBtn, optionsBtn, creditsBtn);
   title.appendChild(titleRow);
 
   // pause
   const pause = mkLayer('sh-pause', 'Paused');
   const pcol = el('div', 'sh-col');
   const resumeBtn = button('Resume', 'main', () => resume());
-  const settingsBtn = button('Settings', '', () => go('settings'));
+  const settingsBtn = button('Settings', '', () => openSettings('paused'));
   const seedBtn = button('', 'quiet sh-seed', () => void copySeed());
   const pauseCreditsBtn = button('Credits', '', () => openCredits('paused'));
   pcol.append(el('h2', undefined, 'paused'), resumeBtn, settingsBtn, pauseCreditsBtn, seedBtn);
@@ -224,9 +227,21 @@ export function createShell(opts: ShellOptions): Shell {
     slider('sh-vu', 'Music', 'music'),
     hintsField,
   );
-  const backBtn = button('Back', 'quiet', () => go('paused'));
+  const backBtn = button('Back', 'quiet', () => closeSettings());
   scol.appendChild(backBtn);
   panel.appendChild(scol);
+
+  // settings is opened from the title ('Options') or pause ('Settings'); Esc / Back returns there
+  let settingsFrom: 'title' | 'paused' = 'paused';
+  function openSettings(from: 'title' | 'paused'): void {
+    if (state !== from) return;
+    settingsFrom = from;
+    go('settings');
+  }
+  function closeSettings(): void {
+    if (state !== 'settings') return;
+    go(settingsFrom, settingsFrom === 'title' ? optionsBtn : settingsBtn);
+  }
 
   // credits (opened from title or pause; Esc / Back returns there)
   let creditsFrom: 'title' | 'paused' = 'title';
@@ -344,7 +359,7 @@ export function createShell(opts: ShellOptions): Shell {
     go('paused');
   }
   function resume(): void {
-    if (state !== 'paused' && state !== 'settings') return;
+    if (state !== 'paused' && !(state === 'settings' && settingsFrom === 'paused')) return;
     go('playing');
     opts.onResume();
   }
@@ -354,7 +369,7 @@ export function createShell(opts: ShellOptions): Shell {
     if (e.code === 'Escape') {
       if (state === 'playing') doPause();
       else if (state === 'paused') resume();
-      else if (state === 'settings') go('paused');
+      else if (state === 'settings') closeSettings();
       else if (state === 'credits') closeCredits();
       else return;
       e.preventDefault();
@@ -384,6 +399,7 @@ export function createShell(opts: ShellOptions): Shell {
     begin() { this.ready(); start(false); },
     sceneClick() { start(false); },
     get state() { return state; },
+    get atTitle() { return state === 'title' || (state === 'settings' && settingsFrom === 'title') || (state === 'credits' && creditsFrom === 'title'); },
     setSeed() { if (state === 'paused') renderSeed(); },
     destroy() {
       removeEventListener('keydown', onKey);
