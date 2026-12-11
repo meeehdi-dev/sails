@@ -1,9 +1,9 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GRASS, PALM_SPACING, decorate, inDock } from './decor.ts';
+import { GRASS, PALM_MAX_D, PALM_SPACING, decorate, inDock } from './decor.ts';
 import { islandsInCell, type IslandData } from './gen.ts';
-import { SHORE, shoreY } from './shore.ts';
+import { GROUND, MAX_RHO, SAND_TOP, SHORE, groundY, shoreScale, shoreY } from './shore.ts';
 import { nearestIsland, setLiveIslands } from './query.ts';
 import type { NearestIsland } from './state.ts';
 
@@ -26,16 +26,16 @@ test('palms stand on land, keep spacing, and stay off the dock and the cliff', (
     const d = decorate(i, 9);
     if (d.dock) docks++;
     if (d.cliff) cliffs++;
-    assert.ok(d.palms.length <= 9);
+    assert.ok(d.palms.length <= 12);
     if (!d.hasTrees) assert.equal(d.palms.length, 0);
     d.palms.forEach((p, k) => {
       const dist = Math.hypot(p.x - i.x, p.z - i.z) / i.r;
-      assert.ok(dist >= GRASS && dist <= 1.0, `palm at ${dist} r`);
+      assert.ok(dist >= GRASS && dist <= PALM_MAX_D, `palm at ${dist} r`);
       assert.ok(p.scale >= 0.7 && p.scale <= 1.2);
       assert.ok(!inDock(d.dock, p.x, p.z));
       for (let j = 0; j < k; j++) assert.ok(Math.hypot(p.x - d.palms[j]!.x, p.z - d.palms[j]!.z) >= PALM_SPACING);
     });
-    d.rocks.forEach((p) => { const q = Math.hypot(p.x - i.x, p.z - i.z) / i.r; assert.ok(q >= 1.04 && q <= 1.51); });
+    d.rocks.forEach((p) => { const q = Math.hypot(p.x - i.x, p.z - i.z) / (i.r * SHORE); assert.ok(q >= 0.85 && q <= 1.7, `rock at ${q} R`); });
     assert.ok(d.rocks.length >= 1 && d.rocks.length <= 3);
   }
   assert.ok(docks > 0 && cliffs > 0, `docks ${docks}, cliffs ${cliffs}`);
@@ -60,9 +60,21 @@ test('nearestIsland: shore point on the circle, correct distance, range cut-off'
   setLiveIslands([]);
 });
 
-test('shoreY: plateau, waterline at SHORE, shelf, deep below the seabed', () => {
-  assert.equal(shoreY(0.5), 0.8);
+test('shoreY: plateau, gentle dry beach, waterline at SHORE, shallow shelf, gradual drop, deep below the seabed', () => {
+  assert.equal(shoreY(0.3 * SHORE), SAND_TOP);
   assert.ok(Math.abs(shoreY(SHORE)) < 1e-9);
-  assert.ok(shoreY(1.6) < -1 && shoreY(1.6) > -1.5);
-  assert.ok(shoreY(3) <= -12);
+  // dry beach: 1:15..1:30 for r = 15 (R = 34.5 m)
+  const run = (1 - 0.5) * SHORE * 15, slope = run / SAND_TOP;
+  assert.ok(slope > 15 && slope < 30, `beach 1:${slope}`);
+  assert.ok(shoreY(1.7 * SHORE) < -1.2 && shoreY(1.7 * SHORE) > -1.6); // shelf
+  assert.ok(shoreY(3 * SHORE) < -4 && shoreY(3 * SHORE) > -6);
+  assert.ok(shoreY(MAX_RHO) <= -12);
+  for (let q = 0.02; q <= MAX_RHO; q += 0.02) assert.ok(shoreY(q) <= shoreY(q - 0.02) + 0.2 || q / SHORE > 1.6 && q / SHORE < 2.1);
+  assert.ok(GROUND >= 1.2 * SHORE && GROUND < 1.6 * SHORE, `${GROUND}`);
+});
+
+test('shoreline wobble stays within 11% and groundY is continuous with shoreY', () => {
+  for (let a = 0; a < 6.3; a += 0.1) assert.ok(Math.abs(shoreScale(10, 20, a) - 1) <= 0.11);
+  assert.ok(Math.abs(groundY(0, 0, 10, 0, 0) - SAND_TOP) < 1e-9);
+  assert.ok(Math.abs(groundY(0, 0, 10, 10 * SHORE * 3.5, 0) - shoreY(3.5 * SHORE * 1)) < 3);
 });

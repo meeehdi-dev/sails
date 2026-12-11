@@ -1,7 +1,7 @@
 // PURE island decoration (no three): palms, rocks, cliff and dock as a function of (island, seed).
 // Uses its own RNG stream so gen.ts draws (and therefore saved worlds) never change.
 import type { IslandData } from './gen.ts';
-import { SAND_TOP, SHORE, shoreY } from './shore.ts';
+import { GRASS, SAND_TOP, SHORE, groundY, shoreScale } from './shore.ts';
 import { hash3, mulberry32 } from './rng.ts';
 
 export interface Prop { x: number; z: number; yaw: number; scale: number; variant: number }
@@ -17,8 +17,9 @@ export interface Decor {
 }
 
 /** Island shape (see shore.ts / islands.ts): sand profile with a plateau at y = SAND_TOP, grass cone radius GRASS * r. */
-export { SAND_TOP };
-export const GRASS = 0.72, PALM_MIN_D = 0.74, PALM_MAX_D = 1.0, PALM_SPACING = 3;
+export { GRASS, SAND_TOP };
+/** Palm distance range (x r): from the foot of the hill to the upper dry beach. */
+export const PALM_MIN_D = SHORE * 0.5, PALM_MAX_D = SHORE * 0.88, PALM_SPACING = 3;
 /** The dock model is 10 m long (local z) and 4.25 m wide; extra margin keeps props off it. */
 /** Height of the cliff model (m). */
 export const CLIFF_H = 15;
@@ -48,18 +49,18 @@ export function decorate(island: IslandData, seed: number): Decor {
   let cliff: Prop | null = null;
   if (hasCliff) {
     // beside the peak on the shore side (on the sand/grass edge), 0.5-0.9 of the island's height
-    const p = at(r * 0.66, cliffA);
+    const p = at(r * SHORE * 0.42, cliffA);
     cliff = { ...p, yaw: Math.atan2(Math.cos(cliffA), Math.sin(cliffA)), scale: (rr(0.5, 0.9) * island.h) / CLIFF_H, variant: 0 };
   }
   let dock: Dock | null = null;
   if (hasDock) {
-    const p = at(r * SHORE - 1 + DOCK_LEN / 2, dockA);
+    const p = at(r * SHORE * shoreScale(cx, cz, dockA) - 1 + DOCK_LEN / 2, dockA);
     dock = { ...p, yaw: Math.atan2(Math.cos(dockA), Math.sin(dockA)) };
   }
 
   const palms: Prop[] = [];
   if (hasTrees) {
-    const want = big ? Math.min(9, Math.max(3, Math.round(3 + ((r - 10) / 12) * 6 + rr(-1, 1)))) : 1 + Math.floor(rng() * 2);
+    const want = big ? Math.min(12, Math.max(4, Math.round(4 + ((r - 10) / 12) * 8 + rr(-1, 1)))) : 1 + Math.floor(rng() * 2);
     for (let n = 0, tries = 0; n < want && tries < 60; tries++) {
       const p = at(r * rr(PALM_MIN_D, PALM_MAX_D), rr(0, Math.PI * 2));
       if (inDock(dock, p.x, p.z, 3)) continue;
@@ -74,10 +75,10 @@ export function decorate(island: IslandData, seed: number): Decor {
   const nRocks = 1 + Math.floor(rng() * 3);
   for (let n = 0, tries = 0; n < nRocks && tries < 20; tries++) {
     const a = tries === 0 && island.rock ? island.rockAng : rr(0, Math.PI * 2);
-    const d = rr(1.05, 1.5); // waterline rocks and some in the shallows
-    const p = at(r * d, a);
+    const d = rr(1.05, 1.5); // x the waterline radius: at the waterline and in the shallows
+    const p = at(r * SHORE * shoreScale(cx, cz, a) * d, a);
     if (inDock(dock, p.x, p.z, 2.5)) continue;
-    const y = shoreY(d);
+    const y = groundY(cx, cz, r, p.x, p.z);
     rocks.push({ ...p, y: y - rr(0, 0.6), yaw: rr(0, Math.PI * 2), scale: rr(0.6, 1.3), variant: rng() < 0.5 ? 0 : 1 });
     n++;
   }

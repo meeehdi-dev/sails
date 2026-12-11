@@ -1,13 +1,16 @@
 // PURE procedural island generation (no three). The world is a function of (cell, seed) only.
 import { cellRng } from './rng.ts';
+import { SHORE } from './shore.ts';
 import { WORLD_SPAWN, type Point } from './state.ts';
 
 export const CELL = 512;
-/** Island centres stay this far from the cell edges so skirts (<= 2.4 r) of neighbours never touch. */
+/** Island centres stay this far from the cell edges: 2 x 60 = 120 m between islands of different cells (dry land is <= 2.55 r x 22 each, so it never touches). */
 export const EDGE_MARGIN = 60;
-export const SPAWN_CLEAR = 80;
-/** Collision / sand-ring radius as a multiple of the island radius. */
-export const SAND = 1.3;
+export const SPAWN_CLEAR = 120;
+/** Waterline radius as a multiple of the gen radius `r` (nominal; the shoreline wobbles up to +-11%). Spacing and the spawn clearance use it. */
+export const SAND = SHORE;
+/** The shoreline wobbles by up to +-11% (shore.ts): clustered islands keep that much extra gap. */
+const WOBBLE = 1.12;
 const ISLAND_CHANCE = 0.4, CLUSTER_CHANCE = 0.15;
 
 export interface IslandData {
@@ -38,10 +41,10 @@ export function islandsInCell(cx: number, cz: number, seed: number, spawn: Point
     for (let n = 0; n < extra; n++) {
       for (let attempt = 0; attempt < 12; attempt++) {
         const a = rng() * Math.PI * 2, r2 = 5 + Math.floor(rng() * 6);
-        const d = SAND * (r + r2) + 10 + rng() * 50;
+        const d = WOBBLE * SAND * (r + r2) + 10 + rng() * 50;
         const x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
         if (x < LO || x > HI || z < LO || z > HI) continue;
-        if (all.some((o) => Math.hypot(ox + x - o.x, oz + z - o.z) < SAND * (o.r + r2) + 8)) continue;
+        if (all.some((o) => Math.hypot(ox + x - o.x, oz + z - o.z) < WOBBLE * SAND * (o.r + r2) + 8)) continue;
         all.push({ x: ox + x, z: oz + z, r: r2, h: Math.round(Math.max(4, r2 * 0.75)), peak2: false, rock: rng() < 0.5, rockAng: rng() * Math.PI * 2 });
         break;
       }

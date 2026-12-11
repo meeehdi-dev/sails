@@ -1,18 +1,26 @@
-// PURE island shore profile (no three): seabed height as a function of the distance from the island centre / gen radius.
+// PURE island shore profile (no three): seabed height as a function of the distance from the island centre / gen radius `r`.
+// Distances (rho) are in units of the gen radius r; the profile is authored in units of the waterline radius R = SHORE * r.
 import { hash3 } from './rng.ts';
 
-/** Waterline radius (x gen radius) and the radius where the boat grounds (matches gen's SAND). */
-export const SHORE = 1.15;
-export const SAND_TOP = 0.8;
-/** The boat grounds here (x r): the shelf is ~0.7 m deep. */
-export const GROUND = 1.3;
-/** [distance / r, y] knots: plateau, dry beach, wet shelf, drop-off, deep slope (below the seabed plane at -9). */
-export const PROFILE: readonly (readonly [number, number])[] = [
-  [0, SAND_TOP], [0.8, SAND_TOP], [SHORE, 0], [1.6, -1.2], [2.2, -6], [3, -12],
+/** Waterline radius as a multiple of the gen radius (a gen r of 8-22 is 18-51 m of land). */
+export const SHORE = 2.3;
+export const SAND_TOP = 0.7;
+/** [distance / R, y] knots: plateau, dry beach (~1:20), wet shelf, sandy flat, slope, drop-off (below the seabed plane at -9 from ~3.4 R). */
+const PROFILE_R: readonly (readonly [number, number])[] = [
+  [0, SAND_TOP], [0.5, SAND_TOP], [1, 0], [1.3, -0.75], [1.7, -1.4], [1.95, -1.25], [2.2, -1.9], [2.6, -3], [3, -5], [3.4, -9], [3.9, -15],
 ];
-/** Radial positions of the mesh rings (a profile knot or a mid-point of each segment). */
-export const RINGS: readonly number[] = [0, 0.5, 0.8, 0.97, SHORE, 1.38, 1.6, 1.9, 2.2, 2.6, 3];
-export const SEGMENTS = 30;
+/** The same, in units of r. */
+export const PROFILE: readonly (readonly [number, number])[] = PROFILE_R.map(([u, y]) => [u * SHORE, y]);
+/** Radial positions of the mesh rings (/ R): the profile knots plus mid-points. */
+const RINGS_R = [0, 0.3, 0.5, 0.75, 1, 1.15, 1.3, 1.5, 1.7, 1.95, 2.2, 2.4, 2.6, 2.8, 3, 3.2, 3.4, 3.65, 3.9];
+export const RINGS: readonly number[] = RINGS_R.map((u) => u * SHORE);
+export const SEGMENTS = 48;
+/** Visible outer edge of the mesh (/ r). */
+export const MAX_RHO = 3.9 * SHORE;
+/** Grass cone radius (/ r): the plateau edge is at 0.5 R. */
+export const GRASS = 0.45 * SHORE;
+/** Grass hill height (m) for gen height h: a gentle hill. */
+export const hillH = (h: number): number => Math.max(3, h * 0.5);
 
 /** Ground height at distance ρ·r from the island centre (ρ is relative, noise-free). */
 export function shoreY(rho: number): number {
@@ -23,7 +31,38 @@ export function shoreY(rho: number): number {
   return PROFILE[PROFILE.length - 1]![1];
 }
 
-/** Per-segment radial scale (1 ± 3%): the shoreline is not a perfect circle. Deterministic from the island position. */
-export function shoreNoise(x: number, z: number, k: number): number {
-  return 1 + 0.03 * (((hash3(Math.round(x * 4), Math.round(z * 4), 0x5047 + (k % SEGMENTS)) >>> 0) / 4294967296) * 2 - 1);
+/** First ρ (outward from the waterline) where the noise-free ground is `y` m (y < 0). */
+function rhoAtDepth(y: number): number {
+  for (let i = 1; i < PROFILE.length; i++) {
+    const [r1, y1] = PROFILE[i]!, [r0, y0] = PROFILE[i - 1]!;
+    if (r0 >= SHORE && y1 <= y) return r0 + ((y - y0) / (y1 - y0)) * (r1 - r0);
+  }
+  return MAX_RHO;
+}
+/** The boat grounds here (/ r): the shelf is ~0.6 m deep. */
+export const GROUND = rhoAtDepth(-0.6);
+
+const AMP = [0.045, 0.035, 0.02, 0.01], HARM = [2, 3, 5, 7];
+/** Shoreline radial scale (0.89-1.11) at angle `a`: 4 harmonics with a random phase per island (deterministic from its position). */
+export function shoreScale(x: number, z: number, a: number): number {
+  let s = 1;
+  for (let i = 0; i < HARM.length; i++) {
+    const ph = ((hash3(Math.round(x * 4), Math.round(z * 4), 0x5047 + i) >>> 0) / 4294967296) * Math.PI * 2;
+    s += AMP[i]! * Math.sin(HARM[i]! * a + ph);
+  }
+  return s;
+}
+
+/** Apply the shoreline scale `s` at ρ: none on the plateau, full from the waterline outward. */
+export function ringScale(s: number, rho: number): number {
+  const t = Math.min(1, Math.max(0, (rho / SHORE - 0.4) / 0.6));
+  return 1 + (s - 1) * t * t * (3 - 2 * t);
+}
+
+/** Ground height at world (px, pz) for the island at (x, z) with gen radius r, including the shoreline wobble. */
+export function groundY(x: number, z: number, r: number, px: number, pz: number): number {
+  const a = Math.atan2(pz - z, px - x), d = Math.hypot(px - x, pz - z) / r, s = shoreScale(x, z, a);
+  let rho = d;
+  for (let i = 0; i < 4; i++) rho = d / ringScale(s, rho); // invert d = rho * ringScale(rho)
+  return shoreY(rho);
 }

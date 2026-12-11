@@ -5,7 +5,7 @@ import { createInstanced, loadModel, type InstancedSet, type LoadedModel } from 
 import { addOutlined, flat, toonMat } from '../render/toon.ts';
 import type { Quality } from '../settings.ts';
 import { DOCK_LEN, decorate, type Decor } from './decor.ts';
-import { GROUND, RINGS, SAND_TOP, SEGMENTS, shoreNoise, shoreY } from './shore.ts';
+import { GRASS, GROUND, RINGS, SAND_TOP, SEGMENTS, SHORE, groundY, hillH, ringScale, shoreScale, shoreY } from './shore.ts';
 import { CELL, islandsNear, type IslandData } from './gen.ts';
 import type { Origin } from './origin.ts';
 import { setLiveIslands, type IslandInfo } from './query.ts';
@@ -13,8 +13,8 @@ import { WORLD_SPAWN, type Point } from './state.ts';
 
 export { nearestIsland } from './query.ts';
 
-/** Streaming radius around the centre of the boat's cell: 5x5 cells cover the ~250 m fog distance with a wide margin. */
-const STREAM_R = CELL * 1.4;
+/** Streaming radius around the centre of the boat's cell: skirts reach 9 r (<= 200 m) and the fog ~200 m, so 1.6 cells keep every visible shelf loaded. */
+const STREAM_R = CELL * 1.6;
 
 interface Live { data: IslandData; group: Group; decor: Decor }
 
@@ -44,7 +44,7 @@ function shoreGeometry(x: number, z: number, r: number): BufferGeometry {
   const pos: number[] = [], idx: number[] = [];
   for (const rho of RINGS) {
     for (let k = 0; k < SEGMENTS; k++) {
-      const a = (k / SEGMENTS) * Math.PI * 2, d = rho * r * (rho > 0 ? shoreNoise(x, z, k) : 1);
+      const a = (k / SEGMENTS) * Math.PI * 2, d = rho * r * ringScale(shoreScale(x, z, a), rho);
       pos.push(Math.cos(a) * d, shoreY(rho), Math.sin(a) * d);
     }
   }
@@ -61,7 +61,7 @@ function shoreGeometry(x: number, z: number, r: number): BufferGeometry {
   const p = f.getAttribute('position'), col = new Float32Array(p.count * 3);
   for (let v = 0; v < p.count; v += 3) {
     const y = (p.getY(v) + p.getY(v + 1) + p.getY(v + 2)) / 3;
-    col.fill(y > 0.02 ? 1 : y > -1.5 ? 0.86 : 0.72, v * 3, v * 3 + 9);
+    col.fill(y > 0.02 ? 1 : y > -1.6 ? 0.86 : 0.72, v * 3, v * 3 + 9);
   }
   f.setAttribute('color', new Float32BufferAttribute(col, 3));
   return f;
@@ -87,8 +87,9 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
   function build({ x, z, r, h, peak2 }: IslandData): Group {
     const g = new Group();
     g.add(new Mesh(shoreGeometry(x, z, r), sand));
-    addOutlined(g, new ConeGeometry(r * 0.72, h, 7).translate(0, SAND_TOP - 0.2 + h / 2, 0), grass, 0.4);
-    if (peak2) addOutlined(g, new ConeGeometry(r * 0.45, h * 0.7, 6).translate(r * 0.55, SAND_TOP - 0.2 + h * 0.35, r * 0.2), grass2, 0.4);
+    const hh = hillH(h);
+    addOutlined(g, new ConeGeometry(r * GRASS, hh, 7).translate(0, SAND_TOP - 0.2 + hh / 2, 0), grass, 0.4);
+    if (peak2) addOutlined(g, new ConeGeometry(r * SHORE * 0.3, hh * 0.7, 6).translate(r * SHORE * 0.3, SAND_TOP - 0.2 + hh * 0.35, r * SHORE * 0.1), grass2, 0.4);
     g.position.set(x - origin.x, 0, z - origin.z);
     scene.add(g);
     return g;
@@ -159,7 +160,7 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
     };
     const keep = quality === 'low' ? 2 : 1; // low: every other palm
     for (const { data, decor } of live.values()) {
-      decor.palms.forEach((p, i) => { if (i % keep === 0) push(p.variant ? 'palm-b' : 'palm-a', p.x, shoreY(Math.hypot(p.x - data.x, p.z - data.z) / data.r), p.z, p.yaw, p.scale); });
+      decor.palms.forEach((p, i) => { if (i % keep === 0) push(p.variant ? 'palm-b' : 'palm-a', p.x, groundY(data.x, data.z, data.r, p.x, p.z), p.z, p.yaw, p.scale); });
       for (const p of decor.rocks) push(p.variant ? 'rock-b' : 'rock-a', p.x, p.y, p.z, p.yaw, p.scale * ROCK_SCALE);
       if (decor.cliff) push('cliff', decor.cliff.x, 0.2, decor.cliff.z, decor.cliff.yaw, decor.cliff.scale);
       if (decor.dock) push('dock', decor.dock.x, 0.3, decor.dock.z, decor.dock.yaw, 1);
