@@ -1,4 +1,4 @@
-// Minimal DOM panel, only built with ?debug. Without it, a one-line key hint.
+// Minimal DOM panel, only built with ?debug (the control hints belong to the shell).
 import { waveParams } from '../ocean/waves.ts';
 import { G } from '../uniforms.ts';
 
@@ -8,7 +8,7 @@ export interface DebugState {
 }
 export interface DebugUI {
   /** Call once per frame with the frame dt (seconds) and boat speed (m/s). */
-  update(dt: number, speed: number): void;
+  update(dt: number, speed: number, seed: number, x: number, z: number): void;
   /** Reflect an externally changed hour into the slider. */
   setHour(h: number): void;
 }
@@ -17,26 +17,20 @@ const CSS = `
 #ui{position:fixed;top:10px;left:10px;width:232px;padding:10px;border-radius:8px;background:rgba(10,14,30,.55);backdrop-filter:blur(6px);color:#e8eefc;font:12px/1.4 ui-monospace,Menlo,monospace;user-select:none}
 #ui .row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:4px 0}
 #ui input[type=range]{width:112px}
-#ui span{opacity:.7;min-width:44px;text-align:right}
-#hint{position:fixed;left:10px;bottom:10px;opacity:.6;color:#e8eefc;font:12px/1.4 ui-monospace,Menlo,monospace;text-shadow:0 1px 2px #000}`;
-
-const HINT = 'W/S throttle · A/D steer · drag orbit · wheel zoom · L lamp';
+#ui span{opacity:.7;min-width:44px;text-align:right}`;
 
 export function createDebugUI(enabled: boolean, state: DebugState, lamp: { lampOn: boolean }): DebugUI {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
-  const hint = document.createElement('div');
-  hint.id = 'hint';
-  hint.textContent = HINT;
-  document.body.appendChild(hint);
   if (!enabled) return { update() {}, setHour() {} };
 
   const ui = document.createElement('div');
   ui.id = 'ui';
   document.body.appendChild(ui);
   const fps = document.createElement('div');
-  ui.appendChild(fps);
+  const where = document.createElement('div');
+  ui.append(fps, where);
 
   const row = (label: string, el: HTMLElement, out?: HTMLElement): void => {
     const r = document.createElement('div');
@@ -85,10 +79,11 @@ export function createDebugUI(enabled: boolean, state: DebugState, lamp: { lampO
 
   let acc = 0, n = 0;
   return {
-    update(dt, speed) {
+    update(dt, speed, seed, x, z) {
       acc += dt; n++;
       if (acc > 0.5) {
         fps.textContent = `${Math.round(n / acc)} fps · ${(speed * 1.94).toFixed(1)} kn`;
+        where.textContent = `seed ${seed} · x ${x.toFixed(0)} z ${z.toFixed(0)}`;
         acc = 0; n = 0;
       }
       lampBox.checked = lamp.lampOn;

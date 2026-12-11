@@ -1,17 +1,25 @@
-import { ColorManagement } from 'three';
+import { ColorManagement, Vector3 } from 'three';
+import { createAudio } from './audio/engine.ts';
+import { makeAudioState } from './audio/state.ts';
 import { createBoat as createBoatModel } from './boat/model.ts';
-import { createBoat, stepBoat } from './boat/physics.ts';
+import { MAX_SPEED, createBoat, stepBoat } from './boat/physics.ts';
 import { createChaseCamera } from './camera.ts';
 import { DEFAULT_PITCH, createInput } from './input.ts';
 import { createOcean } from './ocean/ocean.ts';
 import { packWake, pushWake, createWake } from './ocean/wake.ts';
-import { waveHeight } from './ocean/waves.ts';
+import { WP, waveHeight, wavePhase } from './ocean/waves.ts';
 import { parseParams } from './params.ts';
 import { createRenderer } from './render/renderer.ts';
+import { createAutosave, loadSave, writeSave } from './save.ts';
+import type { Settings } from './settings.ts';
 import { createSky } from './sky/sky.ts';
 import { createDebugUI } from './ui/debug.ts';
-import { G } from './uniforms.ts';
+import { createShell } from './ui/shell.ts';
+import { G, NOISE_PERIOD, TIME_PERIOD } from './uniforms.ts';
 import { createIslands } from './world/islands.ts';
+import { createOrigin, rebase, recenter, type Shift } from './world/origin.ts';
+import { applySnapshot, bindSession, getSnapshot } from './world/session.ts';
+import { WORLD_SPAWN, type WorldSnapshot } from './world/state.ts';
 
 // Colors are authored in display space and passed straight through (no sRGB conversion).
 ColorManagement.enabled = false;
@@ -23,48 +31,143 @@ const params = parseParams(location.search);
 const DAY_SECONDS = 240; // auto-cycle: a full day in 4 minutes
 const STEP = 1 / 60, MAX_STEPS = 5;
 
+// Boot: save -> settings -> start world (URL params win when given, else the saved world, else a random sea at the spawn).
+const save = loadSave();
+let settings: Settings = save.settings;
+const urlWorld = [params.seed, params.x, params.z, params.yaw, params.hour].some((v) => v !== null);
+const randomSeed = (): number => (Math.random() * 2 ** 32) >>> 0;
+const start: WorldSnapshot = urlWorld
+  ? { seed: params.seed ?? randomSeed(), x: params.x ?? WORLD_SPAWN.x, z: params.z ?? WORLD_SPAWN.z, yaw: params.yaw ?? 0, hour: params.hour ?? 17.5 }
+  : save.world ?? { seed: randomSeed(), x: WORLD_SPAWN.x, z: WORLD_SPAWN.z, yaw: 0, hour: 17.5 };
+
+// The sim runs in world coordinates (doubles); rendering uses local = world - origin (floating origin).
+const origin = createOrigin(start.x, start.z);
+const shift: Shift = { x: 0, z: 0 };
+let seed = start.seed;
+
 const r = createRenderer(container);
 const sky = createSky(r.scene);
 const ocean = createOcean(r.scene, r.underRT);
-createIslands(r.scene);
+const islands = createIslands(r.scene, origin, seed, WORLD_SPAWN);
 const model = createBoatModel(r.scene);
-const boat = createBoat(params.x, params.z, params.yaw);
+const boat = createBoat(start.x, start.z, start.yaw);
 const wake = createWake();
 const input = createInput(r.gl.domElement, params.pitch ?? DEFAULT_PITCH);
-const cam = createChaseCamera(r.camera, params.yaw);
-const clock = { hour: params.hour ?? 17.5, auto: params.hour === null };
+const cam = createChaseCamera(r.camera, start.yaw);
+const clock = { hour: start.hour, auto: params.hour === null };
 const ui = createDebugUI(params.debug, clock, input);
+const audio = createAudio();
+const audioState = makeAudioState();
+islands.update(boat.x, boat.z, true);
 
+function applySettings(s: Settings): void {
+  const q = params.quality ?? s.quality;
+  r.setDprCap(s.dprCap);
+  r.setQuality(q);
+  ocean.setQuality(q);
+  audio.setVolumes(s.volume);
+}
+applySettings(settings);
+
+let started = false; // false until the first start: nothing to save yet
+bindSession({
+  getSnapshot: (): WorldSnapshot => ({ seed, x: boat.x, z: boat.z, yaw: boat.yaw, hour: clock.hour }),
+  applySnapshot(s) {
+    seed = s.seed;
+    boat.x = s.x; boat.z = s.z; boat.yaw = s.yaw; boat.speed = 0; boat.yawRate = 0;
+    clock.hour = s.hour;
+    recenter(origin, s.x, s.z);
+    wake.t.fill(-1e9);
+    islands.setWorld(seed, WORLD_SPAWN);
+    islands.update(boat.x, boat.z, true);
+    cam.snap(s.yaw);
+  },
+});
+
+const autosave = createAutosave(() => (started ? getSnapshot() : null), () => settings);
+function begin(): void {
+  started = true;
+  autosave.start();
+}
+const unlock = (): void => { void audio.unlock().catch(() => {}); };
+
+const shell = createShell({
+  initialSettings: settings,
+  hasSave: save.world !== null,
+  getSeed: () => seed,
+  onStart() { unlock(); begin(); },
+  onNewSea() {
+    applySnapshot({ seed: randomSeed(), x: WORLD_SPAWN.x, z: WORLD_SPAWN.z, yaw: 0, hour: clock.hour });
+    shell.setSeed(seed);
+    unlock();
+    begin();
+  },
+  onPause() { autosave.flush(); audio.suspend(); },
+  onResume() { audio.resume(); },
+  onSettingsChange(s) {
+    settings = s;
+    applySettings(s);
+    writeSave({ version: 1, settings: s, world: started ? getSnapshot() : save.world, savedAt: Date.now() });
+  },
+});
+
+const fwd = new Vector3();
+const mod = (v: number, m: number): number => ((v % m) + m) % m;
 let last = performance.now(), acc = 0, T = 0;
 function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   T += dt;
-  if (clock.auto) clock.hour = (clock.hour + (dt * 24) / DAY_SECONDS) % 24;
+  // Menus/title keep rendering (the sea is the backdrop) but the sim, clock and input are frozen.
+  const playing = shell.state === 'playing';
+  input.enabled = playing;
+  if (playing && clock.auto) clock.hour = (clock.hour + (dt * 24) / DAY_SECONDS) % 24;
 
-  // input → fixed-step sim
+  // input → fixed-step sim (world coordinates)
   input.poll();
-  acc += dt;
-  for (let i = 0; i < MAX_STEPS && acc >= STEP; i++, acc -= STEP) stepBoat(boat, input, STEP, waveHeight);
-  if (acc > STEP) acc = 0; // dropped frames: don't spiral
+  if (playing) {
+    acc += dt;
+    for (let i = 0; i < MAX_STEPS && acc >= STEP; i++, acc -= STEP) stepBoat(boat, input, STEP, waveHeight, islands.circles);
+    if (acc > STEP) acc = 0; // dropped frames: don't spiral
+  } else { boat.t = T; acc = 0; } // keep the sim clock in step with the animated waves
+  islands.update(boat.x, boat.z); // no-op unless the boat changed cell
 
-  G.uTime.value = T;
+  // floating origin: everything below is local = world - origin
+  if (rebase(origin, boat.x, boat.z, shift)) { cam.shift(shift.x, shift.z); islands.reposition(); }
+  const ox = origin.x, oz = origin.z;
+  wavePhase(ox, oz, T, WP);
+  G.uTime.value = T % TIME_PERIOD; // noise/animation clock; shuffles once an hour (see noise.glsl)
+  G.uNoiseOff.value.set(mod(ox, NOISE_PERIOD), mod(oz, NOISE_PERIOD));
   pushWake(wake, boat.x, boat.z, boat.yaw, boat.speed, T);
-  packWake(wake, T, ocean.wake);
-  model.apply(boat);
+  packWake(wake, T, ocean.wake, ox, oz);
+  model.apply(boat, ox, oz);
 
   // environment
   sky.update(clock.hour);
   model.updateLamp(input.lampOn, T, sky.env.lampFade);
-  ocean.follow(boat.x, boat.z);
-  sky.clouds.position.set(boat.x * 0.92, 0, boat.z * 0.92);
+  ocean.follow(boat.x - ox, boat.z - oz);
+  sky.clouds.position.set(boat.x - ox, 0, boat.z - oz); // no parallax: it would pop at rebases
   sky.clouds.rotation.y = T * 0.004;
 
   // camera
-  cam.update(dt, T, boat, model.group.position.y, input);
+  cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
   sky.dome.position.copy(r.camera.position);
 
+  // audio: LOCAL coordinates for both listener and sources
+  const a = audioState;
+  a.speed = boat.speed; a.maxSpeed = MAX_SPEED; a.heaveVel = boat.heaveV; a.waveHeight = boat.heave;
+  a.windStrength = 0.5; a.night = sky.env.lampFade; // wind isn't exposed by the physics: gentle constant
+  a.x = boat.x - ox; a.y = model.group.position.y; a.z = boat.z - oz;
+  a.fx = -Math.sin(boat.yaw); a.fz = -Math.cos(boat.yaw);
+  if (playing) audio.update(a, dt);
+  const cp = r.camera.position;
+  r.camera.getWorldDirection(fwd);
+  audio.setListener(cp.x, cp.y, cp.z, fwd.x, fwd.y, fwd.z, r.camera.up.x, r.camera.up.y, r.camera.up.z);
+
   r.render(ocean.mesh);
-  ui.update(dt, boat.speed);
+  ui.update(dt, boat.speed, seed, boat.x, boat.z);
 }
+
+frame(performance.now()); // first frame before the loading screen goes away
 r.gl.setAnimationLoop(frame);
+if (params.autostart) shell.begin(); else shell.ready();

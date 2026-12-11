@@ -3,6 +3,7 @@ import {
   ShaderMaterial, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { POST_F, POST_V } from '../shaders/index.ts';
+import type { Quality } from '../settings.ts';
 import { G } from '../uniforms.ts';
 
 export const NEAR = 0.3, FAR = 3000;
@@ -15,6 +16,10 @@ export interface Renderer {
   underRT: WebGLRenderTarget;
   /** Two passes: scene without ocean -> underRT, full scene -> MSAA rt, then blit to screen. */
   render(ocean: Mesh): void;
+  /** Cap on devicePixelRatio (re-runs resize). */
+  setDprCap(cap: number): void;
+  /** high: full-res under pass; medium: half-res; low: no under pass (the water is opaque, see Ocean.setQuality). */
+  setQuality(q: Quality): void;
   dispose(): void;
 }
 
@@ -39,15 +44,19 @@ export function createRenderer(container: HTMLElement): Renderer {
   quad.frustumCulled = false;
   postScene.add(quad);
 
+  let dprCap = 2, quality: Quality = 'high';
+
   function resize(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, dprCap), W = innerWidth, H = innerHeight;
     gl.setPixelRatio(dpr);
     gl.setSize(W, H);
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
     const ih = Math.round(H * dpr), iw = Math.round(W * dpr);
     rt.setSize(iw, ih);
-    underRT.setSize(iw, ih);
+    if (quality === 'low') underRT.setSize(1, 1);
+    else if (quality === 'medium') underRT.setSize(Math.ceil(iw / 2), Math.ceil(ih / 2));
+    else underRT.setSize(iw, ih);
     G.uRes.value.set(iw, ih);
   }
   addEventListener('resize', resize);
@@ -55,11 +64,15 @@ export function createRenderer(container: HTMLElement): Renderer {
 
   return {
     gl, scene, camera, underRT,
+    setDprCap(cap) { dprCap = cap; resize(); },
+    setQuality(q) { quality = q; resize(); },
     render(ocean) {
-      ocean.visible = false;
-      gl.setRenderTarget(underRT);
-      gl.render(scene, camera);
-      ocean.visible = true;
+      if (quality !== 'low') {
+        ocean.visible = false;
+        gl.setRenderTarget(underRT);
+        gl.render(scene, camera);
+        ocean.visible = true;
+      }
       gl.setRenderTarget(rt);
       gl.render(scene, camera);
       gl.setRenderTarget(null);
