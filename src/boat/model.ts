@@ -29,8 +29,8 @@ export interface BoatModel {
   light: PointLight;
   /** Update the lamp flicker, bulb glow and the lamp uniforms. */
   updateLamp(on: boolean, t: number, fade: number): void;
-  /** Apply physics state to the transform and sail. */
-  apply(s: BoatState): void;
+  /** Apply physics state to the transform and sail; (ox, oz) is the floating origin (position is local = world - origin). */
+  apply(s: BoatState, ox: number, oz: number): void;
 }
 
 /** Boat, local forward = -Z. */
@@ -70,8 +70,8 @@ export function createBoat(scene: Scene): BoatModel {
       light.getWorldPosition(G.uLampPos.value);
       bulbMat.uniforms['uEmissive']!.value.setRGB(1, 0.63, 0.25).multiplyScalar(on ? 1 : 0.1);
     },
-    apply(s) {
-      group.position.set(s.x, s.heave + 0.1, s.z);
+    apply(s, ox, oz) {
+      group.position.set(s.x - ox, s.heave + 0.1, s.z - oz);
       group.rotation.set(s.pitch, s.yaw, s.roll, 'YXZ');
       group.updateMatrixWorld(true);
       sailPivot.rotation.y = s.sailPhi;

@@ -6,7 +6,12 @@ import { waveHeight } from './ocean/waves.ts';
 
 export interface ChaseCamera {
   heading: number;
-  update(dt: number, t: number, boat: BoatState, boatY: number, input: Input): void;
+  /** Positions are LOCAL (world - origin): (ox, oz) is the origin used to convert the boat and sample waves. */
+  update(dt: number, t: number, boat: BoatState, boatY: number, input: Input, ox: number, oz: number): void;
+  /** The origin moved by (dx, dz): shift the smoothed state so nothing pops. */
+  shift(dx: number, dz: number): void;
+  /** Teleport: next update snaps to the boat. */
+  snap(yaw: number): void;
 }
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -18,9 +23,11 @@ export function createChaseCamera(camera: PerspectiveCamera, yaw: number): Chase
   let init = false;
   const cam: ChaseCamera = {
     heading: yaw,
-    update(dt, t, boat, boatY, input) {
+    shift(dx, dz) { target.x -= dx; target.z -= dz; camera.position.x -= dx; camera.position.z -= dz; },
+    snap(yaw) { init = false; cam.heading = yaw; },
+    update(dt, t, boat, boatY, input, ox, oz) {
       cam.heading += wrap(boat.yaw - cam.heading) * (1 - Math.exp(-dt * 1.4));
-      tmp.set(boat.x, boatY + 1.4, boat.z);
+      tmp.set(boat.x - ox, boatY + 1.4, boat.z - oz);
       if (!init) target.copy(tmp); else target.lerp(tmp, 1 - Math.exp(-dt * 3.5));
       if (!input.dragging && (input.idle += dt) > 3) {
         input.orbitYaw *= Math.exp(-dt * 0.8);
@@ -34,7 +41,7 @@ export function createChaseCamera(camera: PerspectiveCamera, yaw: number): Chase
         target.z + Math.cos(a) * cp * d,
       );
       if (!init) { camera.position.copy(want); init = true; } else camera.position.lerp(want, 1 - Math.exp(-dt * 6));
-      camera.position.y = Math.max(camera.position.y, waveHeight(camera.position.x, camera.position.z, t) + 0.9);
+      camera.position.y = Math.max(camera.position.y, waveHeight(camera.position.x + ox, camera.position.z + oz, t) + 0.9);
       camera.lookAt(target);
       camera.rotateZ(boat.roll * 0.3);
     },

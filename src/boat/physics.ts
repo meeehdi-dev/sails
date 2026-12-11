@@ -13,9 +13,13 @@ export interface BoatInput {
   /** -1..1, + = turn left (A). */
   steer: number;
 }
+/** Island collision circle: centre and radius including the sand ring. */
+export interface Circle { x: number; z: number; r: number }
 export type HeightFn = (x: number, z: number, t: number) => number;
 
 export const MAX_SPEED = 7;
+/** Hull radius used against island circles. */
+export const HULL_R = 1.2;
 const HP_X = [0, 0, -0.8, 0.8];
 const HP_Z = [-2.2, 1.6, 0, 0]; // bow, stern, port, starboard (local)
 const hh = [0, 0, 0, 0];
@@ -29,7 +33,7 @@ export function createBoat(x = 0, z = 0, yaw = 0): BoatState {
 
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 
-export function stepBoat(s: BoatState, input: BoatInput, dt: number, height: HeightFn): void {
+export function stepBoat(s: BoatState, input: BoatInput, dt: number, height: HeightFn, islands?: readonly Circle[]): void {
   const t = s.t;
   s.throttle = clamp(s.throttle + input.throttle * 0.5 * dt, 0, 1);
   s.steer += (input.steer + 0.04 * Math.sin(t * 0.2) - s.steer) * (1 - Math.exp(-dt * 3));
@@ -45,6 +49,7 @@ export function stepBoat(s: BoatState, input: BoatInput, dt: number, height: Hei
   s.yaw += s.yawRate * dt;
   s.x -= Math.sin(s.yaw) * s.speed * dt;
   s.z -= Math.cos(s.yaw) * s.speed * dt;
+  if (islands) for (let i = 0; i < islands.length; i++) collide(s, islands[i]!, dt);
 
   // Sail trims to the wind and billows with lateral wind.
   s.sailPhi += (clamp(Math.atan2(lx, lz) * 0.6, -1.1, 1.1) - s.sailPhi) * (1 - Math.exp(-dt * 1.2));
@@ -62,4 +67,19 @@ export function stepBoat(s: BoatState, input: BoatInput, dt: number, height: Hei
   s.pitchV += (25 * (pitchT - s.pitch) - 5 * s.pitchV) * dt; s.pitch += s.pitchV * dt;
   s.rollV += (18 * (rollT - s.roll) - 4 * s.rollV) * dt; s.roll += s.rollV * dt;
   s.t += dt;
+}
+
+/** Push the hull out of a circle and drop the inward velocity, so the boat slides along the shore. */
+function collide(s: BoatState, c: Circle, dt: number): void {
+  const dx = s.x - c.x, dz = s.z - c.z, min = c.r + HULL_R, d2 = dx * dx + dz * dz;
+  if (d2 >= min * min) return;
+  const d = Math.sqrt(d2), nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0;
+  s.x = c.x + nx * min; s.z = c.z + nz * min;
+  const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), into = fx * nx + fz * nz; // heading . outward normal
+  if (into >= 0) return;
+  // Slide: turn the heading toward the shore tangent and bleed speed in proportion to how head-on the hit is.
+  const sgn = fx * -nz + fz * nx >= 0 ? 1 : -1, tx = -nz * sgn, tz = nx * sgn;
+  const diff = Math.atan2(-tx, -tz) - s.yaw;
+  s.yaw += Math.atan2(Math.sin(diff), Math.cos(diff)) * Math.min(1, 4 * dt);
+  s.speed *= 1 + into * 0.9 * dt;
 }

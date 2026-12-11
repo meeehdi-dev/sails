@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waveHeight } from '../ocean/waves.ts';
-import { createBoat, stepBoat } from './physics.ts';
+import { HULL_R, createBoat, stepBoat } from './physics.ts';
 
 const DT = 1 / 60;
 const run = (n: number, input: { throttle: number; steer: number }, setup?: (b: ReturnType<typeof createBoat>) => void) => {
@@ -29,4 +29,30 @@ test('steering left (+) increases yaw, right (-) decreases it', () => {
   const r = run(300, { throttle: 0, steer: -1 }, (s) => { s.speed = 4; });
   assert.ok(l.yaw > 0.7 + 0.05);
   assert.ok(r.yaw < 0.7 - 0.05);
+});
+
+test('island: a boat driven straight at it never ends up inside, and slides along an angled approach', () => {
+  const isl = [{ x: 0, z: -100, r: 20 }];
+  const min = 20 + HULL_R;
+  const head = createBoat(0, 0, 0);
+  head.throttle = 1;
+  let closest = Infinity;
+  for (let i = 0; i < 60 * 60; i++) {
+    stepBoat(head, { throttle: 1, steer: 0 }, DT, waveHeight, isl);
+    closest = Math.min(closest, Math.hypot(head.x, head.z + 100));
+    assert.ok(Math.hypot(head.x, head.z + 100) >= min - 1e-9);
+  }
+  assert.ok(closest < min + 0.01, 'reached the shore');
+
+  const side = createBoat(15, 0, 0); // aims past the centre: grazes the shore
+  side.throttle = 1;
+  let minD = Infinity;
+  for (let i = 0; i < 60 * 90; i++) {
+    stepBoat(side, { throttle: 1, steer: 0 }, DT, waveHeight, isl);
+    minD = Math.min(minD, Math.hypot(side.x, side.z + 100));
+    assert.ok(Math.hypot(side.x, side.z + 100) >= min - 1e-9);
+  }
+  assert.ok(minD < min + 0.01, 'touched the shore');
+  assert.ok(side.z < -100 + 5, `slid past the island, z=${side.z}`);
+  assert.ok(side.speed > 1, `kept some speed, ${side.speed}`);
 });

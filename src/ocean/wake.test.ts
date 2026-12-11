@@ -20,3 +20,11 @@ test('life decays to 0 after WAKE_LIFE and is packed', () => {
   packWake(w, 10 + WAKE_LIFE + 1, out);
   for (let i = 0; i < WAKE_N; i++) assert.equal(out[i * 4 + 2], 0);
 });
+
+test('packWake subtracts the origin', () => {
+  const w = createWake();
+  pushWake(w, 1e6 + 10, -750000, 0, 5, 0);
+  const out = new Float32Array(WAKE_N * 4);
+  packWake(w, 0, out, 1e6, -750000);
+  assert.ok(Math.abs(out[0]! - 10) < 2 && Math.abs(out[1]!) < 2);
+});

@@ -1,3 +1,7 @@
+// Floating origin: callers pass noise coordinates = local + uNoiseOff, where uNoiseOff = origin mod 16384 (CPU, exact).
+// That equals world mod 16384, so every rebase (a multiple of 4096) leaves the pattern untouched; the only seam is a
+// one-off pattern shuffle each time the origin crosses a 16384 m multiple (~40 min of straight sailing), at a rebase frame.
+// uTime is T mod 3600 (float precision); the animated noise shuffles once an hour. Waves don't use it (uWP phase).
 // sin-free hashes (Dave Hoskins): stable at large world coordinates, unlike fract(sin(big))
 float hash(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
 vec2 h22(vec2 p){ vec3 p3=fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973)); p3+=dot(p3,p3.yzx+33.33); return fract((p3.xx+p3.yz)*p3.zy); }

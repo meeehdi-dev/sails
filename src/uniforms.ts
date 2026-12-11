@@ -5,6 +5,8 @@ type U<T> = { value: T };
 /** Uniforms shared by every material (spread into each material's uniforms; the objects are shared by reference). */
 export interface SharedUniforms {
   uTime: U<number>;
+  /** Floating-origin noise offset: origin mod NOISE_PERIOD (exact in float). */
+  uNoiseOff: U<Vector2>;
   uWaveStr: U<number>;
   uSunDir: U<Vector3>;
   uSunCol: U<Color>;
@@ -29,7 +31,7 @@ export interface SharedUniforms {
 }
 
 export const G: SharedUniforms = {
-  uTime: { value: 0 }, uWaveStr: { value: 1 },
+  uTime: { value: 0 }, uNoiseOff: { value: new Vector2() }, uWaveStr: { value: 1 },
   uSunDir: { value: new Vector3(0, 1, 0) }, uSunCol: { value: new Color() },
   uMoonDir: { value: new Vector3(0, -1, 0) }, uMoonCol: { value: new Color() },
   uAmbient: { value: new Color() }, uZenith: { value: new Color() }, uFogColor: { value: new Color() }, uFogDens: { value: 0.011 },
@@ -38,3 +40,8 @@ export const G: SharedUniforms = {
   uTransp: { value: 1 }, uScatter: { value: 1 }, uSparkle: { value: 1 }, uCausOn: { value: 1 },
   uCrest: { value: 1 }, uFacets: { value: 0.6 }, uRefr: { value: 0.5 },
 };
+
+/** Must match the comment in noise.glsl. */
+export const NOISE_PERIOD = 16384;
+/** uTime wraps here to keep float precision. */
+export const TIME_PERIOD = 3600;

@@ -33,9 +33,9 @@ export function wakeLife(w: Wake, i: number, t: number): number {
   return Math.max(0, 1 - (t - w.t[i]!) / WAKE_LIFE);
 }
 
-/** Write the uniform array (WAKE_N * 4 floats). */
-export function packWake(w: Wake, t: number, out: Float32Array): void {
+/** Write the uniform array (WAKE_N * 4 floats) in local coordinates (world - origin). */
+export function packWake(w: Wake, t: number, out: Float32Array, ox = 0, oz = 0): void {
   for (let i = 0; i < WAKE_N; i++) {
-    out[i * 4] = w.x[i]!; out[i * 4 + 1] = w.z[i]!; out[i * 4 + 2] = wakeLife(w, i, t); out[i * 4 + 3] = w.s[i]!;
+    out[i * 4] = w.x[i]! - ox; out[i * 4 + 1] = w.z[i]! - oz; out[i * 4 + 2] = wakeLife(w, i, t); out[i * 4 + 3] = w.s[i]!;
   }
 }
