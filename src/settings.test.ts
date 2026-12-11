@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { DEFAULT_SETTINGS, sanitizeSettings } from './settings.ts';
+
+test('junk gives defaults', () => {
+  for (const j of [null, undefined, 5, 'x', [], {}]) assert.deepEqual(sanitizeSettings(j), DEFAULT_SETTINGS);
+});
+test('clamps and ignores bad fields', () => {
+  const s = sanitizeSettings({ quality: 'ultra', dprCap: 9, volume: { master: -1, ambience: NaN, sfx: 0.3 }, showHints: 'yes', invertOrbit: true });
+  assert.equal(s.quality, DEFAULT_SETTINGS.quality);
+  assert.equal(s.dprCap, 2);
+  assert.deepEqual(s.volume, { master: 0, ambience: DEFAULT_SETTINGS.volume.ambience, sfx: 0.3 });
+  assert.equal(s.showHints, true);
+  assert.equal(s.invertOrbit, true);
+});
+test('valid input is kept; defaults are not shared', () => {
+  const s = sanitizeSettings({ quality: 'low', dprCap: 1.5, showHints: false });
+  assert.equal(s.quality, 'low');
+  assert.equal(s.dprCap, 1.5);
+  assert.equal(s.showHints, false);
+  assert.notEqual(s.volume, DEFAULT_SETTINGS.volume);
+});

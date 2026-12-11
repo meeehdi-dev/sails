@@ -1,0 +1,42 @@
+// Pure user settings: shape, defaults and sanitizing of untrusted data (no DOM).
+export type Quality = 'low' | 'medium' | 'high';
+export const QUALITIES: readonly Quality[] = ['low', 'medium', 'high'];
+export const DPR_CAPS: readonly number[] = [1, 1.5, 2];
+
+export interface Settings {
+  quality: Quality;
+  dprCap: number;
+  volume: { master: number; ambience: number; sfx: number };
+  invertOrbit?: boolean;
+  showHints: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  quality: 'high',
+  dprCap: 2,
+  volume: { master: 0.8, ambience: 0.8, sfx: 0.8 },
+  showHints: true,
+};
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const num = (v: unknown, lo: number, hi: number, d: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
+const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
+
+export function sanitizeSettings(raw: unknown): Settings {
+  const o = isObj(raw) ? raw : {};
+  const v = isObj(o.volume) ? o.volume : {};
+  const d = DEFAULT_SETTINGS;
+  const s: Settings = {
+    quality: QUALITIES.find((q) => q === o.quality) ?? d.quality,
+    dprCap: num(o.dprCap, 1, 2, d.dprCap),
+    volume: {
+      master: num(v.master, 0, 1, d.volume.master),
+      ambience: num(v.ambience, 0, 1, d.volume.ambience),
+      sfx: num(v.sfx, 0, 1, d.volume.sfx),
+    },
+    showHints: bool(o.showHints, d.showHints),
+  };
+  if (typeof o.invertOrbit === 'boolean') s.invertOrbit = o.invertOrbit;
+  return s;
+}
