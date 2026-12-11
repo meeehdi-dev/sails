@@ -60,21 +60,24 @@ test('nearestIsland: shore point on the circle, correct distance, range cut-off'
   setLiveIslands([]);
 });
 
-test('shoreY: plateau, gentle dry beach, waterline at SHORE, shallow shelf, gradual drop, deep below the seabed', () => {
+test('shoreY: plateau, gentle dry beach, waterline at SHORE, short swash strip, steep drop, deep below the seabed', () => {
   assert.equal(shoreY(0.3 * SHORE), SAND_TOP);
   assert.ok(Math.abs(shoreY(SHORE)) < 1e-9);
   // dry beach: 1:15..1:30 for r = 15 (R = 34.5 m)
   const run = (1 - 0.5) * SHORE * 15, slope = run / SAND_TOP;
   assert.ok(slope > 15 && slope < 30, `beach 1:${slope}`);
-  assert.ok(shoreY(1.7 * SHORE) < -1.2 && shoreY(1.7 * SHORE) > -1.6); // shelf
-  assert.ok(shoreY(3 * SHORE) < -4 && shoreY(3 * SHORE) > -6);
+  // swash strip: still shallow just past the waterline, but deeper than the hull (~2 m) within ~5 m on a medium island
+  const R = SHORE * 15, at = (m: number): number => shoreY((R + m) / 15);
+  assert.ok(at(1) > -0.5 && at(1) < 0, `${at(1)}`);
+  assert.ok(at(5) < -2, `${at(5)}`);
   assert.ok(shoreY(MAX_RHO) <= -12);
-  for (let q = 0.02; q <= MAX_RHO; q += 0.02) assert.ok(shoreY(q) <= shoreY(q - 0.02) + 0.2 || q / SHORE > 1.6 && q / SHORE < 2.1);
-  assert.ok(GROUND >= 1.2 * SHORE && GROUND < 1.6 * SHORE, `${GROUND}`);
+  for (let q = 0.02; q <= MAX_RHO; q += 0.02) assert.ok(shoreY(q) <= shoreY(q - 0.02) + 1e-9); // monotonic: no hidden sandbars
+  // the boat grounds right at the end of the strip (within ~3 m of the waterline)
+  assert.ok(GROUND > SHORE && (GROUND - SHORE) * 15 < 3, `${GROUND}`);
 });
 
 test('shoreline wobble stays within 11% and groundY is continuous with shoreY', () => {
   for (let a = 0; a < 6.3; a += 0.1) assert.ok(Math.abs(shoreScale(10, 20, a) - 1) <= 0.11);
   assert.ok(Math.abs(groundY(0, 0, 10, 0, 0) - SAND_TOP) < 1e-9);
-  assert.ok(Math.abs(groundY(0, 0, 10, 10 * SHORE * 3.5, 0) - shoreY(3.5 * SHORE * 1)) < 3);
+  assert.ok(Math.abs(groundY(0, 0, 10, 10 * SHORE * 1.6, 0) - shoreY(1.6 * SHORE)) < 3);
 });

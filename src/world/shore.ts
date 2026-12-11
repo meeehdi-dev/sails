@@ -5,18 +5,19 @@ import { hash3 } from './rng.ts';
 /** Waterline radius as a multiple of the gen radius (a gen r of 8-22 is 18-51 m of land). */
 export const SHORE = 2.3;
 export const SAND_TOP = 0.7;
-/** [distance / R, y] knots: plateau, dry beach (~1:20), wet shelf, sandy flat, slope, drop-off (below the seabed plane at -9 from ~3.4 R). */
+/** [distance / R, y] knots: plateau, dry beach (~1:20), a short swash strip (~1-2 m on a medium island), then a steep
+ * drop into the deep (below the seabed plane at -9), so there's no wide submerged shelf to get stuck on. */
 const PROFILE_R: readonly (readonly [number, number])[] = [
-  [0, SAND_TOP], [0.5, SAND_TOP], [1, 0], [1.3, -0.75], [1.7, -1.4], [1.95, -1.25], [2.2, -1.9], [2.6, -3], [3, -5], [3.4, -9], [3.9, -15],
+  [0, SAND_TOP], [0.5, SAND_TOP], [1, 0], [1.05, -0.5], [1.12, -3], [1.25, -8], [1.45, -12], [1.7, -15],
 ];
 /** The same, in units of r. */
 export const PROFILE: readonly (readonly [number, number])[] = PROFILE_R.map(([u, y]) => [u * SHORE, y]);
 /** Radial positions of the mesh rings (/ R): the profile knots plus mid-points. */
-const RINGS_R = [0, 0.3, 0.5, 0.75, 1, 1.15, 1.3, 1.5, 1.7, 1.95, 2.2, 2.4, 2.6, 2.8, 3, 3.2, 3.4, 3.65, 3.9];
+const RINGS_R = [0, 0.3, 0.5, 0.75, 0.9, 1, 1.025, 1.05, 1.085, 1.12, 1.18, 1.25, 1.35, 1.45, 1.7];
 export const RINGS: readonly number[] = RINGS_R.map((u) => u * SHORE);
 export const SEGMENTS = 48;
 /** Visible outer edge of the mesh (/ r). */
-export const MAX_RHO = 3.9 * SHORE;
+export const MAX_RHO = 1.7 * SHORE;
 /** Grass cone radius (/ r): the plateau edge is at 0.5 R. */
 export const GRASS = 0.45 * SHORE;
 /** Grass hill height (m) for gen height h: a gentle hill. */
@@ -39,8 +40,8 @@ function rhoAtDepth(y: number): number {
   }
   return MAX_RHO;
 }
-/** The boat grounds here (/ r): the shelf is ~0.6 m deep. */
-export const GROUND = rhoAtDepth(-0.6);
+/** The boat grounds here (/ r): at the end of the swash strip, where the bottom starts to drop. */
+export const GROUND = rhoAtDepth(-0.5);
 
 const AMP = [0.045, 0.035, 0.02, 0.01], HARM = [2, 3, 5, 7];
 /** Shoreline radial scale (0.89-1.11) at angle `a`: 4 harmonics with a random phase per island (deterministic from its position). */

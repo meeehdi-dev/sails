@@ -75,7 +75,7 @@ export function decorate(island: IslandData, seed: number): Decor {
   const nRocks = 1 + Math.floor(rng() * 3);
   for (let n = 0, tries = 0; n < nRocks && tries < 20; tries++) {
     const a = tries === 0 && island.rock ? island.rockAng : rr(0, Math.PI * 2);
-    const d = rr(1.05, 1.5); // x the waterline radius: at the waterline and in the shallows
+    const d = rr(0.97, 1.06); // x the waterline radius: on the swash strip, half in the water
     const p = at(r * SHORE * shoreScale(cx, cz, a) * d, a);
     if (inDock(dock, p.x, p.z, 2.5)) continue;
     const y = groundY(cx, cz, r, p.x, p.z);
