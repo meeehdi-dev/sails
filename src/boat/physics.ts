@@ -38,6 +38,8 @@ export type HeightFn = (x: number, z: number, t: number) => number;
 export const MAX_SPEED = 7;
 /** Full-throttle speed with no tailwind. Wind never slows or pushes the boat; following it only adds speed. */
 const CRUISE = 5;
+/** Lowest throttle setting: holding S past 0 backs the boat slowly (REVERSE * CRUISE = -1.5 m/s). */
+export const REVERSE = -0.3;
 const wind: Wind = { x: 0, z: 0, strength: 0 };
 /** Hull radius used against island circles. */
 export const HULL_R = 1.2;
@@ -76,7 +78,7 @@ export function stepBoat(
   islands?: readonly Circle[],
 ): void {
   const t = s.t;
-  s.throttle = clamp(s.throttle + input.throttle * 0.5 * dt, 0, 1);
+  s.throttle = clamp(s.throttle + input.throttle * 0.5 * dt, REVERSE, 1);
   s.steer += (input.steer + 0.04 * Math.sin(t * 0.2) - s.steer) * (1 - Math.exp(-dt * 3));
 
   const sy = Math.sin(s.yaw),
@@ -87,9 +89,13 @@ export function stepBoat(
   const lx = wx * cy - wz * sy; // wind in boat space
   const lz = wx * sy + wz * cy;
   const along = alongWind(s.yaw, wind);
-  const target = s.throttle * (CRUISE + (MAX_SPEED - CRUISE) * Math.max(0, along) * wind.strength);
+  const target =
+    s.throttle > 0
+      ? s.throttle * (CRUISE + (MAX_SPEED - CRUISE) * Math.max(0, along) * wind.strength)
+      : s.throttle * CRUISE;
   s.speed += (target - s.speed) * (1 - Math.exp(-dt * 0.5));
-  s.yawRate += (s.steer * 0.7 * (0.3 + 0.7 * Math.min(s.speed / 3, 1)) - s.yawRate) * (1 - Math.exp(-dt * 1.5));
+  s.yawRate +=
+    (s.steer * 0.7 * (0.3 + 0.7 * Math.min(Math.abs(s.speed) / 3, 1)) - s.yawRate) * (1 - Math.exp(-dt * 1.5));
   s.yaw += s.yawRate * dt;
   s.x -= Math.sin(s.yaw) * s.speed * dt;
   s.z -= Math.cos(s.yaw) * s.speed * dt;
@@ -97,7 +103,8 @@ export function stepBoat(
 
   // Sail trims to the wind and billows with lateral wind.
   s.sailPhi += (clamp(Math.atan2(lx, lz) * 0.6, -1.1, 1.1) - s.sailPhi) * (1 - Math.exp(-dt * 1.2));
-  const lateral = clamp(lx * Math.cos(s.sailPhi) - lz * Math.sin(s.sailPhi), -1, 1) * (0.5 + 0.5 * s.throttle);
+  const lateral =
+    clamp(lx * Math.cos(s.sailPhi) - lz * Math.sin(s.sailPhi), -1, 1) * (0.5 + 0.5 * Math.max(0, s.throttle));
   s.belly += (lateral - s.belly) * (1 - Math.exp(-dt * 2));
 
   // Wave sampling at four hull points -> heave / pitch / roll targets, then springs.
@@ -106,7 +113,8 @@ export function stepBoat(
   for (let i = 0; i < 4; i++) hh[i] = height(s.x + HP_X[i]! * c + HP_Z[i]! * sn, s.z - HP_X[i]! * sn + HP_Z[i]! * c, t);
   const heaveT = (hh[0]! + hh[1]! + hh[2]! + hh[3]!) / 4;
   const pitchT = Math.atan2(hh[0]! - hh[1]!, 3.8) * 0.9;
-  const rollT = Math.atan2(hh[3]! - hh[2]!, 1.6) * 0.9 + s.yawRate * s.speed * 0.05 - lx * 0.12 * (0.4 + s.throttle);
+  const rollT =
+    Math.atan2(hh[3]! - hh[2]!, 1.6) * 0.9 + s.yawRate * s.speed * 0.05 - lx * 0.12 * (0.4 + Math.max(0, s.throttle));
   // semi-implicit Euler springs: v += (k(target-x) - c v) dt; x += v dt
   s.heaveV += (30 * (heaveT - s.heave) - 6 * s.heaveV) * dt;
   s.heave += s.heaveV * dt;

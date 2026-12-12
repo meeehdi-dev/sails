@@ -238,6 +238,7 @@ const IDLE = { throttle: 0, steer: 0 };
 r.gl.domElement.addEventListener('pointerup', () => {
   if (input.dragDist < 6) shell.sceneClick();
 });
+let heldThrottle: number | null = null;
 let last = performance.now(),
   acc = 0,
   T = 0;
@@ -265,7 +266,14 @@ function frame(now: number): void {
 
   // input → fixed-step sim (world coordinates)
   input.poll();
-  // paused: sails on at the set throttle without input; title: bobs in place
+  // paused: throttle idles so the boat coasts to a stop; the set throttle comes back on resume. title: bobs in place
+  if (live && !playing) {
+    heldThrottle ??= boat.throttle;
+    boat.throttle = 0;
+  } else if (heldThrottle !== null) {
+    boat.throttle = heldThrottle;
+    heldThrottle = null;
+  }
   acc += dt;
   const ctl = playing ? input : IDLE;
   const hx = boat.x,

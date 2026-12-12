@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waveHeight } from '../ocean/waves.ts';
-import { HULL_R, MAX_SPEED, createBoat, stepBoat } from './physics.ts';
+import { HULL_R, MAX_SPEED, REVERSE, createBoat, stepBoat } from './physics.ts';
 
 const DT = 1 / 60;
 const run = (
@@ -23,12 +23,20 @@ test('deterministic: same inputs give identical state after 600 steps', () => {
 });
 
 test('throttle 0 decays speed toward 0', () => {
-  const b = run(60 * 20, { throttle: -1, steer: 0 }, (s) => {
+  const b = run(60 * 20, { throttle: 0, steer: 0 }, (s) => {
+    s.speed = 6;
+    s.throttle = 0;
+  });
+  assert.ok(Math.abs(b.speed) < 0.05, `speed ${b.speed}`);
+});
+
+test('holding S goes slowly in reverse and stops at the reverse limit', () => {
+  const b = run(60 * 30, { throttle: -1, steer: 0 }, (s) => {
     s.speed = 6;
     s.throttle = 1;
   });
-  assert.equal(b.throttle, 0);
-  assert.ok(b.speed < 0.05, `speed ${b.speed}`);
+  assert.equal(b.throttle, REVERSE);
+  assert.ok(b.speed < -1 && b.speed > -2, `speed ${b.speed}`);
 });
 
 test('steering left (+) increases yaw, right (-) decreases it', () => {
