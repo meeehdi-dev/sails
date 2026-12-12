@@ -5,7 +5,7 @@ import { cityById } from './atlas.ts';
 import { cityOf } from './city.ts';
 import { islandsInCell, type IslandData } from './gen.ts';
 import { SHORE } from './shore.ts';
-import { THEME_IDS } from './themes.ts';
+import { THEME_IDS, themeOf } from './themes.ts';
 
 const all = (seed: number): IslandData[] => {
   const out: IslandData[] = [];
@@ -21,6 +21,7 @@ test('cityById matches the cityOf path', () => {
     for (const i of cs) {
       const c = cityById(i.id, seed, force)!;
       assert.equal(c.name, cityOf(i, seed, undefined, force)!.name);
+      assert.equal(c.theme, force ?? themeOf(i, seed).id);
       assert.deepEqual([c.x, c.z, c.r], [i.x, i.z, i.r * SHORE]);
     }
   }

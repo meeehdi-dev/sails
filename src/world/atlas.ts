@@ -7,6 +7,7 @@ import { themeOf, type ThemeId } from './themes.ts';
 export interface AtlasCity {
   id: string;
   name: string;
+  theme: ThemeId;
   x: number;
   z: number;
   /** Waterline radius (same as NearestCity.radius). */
@@ -21,9 +22,11 @@ export function cityById(id: string, seed: number, force: ThemeId | null): Atlas
   if (!m) return null;
   const island = islandsInCell(Number(m[1]), Number(m[2]), seed).find((i) => i.id === id);
   if (!island?.city) return null;
+  const theme = themeOf(island, seed, force);
   return {
     id,
-    name: cityName(island, seed, themeOf(island, seed, force)),
+    name: cityName(island, seed, theme),
+    theme: theme.id,
     x: island.x,
     z: island.z,
     r: island.r * SHORE,

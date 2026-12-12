@@ -287,7 +287,7 @@ function frame(now: number): void {
       const first = ev.kind === 'discovered';
       if (first) {
         markDiscovered(seed, ev.id);
-        map.addCity({ id: ev.id, name: ev.name, x: nearCity.x, z: nearCity.z });
+        map.addCity({ id: ev.id, name: ev.name, theme: ev.theme, x: nearCity.x, z: nearCity.z });
       }
       shell.announce(first ? 'Island discovered' : null, ev.name, THEMES[ev.theme].label);
     }

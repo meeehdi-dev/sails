@@ -1,10 +1,13 @@
 /** Minimap (bottom-left circle) that opens into a full pannable/zoomable map. Pure-DOM + 2D canvas. */
 import './map.css';
+import { ICONS } from './map-icons.ts';
+import type { ThemeId } from '../world/themes.ts';
 import { headingAngle, lerpView, toScreen, toWorld, zoomAt, type MapView, type Pt } from './mapview.ts';
 
 export interface MapCity {
   id: string | number;
   name: string;
+  theme: ThemeId;
   x: number;
   z: number;
 }
@@ -17,7 +20,7 @@ export interface SailsMap {
   update(playing: boolean, x: number, z: number, yaw: number, speedMs: number): void;
 }
 
-const R = 75; // minimap radius, px (150px circle)
+const R = 110; // minimap radius, px (220px circle)
 const MINI_RADIUS_M = 1500;
 const ANIM_MS = 450;
 const ZOOM_MIN = 0.02;
@@ -27,7 +30,11 @@ const BG = 'rgba(14,26,43,.55)';
 const INK = '#0e1a2b';
 const LINE = 'rgba(233,241,243,.22)';
 const FOAM = '#e9f1f3';
+const HALO = 'rgba(14,26,43,.45)';
 const LAMP = '#ffbe6b';
+
+const ICON_MINI = 18; // px on the minimap
+const ICON_FULL = 26; // px on the full map
 
 const ease = (t: number): number => 1 - (1 - t) * (1 - t) * (1 - t);
 
@@ -98,8 +105,15 @@ export function createMap(): SailsMap {
   layout();
   window.addEventListener('resize', layout);
 
-  function setClip(r: number, x: number, y: number): void {
-    canvas.style.clipPath = `circle(${r}px at ${x}px ${y}px)`;
+  // Soft-edged circle: solid to 72% of r, fading to transparent at r.
+  function setMask(r: number, x: number, y: number): void {
+    const m = `radial-gradient(circle at ${x}px ${y}px, #000 ${r * 0.72}px, transparent ${r}px)`;
+    canvas.style.maskImage = m;
+    canvas.style.setProperty('-webkit-mask-image', m);
+  }
+  function clearMask(): void {
+    canvas.style.maskImage = 'none';
+    canvas.style.setProperty('-webkit-mask-image', 'none');
   }
 
   function setTarget(t: number): void {
@@ -178,7 +192,6 @@ export function createMap(): SailsMap {
     }
     wasClosed = closed;
     const v = cur;
-    const r = R + (maxR - R) * e;
     ctx.fillStyle = BG;
     if (closed) {
       ctx.fillRect(mini.cx - R, mini.cy - R, 2 * R, 2 * R);
@@ -213,25 +226,32 @@ export function createMap(): SailsMap {
 
     // cities
     ctx.globalAlpha = 1;
-    ctx.fillStyle = FOAM;
-    ctx.beginPath();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const k = (ICON_MINI + (ICON_FULL - ICON_MINI) * e) / 24;
     for (let i = 0; i < cities.length; i++) {
       const c = cities[i]!;
       toScreen(v, c.x, c.z, pt);
-      if (pt.x < -8 || pt.y < -8 || pt.x > W + 8 || pt.y > H + 8) continue;
-      ctx.moveTo(pt.x + 3, pt.y);
-      ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2);
+      if (pt.x < -16 || pt.y < -16 || pt.x > W + 16 || pt.y > H + 16) continue;
+      ctx.setTransform(dpr * k, 0, 0, dpr * k, (pt.x - 12 * k) * dpr, (pt.y - 12 * k) * dpr);
+      ctx.strokeStyle = HALO;
+      ctx.lineWidth = 4.5;
+      ctx.stroke(ICONS[c.theme]);
+      ctx.strokeStyle = FOAM;
+      ctx.lineWidth = 2;
+      ctx.stroke(ICONS[c.theme]);
     }
-    ctx.fill();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (e > 0.05) {
       ctx.globalAlpha = e * e;
       ctx.font = '300 13px Jost, "Avenir Next", system-ui, sans-serif';
       ctx.textAlign = 'center';
+      ctx.fillStyle = FOAM;
       for (let i = 0; i < cities.length; i++) {
         const c = cities[i]!;
         toScreen(v, c.x, c.z, pt);
         if (pt.x < -80 || pt.y < -8 || pt.x > W + 80 || pt.y > H + 20) continue;
-        ctx.fillText(c.name, pt.x, pt.y + 18);
+        ctx.fillText(c.name, pt.x, pt.y + 31);
       }
       ctx.globalAlpha = 1;
     }
@@ -250,15 +270,6 @@ export function createMap(): SailsMap {
     ctx.closePath();
     ctx.fill();
     ctx.restore();
-
-    // rim (clipped away once it leaves the screen)
-    if (r < maxR - 4) {
-      ctx.strokeStyle = LINE;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(v.cx, v.cy, r - 0.5, 0, Math.PI * 2);
-      ctx.stroke();
-    }
   }
 
   return {
@@ -328,8 +339,8 @@ export function createMap(): SailsMap {
       lerpView(mini, full, e, cur);
 
       if (animating || clipDirty) {
-        if (progress === 1) canvas.style.clipPath = 'none';
-        else setClip(R + (maxR - R) * e, cur.cx, cur.cy);
+        if (progress === 1) clearMask();
+        else setMask(R + (maxR - R) * e, cur.cx, cur.cy);
         clipDirty = false;
       }
       if (progress === 0 && !wasClosed) ctx.clearRect(0, 0, canvas.width, canvas.height);
