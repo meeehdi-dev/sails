@@ -51,6 +51,8 @@ export interface Kit {
   shared: CabinShared;
   mat(color: number, o?: MatOpts): ShaderMaterial;
   glass(tint: number, base: number): ShaderMaterial;
+  /** The one material (and ink hull) shared by every fish in the tank: vertex colours, tail sway, glow by night. */
+  fish(): { mat: ShaderMaterial; ink: ShaderMaterial };
   /** Additive lamp halo material. */
   glow(): ShaderMaterial;
   /** Adds an outlined mesh (the outline never takes raycasts). `ink` 0 = no outline. */
@@ -134,6 +136,21 @@ export function createKit(): Kit {
       });
       mats.push(m);
       return m;
+    },
+    fish() {
+      const mat = this.mat(0xffffff);
+      mat.defines['FISH'] = '';
+      mat.vertexColors = true;
+      mat.uniforms['uNight'] = G.uStars;
+      const ink = new ShaderMaterial({
+        defines: { FISH: '' },
+        uniforms: { uWidth: { value: 0.02 }, uAlpha: shared.uAlpha, uTime: shared.uTime },
+        vertexShader: CABIN_INK_V,
+        fragmentShader: CABIN_INK_F,
+        side: BackSide,
+      });
+      mats.push(ink);
+      return { mat, ink };
     },
     glow() {
       const m = new ShaderMaterial({

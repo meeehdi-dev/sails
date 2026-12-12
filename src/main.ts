@@ -61,6 +61,9 @@ import { createDrawer } from './bottles/drawer.ts';
 import { createFinds } from './bottles/finds.ts';
 import { loadLog } from './bottles/log.ts';
 import { loadFish } from './fishing/log.ts';
+import { demoFish } from './fishing/demo.ts';
+import { createFishLog } from './ui/fishlog.ts';
+import { createFishZoo } from './render/fishzoo.ts';
 import { DOCK_LEAVE } from './requests/dock.ts';
 import { createCargo } from './requests/cargo.ts';
 import { createRequests } from './requests/requests-ui.ts';
@@ -353,17 +356,21 @@ const loadStampSounds = (): Promise<void> =>
         .catch(() => {}),
     ),
   ).then(() => {}));
-const stampbook = createStampbook({
-  getStamps: () => (params.debug && params.stampbook !== null ? demoStamps() : collectStamps(seed, params.city)),
-  play(name) {
+const bookOpts = {
+  play(name: 'stamp' | 'page-turn'): void {
     const buf = stampSounds[name];
     if (buf) audio.playOneShot(buf, { gain: 0.8 });
   },
-  canOpen: () => shell.state === 'playing' || shell.state === 'paused',
-  onChange(open) {
+  canOpen: () => (shell.state === 'playing' || shell.state === 'paused') && !stampbook.isOpen && !fishLog.isOpen,
+  onChange(open: boolean): void {
     if (open) void loadStampSounds();
   },
+};
+const stampbook = createStampbook({
+  ...bookOpts,
+  getStamps: () => (params.debug && params.stampbook !== null ? demoStamps() : collectStamps(seed, params.city)),
 });
+const fishLog = createFishLog({ ...bookOpts, getEntries: () => (params.fishlog ? demoFish() : loadFish()) });
 
 // Bottles: a floating bottle every 10-20 min of sailing; the letter overlay is shared (requests reuse it later).
 const bottleSounds: Partial<Record<'clink' | 'cork-pop', AudioBuffer>> = {};
@@ -448,6 +455,7 @@ const fishing = createFishing({
     !letter.isOpen &&
     !drawer.isOpen &&
     !stampbook.isOpen &&
+    !fishLog.isOpen &&
     !map.isOpen &&
     !catchCard.isOpen,
   assist: () => settings.biteAssist,
@@ -460,7 +468,13 @@ const fishing = createFishing({
 });
 const cargo = createCargo(model.slots);
 const prompt = createPrompt({
-  enabled: () => shell.state === 'playing' && !letter.isOpen && !drawer.isOpen && !stampbook.isOpen && !map.isOpen,
+  enabled: () =>
+    shell.state === 'playing' &&
+    !letter.isOpen &&
+    !drawer.isOpen &&
+    !stampbook.isOpen &&
+    !fishLog.isOpen &&
+    !map.isOpen,
   use: (id) => requests.use(id),
 });
 const debugRequests = params.request !== null || params.cargo.length > 0;
@@ -536,15 +550,18 @@ const cabin = createCabin(
     },
     settings: () => shell.openSettings(),
     credits: () => shell.openCredits(),
-    aquarium: () => {}, // S15
+    fishlog: () => fishLog.open(),
+    aquarium: (id) => fishLog.open(id),
     plant: () => {}, // S16
   },
+  () => (params.fishlog ? demoFish() : loadFish()),
   params.cabin,
 ); // ?debug&cabin settles at once (headless screenshots run at ~2 fps)
 if (params.cabin) document.getElementById('ui')?.style.setProperty('display', 'none');
 
 const zooParam = new URLSearchParams(location.search).get('zoo');
 const zoo = zooParam === null ? null : createZoo(r.scene, zooParam); // ?zoo[=url#size=4,...]: model showcase
+const fishZoo = params.fishzoo ? createFishZoo(r.scene) : null; // ?debug&fishzoo: all species in 3D
 const fwd = new Vector3();
 const mod = (v: number, m: number): number => ((v % m) + m) % m;
 const IDLE = { throttle: 0, steer: 0 };
@@ -569,7 +586,7 @@ function frame(now: number): void {
   const playing = shell.state === 'playing';
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
-  input.enabled = playing && !stampbook.isOpen && !letter.isOpen && !drawer.isOpen;
+  input.enabled = playing && !stampbook.isOpen && !fishLog.isOpen && !letter.isOpen && !drawer.isOpen;
   input.cameraEnabled = playing || title; // the title lets you look around the boat
   if (playing && musicStarted) {
     musicT += dt;
@@ -743,6 +760,7 @@ function frame(now: number): void {
     else if (params.fish) fishing.debug(params.fish, boat);
   }
   zoo?.update(T, dt, r.camera, boat.x - ox, boat.z - oz, ox, oz);
+  fishZoo?.update(T, r.camera, boat.x - ox, boat.z - oz);
   sky.dome.position.copy(r.camera.position);
   rain.update(r.camera, weather, wind, world.worldSec, seed);
 
@@ -793,8 +811,10 @@ frame(performance.now()); // first frame before the loading screen goes away
 r.gl.setAnimationLoop(frame);
 // Only the selected boat's GLB is awaited before the title; setBoat never rejects.
 void boatLoad.then(() => {
-  if (params.autostart || params.cabin || (params.debug && params.stampbook !== null)) shell.begin();
+  if (params.autostart || params.cabin || (params.debug && params.stampbook !== null) || params.fishlogOpen !== null)
+    shell.begin();
   else shell.ready();
   if (params.cabin) shell.pause();
   if (params.debug && params.stampbook !== null) stampbook.open(params.stampbook);
+  if (params.fishlogOpen !== null) fishLog.open(params.fishlogOpen || undefined);
 });

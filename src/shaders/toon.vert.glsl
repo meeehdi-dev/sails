@@ -2,6 +2,9 @@
 #include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
 varying vec3 vN; varying vec3 vW;
+#ifdef FISH
+attribute float aGlow; varying float vGlow;
+#endif
 void main(){
   #include <morphinstance_vertex>
   #include <color_vertex>
@@ -13,6 +16,9 @@ void main(){
   #include <begin_vertex>
   #include <morphtarget_vertex>
   #include <skinning_vertex>
+#ifdef FISH
+  vGlow=aGlow;
+#endif
   vec3 p=fxWarp(transformed);
   vec4 w=vec4(p,1.0);
 #ifdef USE_INSTANCING

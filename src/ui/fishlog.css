@@ -1,0 +1,121 @@
+/* "Fish of the sea": the stampbook's frame, in sea-green cloth. Pages are field-guide plates: name, drawing, a few facts. */
+.fl {
+  --cloth: #1d4a4d;
+  --cloth-2: #123438;
+  --thread: #c9d4a0;
+}
+.fl .sb-book {
+  font-size: calc(var(--w) * 0.0175);
+}
+.fl-tally {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin-top: 0.5em !important;
+  transform: translateX(-50%);
+  margin: 0;
+  font:
+    600 1.35em Caveat,
+    cursive;
+  color: #e8e0c0;
+  opacity: 0.9;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.fl-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 7% 8% 9%;
+}
+.fl-head {
+  align-self: stretch;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font:
+    600 1.2em Caveat,
+    cursive;
+  color: rgba(70, 50, 30, 0.6);
+}
+.fl-rarity {
+  letter-spacing: 0.12em;
+  font-size: 0.9em;
+}
+.fl-common {
+  color: #6c7f78;
+}
+.fl-conditional {
+  color: #3f7d8c;
+}
+.fl-legend {
+  color: #c08a1d;
+  text-shadow: 0 0 0.6em rgba(255, 200, 90, 0.7);
+}
+.fl-name {
+  margin: 0.15em 0 0;
+  font-size: 2.55em;
+  line-height: 1;
+}
+.fl-art {
+  width: 100%;
+  margin: 0.3em 0 0.2em;
+  flex: 0 0 auto;
+}
+.fl-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.fl-unknown .fl-name,
+.fl-unknown .fl-no {
+  opacity: 0.55;
+}
+.fl-hint {
+  margin: 0.6em 0 0;
+  font:
+    500 1.7em/1.25 Caveat,
+    cursive;
+  max-width: 18em;
+}
+.fl-kind {
+  margin: 0.3em 0 0;
+  font:
+    500 0.82em Jost,
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(58, 47, 38, 0.6);
+}
+.fl-first {
+  margin: 0.7em 0 0;
+  font:
+    500 1.55em/1.2 Caveat,
+    cursive;
+  max-width: 19em;
+}
+.fl-facts {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.15em 1em;
+  margin: 0.9em 0 0;
+  padding-top: 0.7em;
+  border-top: 1.5px dashed rgba(90, 65, 35, 0.3);
+  font:
+    400 1em Jost,
+    system-ui,
+    sans-serif;
+}
+.fl-facts dt {
+  text-align: right;
+  color: rgba(58, 47, 38, 0.6);
+}
+.fl-facts dd {
+  margin: 0;
+  text-align: left;
+  font:
+    700 1.3em/1 Caveat,
+    cursive;
+}

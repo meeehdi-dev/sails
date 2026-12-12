@@ -61,6 +61,12 @@ export interface Params {
   fish: 'cast' | 'bite' | null;
   /** ?debug&catch=<species id>: the catch card opens at once for this species (or a random one). Never saved. */
   catchId: string | null;
+  /** ?debug&fishlog: the fish log and the aquarium show a demo log (about two thirds caught). Never saved. */
+  fishlog: boolean;
+  /** ?debug&fishlogopen[=<species id>]: the fish log book opens at once (on that species, else the first not caught). */
+  fishlogOpen: string | null;
+  /** ?debug&fishzoo: a gallery of every species in 3D. */
+  fishzoo: boolean;
   /** ?city=<themeId>: force every city island to this theme (debug). */
   city: ThemeId | null;
 }
@@ -107,6 +113,9 @@ export function parseParams(search: string): Params {
     cabin: q.has('debug') && q.has('cabin'),
     fish: q.has('debug') ? (q.get('fish') === 'bite' ? 'bite' : q.get('fish') === 'cast' ? 'cast' : null) : null,
     catchId: q.has('debug') && q.has('catch') ? (q.get('catch') ?? '') : null,
+    fishlog: q.has('debug') && (q.has('fishlog') || q.has('fishlogopen')),
+    fishlogOpen: q.has('debug') && q.has('fishlogopen') ? (q.get('fishlogopen') ?? '') : null,
+    fishzoo: q.has('debug') && q.has('fishzoo'),
     city: THEME_IDS.find((v) => v === q.get('city')) ?? null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
   };

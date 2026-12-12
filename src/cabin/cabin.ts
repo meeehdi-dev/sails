@@ -31,9 +31,11 @@ import {
   type CanvasTexture,
   type ShaderMaterial,
 } from 'three';
+import type { FishEntry } from '../fishing/log.ts';
 import type { Renderer } from '../render/renderer.ts';
 import { CABIN_LAYER } from '../render/toon.ts';
 import { chartTexture } from './chart.ts';
+import { createAquarium } from './aquarium.ts';
 import { createKit, type Kit, type Planks } from './kit.ts';
 import type { CabinItems } from './items.ts';
 import { G } from '../uniforms.ts';
@@ -46,10 +48,13 @@ export type CabinItemId =
   | 'chart'
   | 'settings'
   | 'credits'
+  | 'fishlog'
   | 'aquarium'
   | 'plant';
-/** What each cabin object does when picked. */
-export type CabinActions = Record<CabinItemId, () => void>;
+/** What each cabin object does when picked. The aquarium gets the species id of the fish that was tapped (none: the tank itself). */
+export type CabinActions = Record<Exclude<CabinItemId, 'aquarium'>, () => void> & {
+  aquarium: (species?: string) => void;
+};
 
 export interface Cabin {
   /** Eased 0 (closed) .. 1 (settled). The cabin draws while > 0. */
@@ -82,7 +87,13 @@ const _p = new Vector3(),
   _c = new Vector3();
 const _pose = new Object3D();
 
-export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, instant = false): Cabin {
+export function createCabin(
+  r: Renderer,
+  items: CabinItems,
+  act: CabinActions,
+  fishEntries: () => readonly FishEntry[],
+  instant = false,
+): Cabin {
   const kit: Kit = createKit();
   const root = new Group();
   root.visible = false;
@@ -104,6 +115,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, i
     cream: kit.mat(0xefe0b8),
     paper: kit.mat(0xf3e8c8),
     indigo: kit.mat(0x2b3a7a),
+    teal: kit.mat(0x2a6a6c),
     red: kit.mat(0xb23a2e),
     clay: kit.mat(0xc4673d),
     soil: kit.mat(0x3b2616),
@@ -114,6 +126,8 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, i
     sand: kit.mat(0xd9c28a),
     white: kit.mat(0xece6d6),
   };
+  mats.water.defines['TANK'] = '';
+  mats.water.uniforms['uNight'] = G.uStars;
   const glassPort = kit.glass(0xbfe2f2, 0.035),
     glassTank = kit.glass(0x8fd8e8, 0.1),
     glowMat = kit.glow();
@@ -292,6 +306,17 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, i
     put(b, box(0.035, 0.016, 0.34), mats.cream, -0.2, 0.074, 0, 0, 0, 0, 0);
     put(b, box(0.03, 0.01, 0.1), mats.red, 0.255, 0.04, 0.2, 0, 0, 0.2, 0);
   }
+  // the field guide to the sea's fish: a teal book standing against the wall, a fish on its cover
+  const fishlog = group(root, 'fishlog');
+  {
+    fishlog.position.set(0.55, DESK_TOP, -1.12);
+    fishlog.rotation.y = -0.25;
+    put(fishlog, box(0.4, 0.05, 0.3), mats.teal, 0, 0.025, 0);
+    put(fishlog, box(0.36, 0.036, 0.27), mats.paper, 0.012, 0.027, 0, 0, 0, 0, 0.003);
+    put(fishlog, box(0.38, 0.012, 0.28), mats.teal, 0, 0.056, 0, 0, 0, 0, 0.004);
+    put(fishlog, new SphereGeometry(0.05, 6, 4), mats.cream, 0.02, 0.07, 0.0, 0, 0, 0, 0.003).scale.set(1.5, 0.22, 0.8);
+    put(fishlog, box(0.06, 0.012, 0.03), mats.cream, -0.09, 0.07, 0, 0, 0.5, 0, 0.002);
+  }
   {
     const y = DESK_TOP;
     // a mug and a candle-less compass, just for life on the desk
@@ -356,8 +381,11 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, i
     for (const ly of [-0.1, -0.14, -0.18]) put(frame, box(0.19, 0.012, 0.005), mats.dark, 0, ly, 0.035, 0, 0, 0, 0);
   }
 
-  // --- aquarium placeholder (item, S15) ----------------------------------------------------------------------
+  // --- aquarium (item) ----------------------------------------------------------------------
   const aquarium = group(root, 'aquarium');
+  const tank = new Group();
+  const fishKit = kit.fish();
+  const fishTank = createAquarium(tank, { hx: 0.4, hy: 0.14, hz: 0.085 }, fishKit);
   {
     const x = 1.78,
       y = 0.1;
@@ -365,7 +393,12 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, i
     for (const sx of [-0.48, 0.48])
       put(aquarium, box(0.06, 0.2, 0.3), mats.beam, x + sx, y - 0.17, ROOM.back + 0.15, 0, 0, 0, 0.006);
     put(aquarium, box(0.96, 0.05, 0.3), mats.sand, x, y + 0.025, ROOM.back + 0.2, 0, 0, 0, 0.004);
-    put(aquarium, box(0.94, 0.38, 0.28), mats.water, x, y + 0.26, ROOM.back + 0.2, 0, 0, 0, 0);
+    // the water is a back panel and two sides (not a solid block), so the fish show through the glass
+    put(aquarium, box(0.94, 0.38, 0.02), mats.water, x, y + 0.26, ROOM.back + 0.07, 0, 0, 0, 0);
+    for (const sx of [-0.47, 0.47])
+      put(aquarium, box(0.02, 0.38, 0.28), mats.water, x + sx, y + 0.26, ROOM.back + 0.2, 0, 0, 0, 0);
+    tank.position.set(x, y + 0.27, ROOM.back + 0.2);
+    aquarium.add(tank);
     const gl = put(aquarium, new PlaneGeometry(1.0, 0.5), glassTank, x, y + 0.27, ROOM.back + 0.355, 0, 0, 0, 0);
     gl.renderOrder = 5;
     put(aquarium, box(1.04, 0.025, 0.34), mats.beam, x, y + 0.5, ROOM.back + 0.2, 0, 0, 0, 0.005);
@@ -398,10 +431,11 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, i
     ['chart', 'Map', 'map', chart, false],
     ['settings', 'Radio: settings and sound', 'settings', radio, false],
     ['credits', 'Credits', 'credits', frame, false],
-    ['aquarium', 'Aquarium', 'fish', aquarium, true],
+    ['fishlog', 'Fish of the sea', 'book', fishlog, false],
+    ['aquarium', 'Aquarium', 'fish', aquarium, false],
     ['plant', 'Plant', 'plant', plant, true],
   ];
-  for (const [id, label, icon, mesh, soon] of reg) items.add({ id, label, icon, mesh, soon, open: act[id] });
+  for (const [id, label, icon, mesh, soon] of reg) items.add({ id, label, icon, mesh, soon, open: () => act[id]() });
 
   // --- hover label + vignette (DOM) --------------------------------------------------------------------------
   const vignette = document.createElement('div');
@@ -443,12 +477,17 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, i
   });
 
   const canvas = r.gl.domElement;
+  let pickedFish: string | undefined;
   function pick(e: PointerEvent | MouseEvent): string | null {
+    pickedFish = undefined;
     if (!interactive) return null;
     _ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     ray.setFromCamera(_ndc, cam);
-    const hit = ray.intersectObjects(pickable(), true)[0];
+    const hits = ray.intersectObjects(pickable(), true),
+      hit = hits[0];
     if (!hit) return null;
+    // a fish behind the tank glass: the glass is nearer, so look through all the hits
+    pickedFish = hits.find((h) => h.object.userData['species'])?.object.userData['species'] as string | undefined;
     for (const it of items.list()) {
       for (let o: Object3D | null = hit.object; o; o = o.parent) if (o === it.mesh) return it.id;
     }
@@ -466,7 +505,8 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, i
   };
   const onClick = (e: MouseEvent): void => {
     const id = pick(e);
-    if (id) items.open(id);
+    if (id === 'aquarium' && pickedFish) act.aquarium(pickedFish);
+    else if (id) items.open(id);
   };
   // A focused list button keeps its highlight when the pointer leaves the canvas.
   const onLeave = (): void => {
@@ -497,6 +537,10 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, i
       else k += Math.sign(target - k) * Math.min(Math.abs(target - k), dt / EASE_S);
       const e = k * k * (3 - 2 * k);
       const vis = k > 0;
+      if (vis && !root.visible) {
+        fishTank.sync(fishEntries()); // the log may have changed while the cabin was closed
+        tank.traverse((o) => o.layers.set(CABIN_LAYER));
+      }
       root.visible = vis;
       const vOn = want && k > 0.2;
       if (vOn !== vigOn) {
@@ -513,6 +557,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, i
         placeLabel();
       }
       if (!vis) return;
+      fishTank.update(Math.min(dt, 0.05), T);
       rollNow = roll * 0.3;
       root.rotation.z = rollNow * 0.4;
       kit.shared.uAlpha.value = MathUtils.smoothstep(k, 0, 0.7);
@@ -581,6 +626,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, i
       root.traverse((o) => {
         if (o instanceof Mesh) o.geometry.dispose();
       });
+      fishTank.dispose();
       kit.dispose();
       for (const t of textures) t.dispose();
     },

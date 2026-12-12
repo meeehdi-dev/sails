@@ -9,9 +9,9 @@
  */
 import { layoutPages, type Page } from '../stamps/layout.ts';
 import type { StampView } from '../stamps/stamps.ts';
+import { createBookShell } from './bookshell.ts';
 import { el } from './shell.ts';
 import { fitNames, stampLabel, stampSvg } from './stamp-art.ts';
-import './stampbook.css';
 
 export type StampSound = 'stamp' | 'page-turn';
 export interface StampbookOptions {
@@ -51,30 +51,38 @@ const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').ma
 
 export function createStampbook(o: StampbookOptions): Stampbook {
   const fresh = new Set<string>(); // earned but not yet shown being stamped
-  let isOpen = false,
-    tab: Tab = 'stamps',
-    spread = 0,
+  let tab: Tab = 'stamps',
     pages: Page<StampView>[] = [],
-    opener: HTMLElement | null = null,
     turning = false;
   let timers: ReturnType<typeof setTimeout>[] = [];
   const later = (fn: () => void, ms: number): void => void timers.push(setTimeout(fn, ms));
 
-  const root = el('div', 'sb');
-  root.hidden = true;
-  const book = el('div', 'sb-book');
-  book.setAttribute('role', 'dialog');
-  book.setAttribute('aria-modal', 'true');
-  book.setAttribute('aria-label', 'Stampbook');
-  book.tabIndex = -1;
-  const spreadEl = el('div', 'sb-spread');
+  const shell = createBookShell({
+    label: 'Stampbook',
+    spreads: () => spreadCount(),
+    canOpen: () => o.canOpen(),
+    paint: (_i, l, r) => paint(l, r),
+    turn: (d) => turn(d),
+    keys: {
+      KeyB: (e) => {
+        if (!e.repeat) close();
+      },
+      ArrowLeft: () => tab === 'stamps' && turn(-1),
+      ArrowRight: () => tab === 'stamps' && turn(1),
+      ArrowUp: () => stepTab(-1),
+      ArrowDown: () => stepTab(1),
+    },
+    onChange(open) {
+      if (!open) {
+        clearTimers();
+        turning = false;
+      }
+      o.onChange?.(open);
+    },
+  });
+  const { book, spreadEl, live, prev, next } = shell;
   spreadEl.id = 'sb-panel';
   spreadEl.setAttribute('role', 'tabpanel');
-  const left = el('div', 'sb-page sb-left'),
-    right = el('div', 'sb-page sb-right');
-  spreadEl.append(left, right);
-  const live = el('p', 'sb-live');
-  live.setAttribute('aria-live', 'polite');
   const tabs = el('div', 'sb-tabs');
   tabs.setAttribute('role', 'tablist');
   tabs.setAttribute('aria-orientation', 'vertical');
@@ -89,28 +97,7 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     tabs.appendChild(b);
     tabBtns.set(t.id, b);
   }
-  const prev = el('button', 'sb-turn sb-prev', '‹'),
-    next = el('button', 'sb-turn sb-next', '›');
-  for (const [b, label, d] of [
-    [prev, 'Previous page', -1],
-    [next, 'Next page', 1],
-  ] as const) {
-    b.type = 'button';
-    b.setAttribute('aria-label', label);
-    b.addEventListener('click', () => turn(d));
-  }
-  const closeBtn = el('button', 'sb-close', 'close');
-  closeBtn.type = 'button';
-  closeBtn.setAttribute('aria-label', 'Close stampbook');
-  closeBtn.addEventListener('click', () => close());
-  book.append(spreadEl, prev, next, closeBtn);
   book.append(tabs);
-  root.append(book, live);
-  root.addEventListener('pointerdown', (e) => {
-    e.stopPropagation(); // the canvas below must not see these (camera drag, "click to start")
-    if (e.target === root) close();
-  });
-  document.body.appendChild(root);
 
   const spreadCount = (): number => (tab === 'stamps' ? Math.ceil(pages.length / 2) : 1);
 
@@ -168,14 +155,12 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     });
   }
 
-  function paint(): void {
+  const repaint = (): void => shell.repaint();
+  function paint(left: HTMLElement, right: HTMLElement): void {
+    const spread = shell.spread;
     left.replaceChildren(buildPage(spread * 2));
     right.replaceChildren(buildPage(spread * 2 + 1));
-    const n = spreadCount();
-    const multi = tab === 'stamps' && n > 1;
-    prev.hidden = next.hidden = !multi;
-    prev.disabled = spread <= 0;
-    next.disabled = spread >= n - 1;
+    prev.hidden = next.hidden = !(tab === 'stamps' && spreadCount() > 1);
     for (const [id, b] of tabBtns) {
       b.setAttribute('aria-selected', String(id === tab));
       b.tabIndex = id === tab ? 0 : -1;
@@ -197,12 +182,13 @@ export function createStampbook(o: StampbookOptions): Stampbook {
   }
 
   function turn(d: number): void {
-    const to = spread + d;
+    const spread = shell.spread,
+      to = spread + d;
     if (turning || to < 0 || to >= spreadCount()) return;
     o.play('page-turn');
     if (reduced()) {
-      spread = to;
-      paint();
+      shell.setSpread(to);
+      repaint();
       landNew();
       return;
     }
@@ -215,16 +201,16 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     const back = el('div', 'sb-page sb-leaf-face sb-leaf-back-face');
     const oldNear = buildPage(spread * 2 + (fwd ? 1 : 0));
     front.appendChild(oldNear);
-    spread = to;
-    back.appendChild(buildPage(spread * 2 + (fwd ? 0 : 1)));
-    (fwd ? right : left).replaceChildren(buildPage(spread * 2 + (fwd ? 1 : 0)));
+    shell.setSpread(to);
+    back.appendChild(buildPage(to * 2 + (fwd ? 0 : 1)));
+    (fwd ? shell.right : shell.left).replaceChildren(buildPage(to * 2 + (fwd ? 1 : 0)));
     leaf.append(front, back);
     spreadEl.appendChild(leaf);
     fitNames(spreadEl);
     requestAnimationFrame(() => leaf.classList.add('go'));
     later(() => {
       leaf.remove();
-      paint();
+      repaint();
       turning = false;
       landNew();
     }, TURN_MS);
@@ -235,99 +221,63 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     clearTimers();
     turning = false;
     tab = t;
-    spread = 0;
-    paint();
+    shell.setSpread(0);
+    repaint();
     o.play('page-turn');
     if (t === 'stamps') landNew();
   }
 
+  function stepTab(d: number): void {
+    const t = TABS[(TABS.findIndex((x) => x.id === tab) + d + TABS.length) % TABS.length]!;
+    setTab(t.id);
+    tabBtns.get(t.id)?.focus();
+  }
+
   function open(startPage?: number): void {
-    if (isOpen) return;
-    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    pages = layoutPages(o.getStamps());
-    tab = 'stamps';
-    turning = false;
-    // Land on the page holding the newest stamp earned this session, else the first with room (the blank one ahead if full).
-    const firstFresh = pages.findIndex((p) => p.some((s) => s && fresh.has(s.item.key)));
-    const room = pages.findIndex((p) => p.some((s) => s === null));
-    const page = startPage ?? (firstFresh >= 0 ? firstFresh : Math.max(0, room));
-    spread = Math.min(Math.floor(page / 2), spreadCount() - 1);
-    isOpen = true;
-    root.hidden = false;
-    paint();
-    root.classList.remove('on');
-    root.getBoundingClientRect(); // restart the fade
-    root.classList.add('on');
-    book.focus({ preventScroll: true });
-    o.onChange?.(true);
-    landNew();
+    shell.open(() => {
+      pages = layoutPages(o.getStamps());
+      tab = 'stamps';
+      turning = false;
+      // Land on the page holding the newest stamp earned this session, else the first with room (the blank one ahead if full).
+      const firstFresh = pages.findIndex((p) => p.some((s) => s && fresh.has(s.item.key)));
+      const room = pages.findIndex((p) => p.some((s) => s === null));
+      return Math.floor((startPage ?? (firstFresh >= 0 ? firstFresh : Math.max(0, room))) / 2);
+    });
+    if (shell.isOpen) landNew();
   }
+  const close = (): boolean => shell.close();
 
-  function close(): boolean {
-    if (!isOpen) return false;
-    isOpen = false;
-    clearTimers();
-    turning = false;
-    root.classList.remove('on');
-    root.hidden = true;
-    opener?.focus({ preventScroll: true });
-    o.onChange?.(false);
-    return true;
-  }
-
-  const focusables = (): HTMLElement[] =>
-    [...root.querySelectorAll<HTMLElement>('button')].filter(
-      (b) => !b.hidden && !(b as HTMLButtonElement).disabled && b.tabIndex >= 0,
-    );
-
+  // B opens from anywhere (closing is a shell key, so it works while the book has focus)
   const onKey = (e: KeyboardEvent): void => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-    if (!isOpen) {
-      if (e.code === 'KeyB' && !e.repeat && !typing && o.canOpen()) {
-        e.preventDefault();
-        open();
-      }
-      return;
-    }
-    const eat = (): void => {
+    if (
+      e.code === 'KeyB' &&
+      !e.repeat &&
+      !typing &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !shell.isOpen &&
+      o.canOpen()
+    ) {
       e.preventDefault();
-      e.stopImmediatePropagation();
-    };
-    if (e.code === 'Escape' || e.code === 'KeyB') {
-      eat();
-      if (!e.repeat) close();
-    } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-      eat();
-      if (tab === 'stamps') turn(e.code === 'ArrowRight' ? 1 : -1);
-    } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
-      eat();
-      const i = TABS.findIndex((t) => t.id === tab) + (e.code === 'ArrowDown' ? 1 : -1);
-      const t = TABS[(i + TABS.length) % TABS.length]!;
-      setTab(t.id);
-      tabBtns.get(t.id)?.focus();
-    } else if (e.code === 'Tab') {
-      // Always ours: the map's Tab toggle must not fire, and focus never leaves the book.
-      eat();
-      const f = focusables(),
-        i = f.indexOf(document.activeElement as HTMLElement);
-      f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
+      open();
     }
   };
   addEventListener('keydown', onKey, true);
 
   return {
     get isOpen() {
-      return isOpen;
+      return shell.isOpen;
     },
     open,
     close,
-    toggle: () => (isOpen ? close() : o.canOpen() && open()),
+    toggle: () => (shell.isOpen ? close() : o.canOpen() && open()),
     markNew: (key) => void fresh.add(key),
     destroy() {
       removeEventListener('keydown', onKey, true);
       clearTimers();
-      root.remove();
+      shell.destroy();
     },
   };
 }

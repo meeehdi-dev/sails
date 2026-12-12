@@ -1,5 +1,8 @@
 #include <color_pars_fragment>
 uniform vec2 uNoiseOff; uniform vec3 uColor,uEmissive; uniform float uFogMul,uCaus,uCausOn; varying vec3 vN; varying vec3 vW;
+#ifdef FISH
+varying float vGlow; uniform float uStars;
+#endif
 // Cartoony caustics: union of cell edges of two voronoi layers, hard 2-level threshold.
 float caus(vec2 p){
   float t=uTime;
@@ -21,6 +24,9 @@ void main(){
   base*=vColor.rgb;
 #endif
   vec3 col=base*lit+uEmissive;
+#ifdef FISH
+  col+=base*vGlow*uStars*1.1; // the accent colours glow at night
+#endif
   // wet sheen: upward faces (decks, sand) above the sea darken a little and mirror the sky in toon bands, plus a sun/moon glint band.
   // y < 40 covers the islands (~28 m) and keeps it off the clouds (60+ m) (same material).
   if(uWet>0.01 && n.y>0.7 && vW.y>0.05 && vW.y<40.0){
