@@ -2,6 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cityMusicGain,
+  makeWeatherGains,
+  thunderDelay,
+  weatherGains,
+  sailNear,
+  MAX_RAIN_GAIN,
+  RAIN_QUIET,
+  type WeatherMixIn,
   chatterGain,
   beachGain,
   createFlutter,
@@ -182,4 +189,65 @@ test('city curves: endpoints, monotone, smooth', () => {
       prev = v;
     }
   }
+});
+
+const wx = (o: Partial<WeatherMixIn> = {}): WeatherMixIn => ({
+  rain: 0,
+  drizzle: 0,
+  wet: 0,
+  night: 0,
+  near: 0.5,
+  quiet: false,
+  ...o,
+});
+
+test('weatherGains: silent in clear weather', () => {
+  assert.deepEqual(weatherGains(wx(), makeWeatherGains()), { canvas: 0, deck: 0, glass: 0, drizzle: 0, dripRate: 0 });
+});
+
+test('weatherGains: rain total is bounded, grows with rain, canvas leads near the sail', () => {
+  const g = (rain: number, near: number, night = 0) => weatherGains(wx({ rain, near, night }), makeWeatherGains());
+  const sum = (x: ReturnType<typeof g>) => x.canvas + x.deck + x.glass;
+  assert.ok(sum(g(1, 0.5, 1)) <= MAX_RAIN_GAIN + 1e-9);
+  for (const n of [0, 0.5, 1]) for (const nt of [0, 0.5, 1]) assert.ok(g(1, n, nt).deck >= 0);
+  assert.ok(sum(g(0.2, 0.5)) < sum(g(0.6, 0.5)));
+  const near = g(1, 1),
+    far = g(1, 0);
+  assert.ok(near.canvas > near.deck && near.canvas > near.glass);
+  assert.ok(far.deck > far.canvas);
+  assert.ok(g(1, 0.5, 1).glass > g(1, 0.5, 0).glass);
+  assert.ok(g(1, 0.5, 0).glass < g(1, 0.5, 0).canvas, 'glass stays a subtle touch');
+});
+
+test('weatherGains: quiet dips rain; drips only after the rain, following wet', () => {
+  const a = weatherGains(wx({ rain: 1 }), makeWeatherGains()),
+    q = weatherGains(wx({ rain: 1, quiet: true }), makeWeatherGains());
+  assert.ok(Math.abs(q.canvas / a.canvas - RAIN_QUIET) < 1e-9);
+  const d = (wet: number, rain = 0, drizzle = 0) =>
+    weatherGains(wx({ wet, rain, drizzle }), makeWeatherGains()).dripRate;
+  assert.equal(d(1, 1), 0);
+  assert.equal(d(1, 0, 1), 0);
+  assert.ok(d(1) > d(0.5) && d(0.5) > d(0.1) && d(0) === 0);
+});
+
+test('weatherGains: drizzle hisses on water; garbage inputs stay finite', () => {
+  const g = weatherGains(wx({ drizzle: 1 }), makeWeatherGains());
+  assert.ok(g.drizzle > 0 && g.canvas === 0);
+  const dz = (d: number) => weatherGains(wx({ drizzle: d }), makeWeatherGains()).drizzle;
+  assert.ok(dz(0.1) < dz(0.4) && dz(0.4) < dz(0.9));
+  const bad = weatherGains(wx({ rain: NaN, drizzle: Infinity, wet: -3, near: NaN, night: NaN }), makeWeatherGains());
+  for (const v of Object.values(bad)) assert.ok(Number.isFinite(v) && v >= 0);
+});
+
+test('thunderDelay: always a distant 4..11 s lag', () => {
+  for (let az = -Math.PI; az <= Math.PI; az += 0.05) {
+    const d = thunderDelay(az);
+    assert.ok(d >= 4 && d <= 11);
+  }
+});
+
+test('sailNear: 1 beside the boat, 0 far away', () => {
+  assert.equal(sailNear(0), 1);
+  assert.equal(sailNear(50), 0);
+  assert.ok(sailNear(7) > 0 && sailNear(7) < 1);
 });

@@ -2,6 +2,7 @@ import { catalog } from './assets/catalog.ts';
 import { ColorManagement, Vector3 } from 'three';
 import { createAmbience } from './audio/ambience.ts';
 import { createCityAudio } from './audio/city.ts';
+import { createWeatherAudio } from './audio/weather.ts';
 import { createAudio } from './audio/engine.ts';
 import { createMusicDirector, type MusicCommand, type MusicTrack } from './audio/music.ts';
 import { makeAudioState } from './audio/state.ts';
@@ -123,6 +124,7 @@ const audio = createAudio();
 const audioState = makeAudioState();
 const cityAudio = createCityAudio(audio);
 const ambience = createAmbience(audio, nearestIsland);
+const weatherAudio = createWeatherAudio(audio);
 islands.update(boat.x, boat.z, true);
 
 // Music: the director decides, the engine plays.
@@ -214,6 +216,7 @@ const unlock = (): void => {
     .unlock()
     .then(() => {
       ambience.start();
+      weatherAudio.start();
       startMusic();
       if (audio.graph()?.ctx.state === 'running') removeGestures();
     })
@@ -420,6 +423,18 @@ function frame(now: number): void {
   ambience.update(dt, boat, sky.env.lampFade, ox, oz, dropLvl);
   cityAudio.update(dt, boat.x, boat.z, ox, oz, sky.env.lampFade);
   const cp = r.camera.position;
+  weatherAudio.update(
+    dt,
+    world.worldSec,
+    seed,
+    weather,
+    sky.env.lampFade,
+    ambience.quiet,
+    cp.x,
+    cp.z,
+    boat.x - ox,
+    boat.z - oz,
+  );
   r.camera.getWorldDirection(fwd);
   audio.setListener(cp.x, cp.y, cp.z, fwd.x, fwd.y, fwd.z, r.camera.up.x, r.camera.up.y, r.camera.up.z);
 

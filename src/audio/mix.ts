@@ -238,3 +238,63 @@ export const cityMusicGain = (d: number): number => 1 - smooth(25, 110, d);
 export const chatterGain = (d: number): number => 1 - smooth(15, 80, d);
 /** Within this distance (m) of a city the game music hushes (a bit beyond where city music is audible). */
 export const HUSH_RANGE = 140;
+
+// --- weather beds (pure gain curves) -----------------------------------------------------------------
+/** Peak gain of the loudest rain bed (the loops sit at ~-28 LUFS; this lifts them to about -26). */
+export const MAX_RAIN_GAIN = 1.1;
+export const MAX_DRIZZLE_GAIN = 0.9;
+/** Rain dips by this factor in a quiet moment (drips and thunder thin out as well). */
+export const RAIN_QUIET = 0.6;
+/** Drips per second right after the rain stops (wet = 1). */
+export const DRIP_RATE_MAX = 1.6;
+
+export interface WeatherMixIn {
+  rain: number;
+  drizzle: number;
+  wet: number;
+  /** 0 (day) .. 1 (night, lamp on). */
+  night: number;
+  /** 0..1: the camera is close to the boat's sail (1) or far away (0). */
+  near: number;
+  quiet: boolean;
+}
+export interface WeatherGains {
+  canvas: number;
+  deck: number;
+  glass: number;
+  drizzle: number;
+  /** Drips per second (0 while it rains: the beds cover them). */
+  dripRate: number;
+}
+export const makeWeatherGains = (): WeatherGains => ({ canvas: 0, deck: 0, glass: 0, drizzle: 0, dripRate: 0 });
+
+/**
+ * Rain beds: the canvas dominates near the sail, the deck takes over from further away, and the glass is a subtle
+ * touch that grows with the lamp at night. Drizzle hisses on the water (a little more with rain). The sqrt makes
+ * light rain audible early; the shares sum to about 1 so the total stays under MAX_RAIN_GAIN.
+ */
+export function weatherGains(w: WeatherMixIn, out: WeatherGains): WeatherGains {
+  const rain = clamp(w.rain, 0, 1),
+    dz = clamp(w.drizzle, 0, 1),
+    near = clamp(w.near, 0, 1),
+    night = clamp(w.night, 0, 1),
+    wet = clamp(w.wet, 0, 1);
+  const q = w.quiet ? RAIN_QUIET : 1,
+    r = Math.sqrt(rain) * MAX_RAIN_GAIN * q;
+  const glass = 0.12 + 0.2 * night,
+    canvas = 0.25 + 0.4 * near,
+    deck = 1 - canvas - glass;
+  out.canvas = r * canvas;
+  out.deck = r * deck;
+  out.glass = r * glass;
+  out.drizzle = Math.min(1, Math.sqrt(dz) + 0.3 * rain) * MAX_DRIZZLE_GAIN * q * (0.7 + 0.3 * (1 - near));
+  out.dripRate =
+    DRIP_RATE_MAX * (w.quiet ? 0.4 : 1) * wet * wet * (1 - clamp(rain * 3, 0, 1)) * (1 - clamp(dz * 2, 0, 1));
+  return out;
+}
+
+/** Seconds a flash's thunder lags it (light vs sound): 4..11 s, from the bearing so it is stable and allocation-free. */
+export const thunderDelay = (az: number): number => 4 + 7 * (0.5 + 0.5 * Math.sin(az * 7.3 + 1.1));
+
+/** 1 with the camera next to the boat (the sail), smoothly 0 from 12 m away. */
+export const sailNear = (dist: number): number => 1 - smooth(3, 12, dist);
