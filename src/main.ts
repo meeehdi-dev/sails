@@ -6,7 +6,9 @@ import { createAudio } from './audio/engine.ts';
 import { createMusicDirector, type MusicCommand, type MusicTrack } from './audio/music.ts';
 import { makeAudioState } from './audio/state.ts';
 import { createBoat as createBoatModel } from './boat/model.ts';
+import { createDropDetector } from './boat/drop.ts';
 import { MAX_SPEED, createBoat, stepBoat } from './boat/physics.ts';
+import { createBowSpray } from './boat/spray.ts';
 import { createChaseCamera } from './camera.ts';
 import { DEFAULT_PITCH, createInput } from './input.ts';
 import { createOcean } from './ocean/ocean.ts';
@@ -74,6 +76,9 @@ const islands = createIslands(r.scene, origin, seed, WORLD_SPAWN, params.city);
 const model = createBoatModel(r.scene);
 const boat = createBoat(start.x, start.z, start.yaw);
 const wake = createWake();
+const drop = createDropDetector(),
+  bowSpray = createBowSpray(r.scene);
+let dropLvl = 0;
 const input = createInput(r.gl.domElement, params.pitch ?? DEFAULT_PITCH);
 if (params.dist !== null) input.camDist = params.dist; // ?dist=<m>: orbit distance
 input.orbitYaw = params.camyaw ?? 0; // ?camyaw=<rad>: fixed orbit for screenshots
@@ -267,6 +272,8 @@ function frame(now: number): void {
     boat.yawRate = 0;
   } // bob in place: heave/pitch/roll still run
   if (acc > STEP) acc = 0; // dropped frames: don't spiral
+  // bow vertical speed (bow is 2.2 m ahead); at rest a wave only laps the hull, so the splash scales with speed
+  dropLvl = drop.step(dt, boat.heaveV + boat.pitchV * 2.2) * (0.12 + 0.88 * Math.min(1, Math.abs(boat.speed) / 4)); // 4 m/s: a typical cruise
   islands.update(boat.x, boat.z); // no-op unless the boat changed cell
   if (live) {
     if (discoverySeed !== seed) {
@@ -302,6 +309,7 @@ function frame(now: number): void {
   pushWake(wake, boat.x, boat.z, boat.yaw, boat.speed, T);
   packWake(wake, T, ocean.wake, ox, oz);
   model.apply(boat, ox, oz);
+  bowSpray.update(dt, boat, dropLvl, ox, oz);
 
   // environment
   sky.update(clock.hour);
@@ -334,7 +342,7 @@ function frame(now: number): void {
   a.fx = -Math.sin(boat.yaw);
   a.fz = -Math.cos(boat.yaw);
   audio.update(a, dt);
-  ambience.update(dt, boat, sky.env.lampFade, ox, oz);
+  ambience.update(dt, boat, sky.env.lampFade, ox, oz, dropLvl);
   cityAudio.update(dt, boat.x, boat.z, ox, oz, sky.env.lampFade);
   const cp = r.camera.position;
   r.camera.getWorldDirection(fwd);

@@ -71,12 +71,18 @@ const BASE = {
   fish: 0.5,
   whale: 0.9,
   splash: 0.5,
+  drop: 1.4,
 } as const;
 /** Beach loops (the sea-*\/night-* recordings are beach recordings): emitters spread along the shoreline arc around the nearest shore point. */
 const BEACH_OFFSETS = [-60, 0, 60]; // metres along the shore from the nearest point
 const BEACH_EM_GAIN = 0.6; // 3 decorrelated sources at 0.6
 const BEACH_Y = 0.5;
 /** Bow splash / sail flutter placement (m): bow ahead of the centre, side jitter, mast height. */
+/** Boat splash samples, picked by ear (demo/splash-picker): the swirl for light splashes, the close-up splash for big ones. splash-big (a dive) is not a boat sound. */
+const SPLASH_LIGHT = 'splash-small-2',
+  SPLASH_HEAVY = 'splash-small-1',
+  /** Landing level (0..1) from which it sounds big. */
+  BIG_DROP = 0.35;
 const BOW = 2.2,
   BOW_SIDE = 0.8,
   SAIL_Y = 3.5;
@@ -131,7 +137,8 @@ function setPos(p: PannerNode, x: number, y: number, z: number, t: number, tc: n
 
 export interface Ambience {
   start(): void;
-  update(dt: number, boat: BoatState, night: number, ox: number, oz: number): void;
+  /** `drop` = 0..1 bow landing after falling off a wave (0 = none). */
+  update(dt: number, boat: BoatState, night: number, ox: number, oz: number, drop?: number): void;
   onWildlife(e: WildlifeEvent): void;
   /** In a quiet moment (also tells the music director). */
   readonly quiet: boolean;
@@ -165,7 +172,7 @@ export function createAmbience(
   const shoreNames = entries('shore_waves'),
     birdNames = entries('birds_day'),
     cicadaNames = entries('cicadas_night');
-  const oneShots = ['sail_flap', 'rope_creak', 'splash_small', 'splash_big', 'seagull', 'fish_jump', 'whale'];
+  const oneShots = ['sail_flap', 'rope_creak', 'splash_small', 'seagull', 'fish_jump', 'whale'];
 
   let g: Graph | null = null,
     started = false,
@@ -409,11 +416,15 @@ export function createAmbience(
     };
   }
 
+  /** One named sample (skipped until loaded). */
+  const playOne = (n: string, base: number, lvl: number, o: Omit<ShotOpts, 'gain'> = {}): void => {
+    const b = bufs.get(n);
+    if (b) shot(b, { ...o, gain: base * comp(n) * lvl, rate: (o.rate ?? 1) * (0.95 + rng() * 0.1) });
+  };
+  /** A random loaded sample of the category. */
   const play = (cat: string, base: number, lvl: number, o: Omit<ShotOpts, 'gain'> = {}): void => {
     const names = entries(cat).filter((n) => bufs.has(n));
-    if (!names.length) return;
-    const n = pick(names);
-    shot(bufs.get(n)!, { ...o, gain: base * comp(n) * lvl, rate: (o.rate ?? 1) * (0.95 + rng() * 0.1) });
+    if (names.length) playOne(pick(names), base, lvl, o);
   };
 
   /** Like play(), but only the soft cotton/rigging flap samples. */
@@ -640,7 +651,7 @@ export function createAmbience(
       rZ[k] = e.z;
       rS[k] = e.size;
     },
-    update(dt, boat, nightF, ox, oz) {
+    update(dt, boat, nightF, ox, oz, drop = 0) {
       const quiet = quietSched.update(dt);
       wasQuiet = quiet;
       const gr = audio.graph();
@@ -660,31 +671,42 @@ export function createAmbience(
       if (sl > 0) {
         // bow, slightly to a random side
         const side = (rng() - 0.5) * 2 * BOW_SIDE;
-        play('splash_small', BASE.splash, sl, {
+        playOne(SPLASH_LIGHT, BASE.splash, sl, {
           x: bx + fx * BOW - fz * side,
           y: 0,
           z: bz + fz * BOW + fx * side,
           ref: 4,
-          rate: 0.9 + rng() * 0.2,
+          rate: 0.85 + rng() * 0.3,
         });
       }
+      if (drop > 0)
+        // the boat's own landing: plays even in quiet moments; light falls sound smaller (higher pitch)
+        playOne(drop >= BIG_DROP ? SPLASH_HEAVY : SPLASH_LIGHT, BASE.drop, 0.15 + 0.85 * Math.sqrt(drop), {
+          x: bx + fx * BOW,
+          y: 0,
+          z: bz + fz * BOW,
+          ref: 8, // the camera sits ~6-10 m back: keep it present
+          rate: (1.25 - 0.3 * drop) * (0.85 + rng() * 0.3), // random pitch: no two splashes alike
+        });
       const fl = flutter.step(dt, sp, quiet);
       if (fl > 0) soft('sail_flap', BASE.flutter * fl, { x: bx + fx * 0.3, y: SAIL_Y, z: bz + fz * 0.3, ref: 4 });
       if (trig.rope) play('rope_creak', BASE.rope, 1, { x: bx, y: 2, z: bz, ref: 4 });
       if (trig.flap) play('sail_flap', BASE.flap, 1, { x: bx, y: 4, z: bz, ref: 4 });
       if (trig.small)
-        play('splash_small', BASE.small, 0.4 + 0.6 * trig.level, {
+        playOne(SPLASH_LIGHT, BASE.small, 0.4 + 0.6 * trig.level, {
           x: bx - Math.sin(boat.yaw) * 2,
           y: 0,
           z: bz - Math.cos(boat.yaw) * 2,
           ref: 4,
+          rate: 0.85 + rng() * 0.3,
         });
       if (trig.big)
-        play('splash_big', BASE.big, 0.5 + 0.5 * trig.level, {
+        playOne(SPLASH_HEAVY, BASE.big, 0.5 + 0.5 * trig.level, {
           x: bx - Math.sin(boat.yaw) * 2,
           y: 0,
           z: bz - Math.cos(boat.yaw) * 2,
           ref: 4,
+          rate: 0.88 + rng() * 0.24,
         });
       // wildlife events
       while (rTail < rHead) {

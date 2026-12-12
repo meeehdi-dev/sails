@@ -193,30 +193,42 @@ export function bindPoseModel(m: LoadedModel): LoadedModel {
 export interface Spray {
   /** Burst of `n` droplets at world (x,y,z); `size` scales the droplets and the speed. */
   splash(x: number, y: number, z: number, size: number): void;
+  /** One droplet: world position, velocity (m/s), life (s), size (m), gravity (m/s²). */
+  emit(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    life: number,
+    size: number,
+    g: number,
+  ): void;
   /** One upward whale-spout puff. */
   puff(x: number, y: number, z: number): void;
   update(dt: number, ox: number, oz: number): void;
   dispose(): void;
 }
 
-const N_SPRAY = 96;
 /** White cel-style droplets in ONE instanced draw call. */
-export function createSpray(scene: Scene): Spray {
+/** `surface(x, z)` (world): droplets die when they fall back below it. */
+export function createSpray(scene: Scene, n = 96, surface?: (x: number, z: number) => number): Spray {
   const geo = new IcosahedronGeometry(1, 0);
   const mat = toonMat(0xffffff, { emissive: 0x4a5a6a });
-  const im = new InstancedMesh(geo, mat, N_SPRAY);
+  const im = new InstancedMesh(geo, mat, n);
   im.frustumCulled = false;
   scene.add(im);
-  const px = new Float32Array(N_SPRAY),
-    py = new Float32Array(N_SPRAY),
-    pz = new Float32Array(N_SPRAY);
-  const vx = new Float32Array(N_SPRAY),
-    vy = new Float32Array(N_SPRAY),
-    vz = new Float32Array(N_SPRAY);
-  const age = new Float32Array(N_SPRAY).fill(1e9),
-    life = new Float32Array(N_SPRAY).fill(1),
-    sz = new Float32Array(N_SPRAY),
-    grav = new Float32Array(N_SPRAY);
+  const px = new Float32Array(n),
+    py = new Float32Array(n),
+    pz = new Float32Array(n);
+  const vx = new Float32Array(n),
+    vy = new Float32Array(n),
+    vz = new Float32Array(n);
+  const age = new Float32Array(n).fill(1e9),
+    life = new Float32Array(n).fill(1),
+    sz = new Float32Array(n),
+    grav = new Float32Array(n);
   let next = 0;
   function add(
     x: number,
@@ -230,7 +242,7 @@ export function createSpray(scene: Scene): Spray {
     g: number,
   ): void {
     const i = next;
-    next = (next + 1) % N_SPRAY;
+    next = (next + 1) % n;
     px[i] = x;
     py[i] = y;
     pz[i] = z;
@@ -243,9 +255,10 @@ export function createSpray(scene: Scene): Spray {
     grav[i] = g;
   }
   return {
+    emit: add,
     splash(x, y, z, size) {
-      const n = Math.round(clamp(4 + size * 3, 4, 14));
-      for (let k = 0; k < n; k++) {
+      const cnt = Math.round(clamp(4 + size * 3, 4, 14));
+      for (let k = 0; k < cnt; k++) {
         const a = Math.random() * TAU,
           sp = (0.6 + Math.random()) * (0.8 + size * 0.5);
         add(
@@ -275,7 +288,7 @@ export function createSpray(scene: Scene): Spray {
       );
     },
     update(dt, ox, oz) {
-      for (let i = 0; i < N_SPRAY; i++) {
+      for (let i = 0; i < n; i++) {
         let s = 1e-5;
         if (age[i]! < life[i]!) {
           age[i]! += dt;
@@ -283,6 +296,7 @@ export function createSpray(scene: Scene): Spray {
           px[i]! += vx[i]! * dt;
           py[i]! += vy[i]! * dt;
           pz[i]! += vz[i]! * dt;
+          if (surface && vy[i]! < 0 && py[i]! < surface(px[i]!, pz[i]!)) age[i] = life[i]!;
           const u = age[i]! / life[i]!;
           s = Math.max(1e-5, sz[i]! * Math.sin(Math.PI * Math.min(1, Math.pow(u, 0.6))));
         }
