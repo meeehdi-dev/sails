@@ -5,7 +5,7 @@
  * - `unlock()`: call from the start click/keypress (user gesture). Idempotent; creates + resumes the context.
  * - `update(state, dt)`: every frame, after the sim step. No-op until unlocked. Allocation-free.
  * - `setListener(...)`: every frame, from the camera (position, forward, up).
- * - `setPaused(p)`: pause menu. The world stays alive: ambience/sfx are muffled, music fades out (and back in on resume).
+ * - `setPaused(p)`: pause menu. The world stays alive: ambience/sfx are muffled and quieter, music fades out (and back in on resume).
  * - `setVolumes({master, ambience, sfx, music})`: 0..1 each, from settings, whenever they change (also fine before unlock).
  * - Music: `playMusic(url, fadeIn)` / `fadeOutMusic(sec)` / `onMusicEnded(cb)` (cb fires on end or error). No-op before unlock.
  */
@@ -65,6 +65,7 @@ const curve = (v: number): number => {
 };
 const TC = 0.05;
 const MUFFLE_HZ = 500,
+  MUFFLE_GAIN = 0.5,
   OPEN_HZ = 20000,
   PAUSE_FADE = 1.5,
   RESUME_FADE = 2.5;
@@ -72,7 +73,7 @@ const MUFFLE_HZ = 500,
 export function createAudio(): AudioEngine {
   let ctx: AudioContext | null = null;
   let master: GainNode, ambience: GainNode, sfx: GainNode, music: GainNode;
-  let muffle: BiquadFilterNode, musicPause: GainNode;
+  let muffle: BiquadFilterNode, muffleGain: GainNode, musicPause: GainNode;
   let paused = false,
     pauseTimer = 0;
   let musicEl: HTMLAudioElement | null = null,
@@ -108,16 +109,19 @@ export function createAudio(): AudioEngine {
     comp.ratio.value = 3;
     comp.attack.value = 0.02;
     comp.release.value = 0.3;
-    // pause: ambience + sfx go through a low-pass, music through a fade gain
+    // pause: ambience + sfx go through a low-pass and a duck gain, music through a fade gain
     muffle = c.createBiquadFilter();
     muffle.type = 'lowpass';
     muffle.Q.value = 0.5;
     muffle.frequency.value = paused ? MUFFLE_HZ : OPEN_HZ;
+    muffleGain = c.createGain();
+    muffleGain.gain.value = paused ? MUFFLE_GAIN : 1;
     musicPause = c.createGain();
     musicPause.gain.value = paused ? 0 : 1;
     ambience.connect(muffle);
     sfx.connect(muffle);
-    muffle.connect(master);
+    muffle.connect(muffleGain);
+    muffleGain.connect(master);
     music.connect(musicPause);
     musicPause.connect(master);
     master.connect(comp);
@@ -185,6 +189,8 @@ export function createAudio(): AudioEngine {
         g = musicPause.gain;
       muffle.frequency.cancelScheduledValues(t);
       muffle.frequency.setTargetAtTime(p ? MUFFLE_HZ : OPEN_HZ, t, 0.3);
+      muffleGain.gain.cancelScheduledValues(t);
+      muffleGain.gain.setTargetAtTime(p ? MUFFLE_GAIN : 1, t, 0.3);
       g.cancelScheduledValues(t);
       g.setValueAtTime(g.value, t);
       g.linearRampToValueAtTime(p ? 0 : 1, t + (p ? PAUSE_FADE : RESUME_FADE));
