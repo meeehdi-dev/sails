@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  cityMusicGain,
+  chatterGain,
   beachGain,
   createFlutter,
   createSplashes,
@@ -160,4 +162,24 @@ test('flutter: none when slow or quiet, more often when fast', () => {
   assert.equal(count(0, false), 0);
   assert.equal(count(1, true), 0);
   assert.ok(count(1, false) > count(0.3, false));
+});
+
+test('city curves: endpoints, monotone, smooth', () => {
+  const cases: [(d: number) => number, number, number, number][] = [
+    [cityMusicGain, 25, 110, -1],
+    [chatterGain, 15, 80, -1],
+  ];
+  for (const [f, a, b, dir] of cases) {
+    assert.equal(f(dir < 0 ? a : a), dir < 0 ? 1 : 0);
+    assert.equal(f(dir < 0 ? b : b), dir < 0 ? 0 : 1);
+    assert.equal(f(0), dir < 0 ? 1 : 0);
+    assert.equal(f(1e5), dir < 0 ? 0 : 1);
+    assert.ok(Math.abs(f((a + b) / 2) - 0.5) < 1e-9);
+    let prev = f(0);
+    for (let d = 0; d <= 400; d += 5) {
+      const v = f(d);
+      assert.ok(dir < 0 ? v <= prev + 1e-12 : v >= prev - 1e-12);
+      prev = v;
+    }
+  }
 });

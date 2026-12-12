@@ -30,10 +30,16 @@ export interface MusicEntry {
   author: string;
   durationSec: number;
 }
+/** City audio: music per theme id (never in `music`, so the game director can't pick it) + crowd-chatter loops. */
+export interface TownAudio {
+  music: Record<string, string>;
+  chatter: { day: string[]; evening: string };
+}
 export interface Catalog {
   models: Record<string, ModelEntry>;
   audio: Record<string, AudioEntry>;
   music: MusicEntry[];
+  town: TownAudio;
 }
 export interface Credit {
   kind: 'model' | 'sound' | 'music';

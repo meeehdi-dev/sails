@@ -229,3 +229,12 @@ export function createQuiet(rng: () => number): Quiet {
     },
   };
 }
+
+// --- cities (d = distance from the boat to the city shore, m) ---------------------------------------
+/** Audible range follows visibility (fog exp2 0.011: ~70% fogged at 100 m). */
+/** City music gain: full within 25 m, smoothly 0 at 110 m. */
+export const cityMusicGain = (d: number): number => 1 - smooth(25, 110, d);
+/** Crowd chatter gain: full within 15 m, smoothly 0 at 80 m. */
+export const chatterGain = (d: number): number => 1 - smooth(15, 80, d);
+/** Within this distance (m) of a city the game music hushes (a bit beyond where city music is audible). */
+export const HUSH_RANGE = 140;

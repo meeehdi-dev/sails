@@ -62,5 +62,9 @@
     "iridescent-deep",
     "daylight-stinger",
     "new-town-stinger"
-  ]
+  ],
+  "town": {
+    "music": ["town-sakura-ishikari-lore", "town-puerto-bossa-antigua", "town-celtic-galway", "town-qasr-desert-city", "town-neon-chill-wave", "town-kyklades-greko-sketch", "town-motu-tiki-bar-mixer", "town-cogworth-gaslamp-funworks", "town-lagoon-bushwick-tarantella", "town-sahel-kumasi-groove", "town-mossbottom-fairytale-waltz", "town-fjord-viking-march"],
+    "chatter": ["town_chatter/822917", "town_chatter/704777", "town_chatter/752092"]
+  }
 }

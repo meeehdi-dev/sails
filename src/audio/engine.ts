@@ -47,7 +47,7 @@ export interface AudioEngine {
   ): void;
   loadBuffer(url: string): Promise<AudioBuffer>;
   /** The live context + buses once unlocked (null before): lets ambience.ts build its own panned/filtered graphs. */
-  graph(): { ctx: AudioContext; ambience: GainNode; sfx: GainNode } | null;
+  graph(): { ctx: AudioContext; ambience: GainNode; sfx: GainNode; music: GainNode } | null;
   /** Fire-and-forget; spatialized if x/y/z given. */
   playOneShot(buffer: AudioBuffer, opts?: SoundOpts): void;
   /** Returns a stop function. */
@@ -75,7 +75,7 @@ export function createAudio(): AudioEngine {
   let fadeTimer = 0;
   let musicLive = false; // a track is loaded and not yet reported as ended
   let layers: Layers | null = null;
-  let vols: Volumes = { master: 0.5, ambience: 1, sfx: 1, music: 0.2 };
+  let vols: Volumes = { master: 0.5, ambience: 1, sfx: 1, music: 1 };
   let wantSuspended = false;
 
   function applyVolumes(): void {
@@ -234,7 +234,7 @@ export function createAudio(): AudioEngine {
       musicCb = cb;
     },
     graph() {
-      return ctx ? { ctx, ambience, sfx } : null;
+      return ctx ? { ctx, ambience, sfx, music } : null;
     },
     async loadBuffer(url) {
       const res = await fetch(url);

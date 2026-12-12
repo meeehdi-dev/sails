@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  FADE_OUT,
+  SILENCE,
   START_FADE_IN,
   createMusicDirector,
   moodForHour,
@@ -159,3 +161,23 @@ test('start(): immediate track for the hour with a 6 s fade-in, random across se
   assert.ok((f?.type === 'play' && f.track.mood === 'day') || (f?.type === 'play' && f.track.mood === 'ambient'));
   assert.equal(createMusicDirector([], seeded(1)).start(0, 12), null);
 });
+
+test('hush: fades out a playing track, no start, stinger refused, fresh silence after leaving', () => {
+  const d = createMusicDirector(TRACKS, seeded(4));
+  assert.equal(d.start(0, 12)?.type, 'play');
+  assert.deepEqual(d.update(10, 12, false, true), { type: 'fadeOut', duration: FADE_OUT });
+  assert.equal(d.update(11, 12, false, true), null); // only once
+  d.onEnded();
+  assert.equal(d.stinger('whale', 20), null); // hushed
+  assert.equal(run1(d, 20, 400, true), 0); // never starts while hushed
+  assert.equal(d.update(400, 12, false, false), null); // just left: waits
+  let first = -1;
+  for (let t = 401; t < 1000 && first < 0; t++) if (d.update(t, 12, false, false)?.type === 'play') first = t;
+  assert.ok(first >= 400 + SILENCE[0], `started at ${first}`);
+  assert.ok(first <= 400 + SILENCE[1] + 1);
+});
+function run1(d: ReturnType<typeof createMusicDirector>, from: number, to: number, hush: boolean): number {
+  let n = 0;
+  for (let t = from; t < to; t++) if (d.update(t, 12, false, hush)) n++;
+  return n;
+}

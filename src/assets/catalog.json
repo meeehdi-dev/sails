@@ -438,33 +438,6 @@
     }
   },
   "audio": {
-    "sea-2": {
-      "url": "/assets/audio/amb/sea-2.m4a",
-      "category": "sea_ambience",
-      "loop": true,
-      "gain": 1,
-      "durationSec": 60,
-      "title": "220729_2071_FR_CalmBeach.wav",
-      "source": "sea_ambience/647587"
-    },
-    "sea-3": {
-      "url": "/assets/audio/amb/sea-3.m4a",
-      "category": "sea_ambience",
-      "loop": true,
-      "gain": 1,
-      "durationSec": 60,
-      "title": "250815_034144_PH_Calm_sea_at_night",
-      "source": "sea_ambience/836484"
-    },
-    "sea-1": {
-      "url": "/assets/audio/amb/sea-1.m4a",
-      "category": "sea_ambience",
-      "loop": true,
-      "gain": 1,
-      "durationSec": 60,
-      "title": "SandBeach NightAmbience NL Dishoek 01 170506_1131.wav",
-      "source": "sea_ambience/572030"
-    },
     "shore-1": {
       "url": "/assets/audio/amb/shore-1.m4a",
       "category": "shore_waves",
@@ -492,6 +465,24 @@
       "title": "WATRSplsh-Samsung Galaxy Smartphone, CU_Water, Splash, Small_Nicholas Judy_TDC",
       "source": "splash_small/814847"
     },
+    "sea-3": {
+      "url": "/assets/audio/amb/sea-3.m4a",
+      "category": "sea_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "250815_034144_PH_Calm_sea_at_night",
+      "source": "sea_ambience/836484"
+    },
+    "sea-1": {
+      "url": "/assets/audio/amb/sea-1.m4a",
+      "category": "sea_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "SandBeach NightAmbience NL Dishoek 01 170506_1131.wav",
+      "source": "sea_ambience/572030"
+    },
     "splash-small-2": {
       "url": "/assets/audio/sfx/splash-small-2.m4a",
       "category": "splash_small",
@@ -500,24 +491,6 @@
       "durationSec": 2.1,
       "title": "Water Swirl, Small, 4.wav",
       "source": "splash_small/398722"
-    },
-    "splash-big": {
-      "url": "/assets/audio/sfx/splash-big.m4a",
-      "category": "splash_big",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 3.1,
-      "title": "WATRSplsh_Water Splash, Big, Dive Into Water, Person or Animal_Nicholas Judy_TDC",
-      "source": "splash_big/811439"
-    },
-    "sail-flap-3-1": {
-      "url": "/assets/audio/sfx/sail-flap-3-1.m4a",
-      "category": "sail_flap",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 2.36,
-      "title": "Yacht Rigging.wav",
-      "source": "sail_flap/613857"
     },
     "sail-flap-1": {
       "url": "/assets/audio/sfx/sail-flap-1.m4a",
@@ -528,23 +501,32 @@
       "title": "Parachute.wav",
       "source": "sail_flap/72853"
     },
-    "sail-flap-2-1": {
-      "url": "/assets/audio/sfx/sail-flap-2-1.m4a",
+    "splash-big": {
+      "url": "/assets/audio/sfx/splash-big.m4a",
+      "category": "splash_big",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 3.1,
+      "title": "WATRSplsh_Water Splash, Big, Dive Into Water, Person or Animal_Nicholas Judy_TDC",
+      "source": "splash_big/811439"
+    },
+    "sea-2": {
+      "url": "/assets/audio/amb/sea-2.m4a",
+      "category": "sea_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "220729_2071_FR_CalmBeach.wav",
+      "source": "sea_ambience/647587"
+    },
+    "sail-flap-3-1": {
+      "url": "/assets/audio/sfx/sail-flap-3-1.m4a",
       "category": "sail_flap",
       "loop": false,
       "gain": 1,
       "durationSec": 2.36,
-      "title": "Cotton Flapping.wav",
-      "source": "sail_flap/80079"
-    },
-    "rope-creak-a-1": {
-      "url": "/assets/audio/sfx/rope-creak-a-1.m4a",
-      "category": "rope_creak",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 2.36,
-      "title": "tie the boat.wav",
-      "source": "rope_creak/15553"
+      "title": "Yacht Rigging.wav",
+      "source": "sail_flap/613857"
     },
     "sail-flap-3-2": {
       "url": "/assets/audio/sfx/sail-flap-3-2.m4a",
@@ -555,32 +537,23 @@
       "title": "Yacht Rigging.wav",
       "source": "sail_flap/613857"
     },
-    "rope-creak-b-1": {
-      "url": "/assets/audio/sfx/rope-creak-b-1.m4a",
-      "category": "rope_creak",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 2.36,
-      "title": "Sailing - Tightening Sheet",
-      "source": "rope_creak/645973"
-    },
-    "sail-flap-2-2": {
-      "url": "/assets/audio/sfx/sail-flap-2-2.m4a",
-      "category": "sail_flap",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 2.36,
-      "title": "Cotton Flapping.wav",
-      "source": "sail_flap/80079"
-    },
-    "rope-creak-a-2": {
-      "url": "/assets/audio/sfx/rope-creak-a-2.m4a",
+    "rope-creak-a-1": {
+      "url": "/assets/audio/sfx/rope-creak-a-1.m4a",
       "category": "rope_creak",
       "loop": false,
       "gain": 1,
       "durationSec": 2.36,
       "title": "tie the boat.wav",
       "source": "rope_creak/15553"
+    },
+    "sail-flap-2-1": {
+      "url": "/assets/audio/sfx/sail-flap-2-1.m4a",
+      "category": "sail_flap",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Cotton Flapping.wav",
+      "source": "sail_flap/80079"
     },
     "sail-flap-3-3": {
       "url": "/assets/audio/sfx/sail-flap-3-3.m4a",
@@ -591,17 +564,17 @@
       "title": "Yacht Rigging.wav",
       "source": "sail_flap/613857"
     },
-    "rope-creak-b-2": {
-      "url": "/assets/audio/sfx/rope-creak-b-2.m4a",
+    "rope-creak-a-2": {
+      "url": "/assets/audio/sfx/rope-creak-a-2.m4a",
       "category": "rope_creak",
       "loop": false,
       "gain": 1,
       "durationSec": 2.36,
-      "title": "Sailing - Tightening Sheet",
-      "source": "rope_creak/645973"
+      "title": "tie the boat.wav",
+      "source": "rope_creak/15553"
     },
-    "sail-flap-2-3": {
-      "url": "/assets/audio/sfx/sail-flap-2-3.m4a",
+    "sail-flap-2-2": {
+      "url": "/assets/audio/sfx/sail-flap-2-2.m4a",
       "category": "sail_flap",
       "loop": false,
       "gain": 1,
@@ -618,14 +591,14 @@
       "title": "tie the boat.wav",
       "source": "rope_creak/15553"
     },
-    "rope-creak-b-3": {
-      "url": "/assets/audio/sfx/rope-creak-b-3.m4a",
-      "category": "rope_creak",
+    "sail-flap-2-3": {
+      "url": "/assets/audio/sfx/sail-flap-2-3.m4a",
+      "category": "sail_flap",
       "loop": false,
       "gain": 1,
       "durationSec": 2.36,
-      "title": "Sailing - Tightening Sheet",
-      "source": "rope_creak/645973"
+      "title": "Cotton Flapping.wav",
+      "source": "sail_flap/80079"
     },
     "sail-flap-2-4": {
       "url": "/assets/audio/sfx/sail-flap-2-4.m4a",
@@ -645,6 +618,15 @@
       "title": "Stretch Cable Rope 5",
       "source": "rope_creak/836197"
     },
+    "rope-creak-b-1": {
+      "url": "/assets/audio/sfx/rope-creak-b-1.m4a",
+      "category": "rope_creak",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Sailing - Tightening Sheet",
+      "source": "rope_creak/645973"
+    },
     "seagull": {
       "url": "/assets/audio/sfx/seagull.m4a",
       "category": "seagull",
@@ -654,14 +636,23 @@
       "title": "Seabird Screech",
       "source": "seagull/463035"
     },
-    "fish-jump": {
-      "url": "/assets/audio/sfx/fish-jump.m4a",
-      "category": "fish_jump",
+    "rope-creak-b-2": {
+      "url": "/assets/audio/sfx/rope-creak-b-2.m4a",
+      "category": "rope_creak",
       "loop": false,
       "gain": 1,
-      "durationSec": 9.4,
-      "title": "Trout splashing after being caught",
-      "source": "fish_jump/592784"
+      "durationSec": 2.36,
+      "title": "Sailing - Tightening Sheet",
+      "source": "rope_creak/645973"
+    },
+    "rope-creak-b-3": {
+      "url": "/assets/audio/sfx/rope-creak-b-3.m4a",
+      "category": "rope_creak",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Sailing - Tightening Sheet",
+      "source": "rope_creak/645973"
     },
     "rope-creak-b-4": {
       "url": "/assets/audio/sfx/rope-creak-b-4.m4a",
@@ -672,14 +663,14 @@
       "title": "Sailing - Tightening Sheet",
       "source": "rope_creak/645973"
     },
-    "birds-1": {
-      "url": "/assets/audio/amb/birds-1.m4a",
-      "category": "birds_day",
-      "loop": true,
+    "fish-jump": {
+      "url": "/assets/audio/sfx/fish-jump.m4a",
+      "category": "fish_jump",
+      "loop": false,
       "gain": 1,
-      "durationSec": 45,
-      "title": "birds_of_madeira_river.WAV",
-      "source": "birds_day/659685"
+      "durationSec": 9.4,
+      "title": "Trout splashing after being caught",
+      "source": "fish_jump/592784"
     },
     "birds-2": {
       "url": "/assets/audio/amb/birds-2.m4a",
@@ -690,6 +681,15 @@
       "title": "Exotic Birds sound",
       "source": "birds_day/423804"
     },
+    "birds-1": {
+      "url": "/assets/audio/amb/birds-1.m4a",
+      "category": "birds_day",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 45,
+      "title": "birds_of_madeira_river.WAV",
+      "source": "birds_day/659685"
+    },
     "birds-3": {
       "url": "/assets/audio/amb/birds-3.m4a",
       "category": "birds_day",
@@ -698,24 +698,6 @@
       "durationSec": 45,
       "title": "amazon_birds.WAV",
       "source": "birds_day/658098"
-    },
-    "night-2": {
-      "url": "/assets/audio/amb/night-2.m4a",
-      "category": "night_ambience",
-      "loop": true,
-      "gain": 1,
-      "durationSec": 60,
-      "title": "250814_210715_PH_Masasa_beach_at_night",
-      "source": "night_ambience/836178"
-    },
-    "night-1": {
-      "url": "/assets/audio/amb/night-1.m4a",
-      "category": "night_ambience",
-      "loop": true,
-      "gain": 1,
-      "durationSec": 60,
-      "title": "250815_034144_PH_Calm_sea_at_night",
-      "source": "night_ambience/836484"
     },
     "cicadas": {
       "url": "/assets/audio/amb/cicadas.m4a",
@@ -726,6 +708,15 @@
       "title": "Night_Crickets_1Car_Pass_Amb_Ext.wav",
       "source": "cicadas_night/410546"
     },
+    "night-1": {
+      "url": "/assets/audio/amb/night-1.m4a",
+      "category": "night_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "250815_034144_PH_Calm_sea_at_night",
+      "source": "night_ambience/836484"
+    },
     "whale-1": {
       "url": "/assets/audio/sfx/whale-1.m4a",
       "category": "whale",
@@ -734,15 +725,6 @@
       "durationSec": 7.1,
       "title": "CD_LUMIERE_006FX_Whale_1.wav",
       "source": "whale/706246"
-    },
-    "night-3": {
-      "url": "/assets/audio/amb/night-3.m4a",
-      "category": "night_ambience",
-      "loop": true,
-      "gain": 1,
-      "durationSec": 60,
-      "title": "250814_212123_PH_Masasa_beach_at_night_binaural",
-      "source": "night_ambience/836384"
     },
     "night-4": {
       "url": "/assets/audio/amb/night-4.m4a",
@@ -753,6 +735,15 @@
       "title": "Ocean Waves Loop - Night",
       "source": "night_ambience/586116"
     },
+    "night-2": {
+      "url": "/assets/audio/amb/night-2.m4a",
+      "category": "night_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "250814_210715_PH_Masasa_beach_at_night",
+      "source": "night_ambience/836178"
+    },
     "whale-2": {
       "url": "/assets/audio/sfx/whale-2.m4a",
       "category": "whale",
@@ -761,6 +752,15 @@
       "durationSec": 9.5,
       "title": "CD_LUMIERE_007FX_Whale_2.wav",
       "source": "whale/706332"
+    },
+    "night-3": {
+      "url": "/assets/audio/amb/night-3.m4a",
+      "category": "night_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "250814_212123_PH_Masasa_beach_at_night_binaural",
+      "source": "night_ambience/836384"
     }
   },
   "music": [
@@ -852,5 +852,25 @@
       "author": "SterlingRay",
       "durationSec": 18.42
     }
-  ]
+  ],
+  "town": {
+    "music": {
+      "sakura": "/assets/audio/town/sakura.m4a",
+      "puerto": "/assets/audio/town/puerto.m4a",
+      "celtic": "/assets/audio/town/celtic.m4a",
+      "qasr": "/assets/audio/town/qasr.m4a",
+      "neon": "/assets/audio/town/neon.m4a",
+      "kyklades": "/assets/audio/town/kyklades.m4a",
+      "motu": "/assets/audio/town/motu.m4a",
+      "cogworth": "/assets/audio/town/cogworth.m4a",
+      "lagoon": "/assets/audio/town/lagoon.m4a",
+      "sahel": "/assets/audio/town/sahel.m4a",
+      "mossbottom": "/assets/audio/town/mossbottom.m4a",
+      "fjord": "/assets/audio/town/fjord.m4a"
+    },
+    "chatter": {
+      "day": ["/assets/audio/town/chatter-822917.m4a", "/assets/audio/town/chatter-704777.m4a"],
+      "evening": "/assets/audio/town/chatter-752092.m4a"
+    }
+  }
 }

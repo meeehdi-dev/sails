@@ -1,6 +1,7 @@
 import { catalog } from './assets/catalog.ts';
 import { ColorManagement, Vector3 } from 'three';
 import { createAmbience } from './audio/ambience.ts';
+import { createCityAudio } from './audio/city.ts';
 import { createAudio } from './audio/engine.ts';
 import { createMusicDirector, type MusicCommand, type MusicTrack } from './audio/music.ts';
 import { makeAudioState } from './audio/state.ts';
@@ -18,12 +19,15 @@ import { createAutosave, loadSave, writeSave } from './save.ts';
 import type { Settings } from './settings.ts';
 import { createSky } from './sky/sky.ts';
 import { createDebugUI } from './ui/debug.ts';
+import { createDiscovery, REARM_DIST } from './world/discovery.ts';
+import { loadDiscovered, markDiscovered } from './discovered.ts';
 import { createShell } from './ui/shell.ts';
 import { G, NOISE_PERIOD, TIME_PERIOD } from './uniforms.ts';
 import { createIslands } from './world/islands.ts';
-import { liveIslands, nearestIsland } from './world/query.ts';
+import { liveIslands, nearestCity, nearestIsland, type NearestCity } from './world/query.ts';
 import { createWildlife, type Wildlife } from './wildlife/wildlife.ts';
 import { parseSpecies } from './wildlife/spawn.ts';
+import { THEMES } from './world/themes.ts';
 import { createOrigin, rebase, recenter, type Shift } from './world/origin.ts';
 import { applySnapshot, bindSession, getSnapshot } from './world/session.ts';
 import { WORLD_SPAWN, type WorldSnapshot } from './world/state.ts';
@@ -76,6 +80,7 @@ const clock = { hour: start.hour, auto: params.hour === null };
 const ui = createDebugUI(params.debug, clock, input, r);
 const audio = createAudio();
 const audioState = makeAudioState();
+const cityAudio = createCityAudio(audio);
 const ambience = createAmbience(audio, nearestIsland);
 islands.update(boat.x, boat.z, true);
 
@@ -177,6 +182,10 @@ const removeGestures = (): void => {
 };
 for (const e of GESTURES) window.addEventListener(e, unlock, true);
 
+const discovery = createDiscovery();
+const nearCity = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
+let discoverySeed = -1;
+
 const shell = createShell({
   initialSettings: settings,
   hasSave: save.world !== null,
@@ -194,9 +203,11 @@ const shell = createShell({
   onPause() {
     autosave.flush();
     audio.suspend();
+    cityAudio.suspend();
   },
   onResume() {
     audio.resume();
+    cityAudio.resume();
   },
   onSettingsChange(s) {
     settings = s;
@@ -230,7 +241,7 @@ function frame(now: number): void {
     musicT += dt;
     if (musicT >= musicNext) {
       musicNext = musicT + 1;
-      runMusic(music.update(musicT, clock.hour, ambience.quiet));
+      runMusic(music.update(musicT, clock.hour, ambience.quiet, cityAudio.near));
     }
   }
   if (playing && clock.auto) clock.hour = (clock.hour + (dt * 24) / DAY_SECONDS) % 24;
@@ -259,6 +270,18 @@ function frame(now: number): void {
     acc = 0;
   } // keep the sim clock in step with the animated waves
   islands.update(boat.x, boat.z); // no-op unless the boat changed cell
+  if (playing) {
+    if (discoverySeed !== seed) {
+      discoverySeed = seed;
+      discovery.reset(loadDiscovered(seed));
+    }
+    const ev = discovery.update(nearestCity(boat.x, boat.z, nearCity, REARM_DIST) ? nearCity : null);
+    if (ev) {
+      const first = ev.kind === 'discovered';
+      if (first) markDiscovered(seed, ev.id);
+      shell.announce(first ? 'Island discovered' : null, ev.name, THEMES[ev.theme].label);
+    }
+  }
 
   // floating origin: everything below is local = world - origin
   if (rebase(origin, boat.x, boat.z, shift)) {
@@ -310,6 +333,7 @@ function frame(now: number): void {
   if (playing || title) {
     audio.update(a, dt);
     ambience.update(dt, boat, sky.env.lampFade, ox, oz);
+    cityAudio.update(dt, boat.x, boat.z, ox, oz, sky.env.lampFade);
   } // before unlock both no-op
   const cp = r.camera.position;
   r.camera.getWorldDirection(fwd);

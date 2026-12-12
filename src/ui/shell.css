@@ -289,6 +289,62 @@
   opacity: 1;
 }
 
+/* Discovery banner: top-centre, painted-sign type, fades and drifts down into place. */
+.sh-banner {
+  position: absolute;
+  top: clamp(36px, 11vh, 120px);
+  left: 50%;
+  width: min(92vw, 640px);
+  text-align: center;
+  transform: translate(-50%, -10px);
+  opacity: 0;
+  visibility: hidden;
+  text-shadow:
+    0 0 3px rgba(14, 26, 43, 0.55),
+    0 2px 22px rgba(14, 26, 43, 0.8);
+  transition:
+    opacity 1s ease,
+    transform 1.4s ease,
+    visibility 0s linear 1s;
+}
+.sh-banner.on {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition:
+    opacity 0.9s ease,
+    transform 1.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.sh-banner p {
+  margin: 0;
+}
+.sh-banner [hidden] {
+  display: none;
+}
+.sh-banner-kicker {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: var(--lamp);
+  padding-left: 0.42em; /* balances the trailing letter-spacing */
+}
+.sh-banner-name {
+  margin-top: 6px;
+  font-size: clamp(30px, 5.2vw, 52px);
+  font-weight: 200;
+  letter-spacing: 0.14em;
+  line-height: 1.15;
+  padding-left: 0.14em;
+}
+.sh-banner-sub {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 300;
+  letter-spacing: 0.12em;
+  color: var(--mist);
+}
+
 @media (max-width: 560px) {
   .sh-field > legend,
   .sh-field > label.t {

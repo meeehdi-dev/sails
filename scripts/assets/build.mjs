@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Asset pipeline: demo/asset-picker/candidates (git-ignored downloads) -> public/assets (git-ignored) +
 // src/assets/{catalog,credits}.json + CREDITS.md. Needs blender, ffmpeg, ffprobe on PATH. No npm deps.
-// Usage: node scripts/assets/build.mjs [--force] [--only=models|audio|music]
+// Usage: node scripts/assets/build.mjs [--force] [--only=models|audio|music|town]
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -25,6 +25,7 @@ const picks = readJson(join(ROOT, 'demo/asset-picker/picks.json'));
 const sources = readJson(join(HERE, 'sources.json'));
 const modelMan = new Map(readJson(join(CAND, 'models/manifest.json')).map((m) => [m.id, m]));
 const sfxMan = readJson(join(CAND, 'audio/sfx/manifest.json'));
+const townPicks = picks.town ?? { music: [], chatter: [] };
 const musicMan = new Map(readJson(join(CAND, 'audio/music/manifest.json')).map((m) => [m.id, m]));
 const sha = (s) => createHash('sha1').update(s).digest('hex').slice(0, 16);
 const normalizeHash = sha(readFileSync(join(HERE, 'normalize.py')));
@@ -461,6 +462,80 @@ async function buildMusic() {
   return list;
 }
 
+// Town audio: per-theme music (kept out of catalog.music so the game music director never plays it) + crowd chatter loops.
+// start = loop start in the source (s); 704777 has a rude phrase at ~0:24, so its loop starts after 0:27.
+const CHATTER = {
+  'town_chatter/822917': { period: 'day', start: 10 },
+  'town_chatter/704777': { period: 'day', start: 28 },
+  'town_chatter/752092': { period: 'evening', start: 10 },
+};
+async function buildTown() {
+  const town = { music: {}, chatter: { day: [], evening: '' } };
+  let built = 0,
+    skipped = 0;
+  const musicJobs = townPicks.music.map((id) => {
+    const m = musicMan.get(id);
+    if (!m) throw new Error(`town music ${id} missing from manifest`);
+    return {
+      m,
+      theme: m.mood.replace(/^town-/, ''),
+      src: join(CAND, 'audio/music', m.file.split('/').slice(2).join('/')),
+    };
+  });
+  await pool(musicJobs, 3, async ({ m, theme, src }) => {
+    const out = join(PUB, 'audio/town', `${theme}.m4a`);
+    const hash = sha('town' + buildHash + statSync(src).size);
+    if (fresh(out, hash, src)) {
+      skipped++;
+      return;
+    }
+    await encode({ file: src, ch: 2, target: LOUD.music, kbps: 96, out });
+    stamps[out] = { hash };
+    built++;
+    console.log(`  town music ${m.id}`);
+  });
+  for (const { m, theme } of musicJobs) {
+    town.music[theme] = `/assets/audio/town/${theme}.m4a`;
+    addCredit('music', m, [`audio/town/${theme}.m4a`], 'loudness-normalized, converted to AAC (.m4a)');
+  }
+  await pool(townPicks.chatter, 3, async (id) => {
+    const c = CHATTER[id],
+      m = sfxMan.find((x) => x.id === id);
+    if (!c || !m) throw new Error(`town chatter ${id} not configured / missing from manifest`);
+    const src = join(CAND, m.file),
+      name = id.split('/')[1],
+      out = join(PUB, 'audio/town', `chatter-${name}.m4a`);
+    const hash = sha(JSON.stringify(c) + buildHash + statSync(src).size);
+    if (fresh(out, hash, src)) {
+      skipped++;
+      return;
+    }
+    const lp = makeLoop(await decode(src, 1), 1, 45, 2, c.start);
+    await encode({ pcm: lp.pcm, ch: 1, target: LOUD.spatial, kbps: 64, out });
+    stamps[out] = { hash, expected: lp.durationSec };
+    built++;
+    console.log(`  town chatter ${id}`);
+  });
+  for (const id of townPicks.chatter) {
+    const c = CHATTER[id],
+      m = sfxMan.find((x) => x.id === id),
+      url = `/assets/audio/town/chatter-${id.split('/')[1]}.m4a`;
+    if (c.period === 'day') town.chatter.day.push(url);
+    else town.chatter.evening = url;
+    addCredit(
+      'sound',
+      m,
+      [url.replace('/assets/', '')],
+      '45 s mono crossfaded loop' +
+        (c.start > 20 ? ' (section after 0:27 only)' : '') +
+        ', loudness-normalized, converted to AAC (.m4a)',
+    );
+  }
+  saveStamps();
+  console.log(`town: ${built} built, ${skipped} up to date`);
+  return town;
+}
+
 // ---------------------------------------------------------------- credits
 function writeCredits() {
   const fmt = (c) => {
@@ -541,6 +616,8 @@ async function selfCheck(modelCfg, cat) {
   const all = [
     ...Object.entries(cat.audio).map(([n, a]) => [n, a, a._target, a._expected, a._kind]),
     ...cat.music.map((m) => [m.id, m, LOUD.music, null, 'music']),
+    ...Object.entries(cat.town.music).map(([t, url]) => [`town-${t}`, { url }, LOUD.music, null, 'music']),
+    ...[...cat.town.chatter.day, cat.town.chatter.evening].map((url) => [url, { url }, LOUD.spatial, null, 'music']),
   ];
   for (const [n, a, target, expected, kind] of all) {
     const file = join(PUB, a.url.replace('/assets/', ''));
@@ -574,7 +651,7 @@ async function main() {
   mkdirSync(SRC_ASSETS, { recursive: true });
   const catalogPath = join(SRC_ASSETS, 'catalog.json');
   const prev = existsSync(catalogPath) ? readJson(catalogPath) : null;
-  let modelCfg, models, audio, music;
+  let modelCfg, models, audio, music, town;
   const want = (k) => !ONLY || ONLY === k;
   modelCfg = {};
   for (const [n, c] of Object.entries(sources.models))
@@ -592,6 +669,10 @@ async function main() {
     console.log('== music ==');
     music = await buildMusic();
   } else music = prev?.music ?? [];
+  if (want('town')) {
+    console.log('== town ==');
+    town = await buildTown();
+  } else town = prev?.town ?? { music: {}, chatter: { day: [], evening: '' } };
   const internal = { ...audio };
   const clean = Object.fromEntries(
     Object.entries(audio).map(([k, v]) => [
@@ -600,9 +681,9 @@ async function main() {
     ]),
   );
   if (!ONLY) {
-    writeFileSync(catalogPath, JSON.stringify({ models, audio: clean, music }, null, 1) + '\n');
+    writeFileSync(catalogPath, JSON.stringify({ models, audio: clean, music, town }, null, 1) + '\n');
     writeCredits();
-    const ok = await selfCheck(modelCfg, { models, audio: internal, music });
+    const ok = await selfCheck(modelCfg, { models, audio: internal, music, town });
     const du = (await run('du', ['-sk', PUB], { timeout: 30 })).stdout.split('\t')[0];
     console.log(
       `\npublic/assets: ${(Number(du) / 1024).toFixed(1)} MB, ${Date.now() - t0 > 0 ? ((Date.now() - t0) / 1000).toFixed(0) : 0}s`,

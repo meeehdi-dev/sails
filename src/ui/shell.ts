@@ -51,6 +51,8 @@ export interface Shell {
   readonly atTitle: boolean;
   /** Refresh the displayed seed (call after reseeding). */
   setSeed(seed: number): void;
+  /** Top-centre banner, only while playing (dropped otherwise); replaces the current one. Kicker null = name only. */
+  announce(kicker: string | null, name: string, sub?: string): void;
   destroy(): void;
 }
 
@@ -129,6 +131,7 @@ export function createShell(opts: ShellOptions): Shell {
   let state: ShellState = 'loading';
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let bannerTimer: ReturnType<typeof setTimeout> | undefined;
   let hasSave = opts.hasSave;
 
   const root = el('div', 'sh');
@@ -350,7 +353,14 @@ export function createShell(opts: ShellOptions): Shell {
   hints.setAttribute('aria-hidden', 'true');
   const toast = el('div', 'sh-toast');
   toast.setAttribute('role', 'status');
-  root.append(hints, toast);
+  const banner = el('div', 'sh-banner');
+  banner.setAttribute('role', 'status');
+  banner.setAttribute('aria-live', 'polite');
+  const bKicker = el('p', 'sh-banner-kicker'),
+    bName = el('p', 'sh-banner-name'),
+    bSub = el('p', 'sh-banner-sub');
+  banner.append(bKicker, bName, bSub);
+  root.append(hints, toast, banner);
   document.body.appendChild(root);
 
   function say(msg: string): void {
@@ -358,6 +368,22 @@ export function createShell(opts: ShellOptions): Shell {
     toast.classList.add('on');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove('on'), 1800);
+  }
+  function hideBanner(): void {
+    clearTimeout(bannerTimer);
+    banner.classList.remove('on');
+  }
+  function announce(kicker: string | null, name: string, sub?: string): void {
+    if (state !== 'playing') return;
+    hideBanner();
+    bKicker.textContent = kicker ?? '';
+    bKicker.hidden = !kicker;
+    bName.textContent = name;
+    bSub.textContent = sub ?? '';
+    bSub.hidden = !sub;
+    banner.getBoundingClientRect(); // restart the transition when replacing a visible banner
+    banner.classList.add('on');
+    bannerTimer = setTimeout(() => banner.classList.remove('on'), kicker ? 5000 : 3000);
   }
   async function copySeed(): Promise<void> {
     try {
@@ -385,6 +411,7 @@ export function createShell(opts: ShellOptions): Shell {
 
   function go(next: ShellState, focusOverride?: HTMLElement): void {
     state = next;
+    if (next !== 'playing') hideBanner();
     loading.classList.toggle('on', next === 'loading');
     title.classList.toggle('on', next === 'title');
     pause.classList.toggle('on', next === 'paused');
@@ -484,11 +511,13 @@ export function createShell(opts: ShellOptions): Shell {
     setSeed() {
       if (state === 'paused') renderSeed();
     },
+    announce,
     destroy() {
       removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', onVis);
       clearTimeout(hintTimer);
       clearTimeout(toastTimer);
+      clearTimeout(bannerTimer);
       root.remove();
     },
   };
