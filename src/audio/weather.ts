@@ -9,7 +9,19 @@ import { catalog } from '../assets/catalog.ts';
 import type { Weather } from '../sky/weather.ts';
 import { flashAt, makeFlash } from '../sky/flash.ts';
 import type { AudioEngine } from './engine.ts';
-import { makeWeatherGains, sailNear, thunderDelay, weatherGains, type WeatherMixIn } from './mix.ts';
+import type { Beacon } from '../world/lighthouse.ts';
+import {
+  HORN_GAIN,
+  hornBlasts,
+  hornDue,
+  hornLevel,
+  hornPeriod,
+  makeWeatherGains,
+  sailNear,
+  thunderDelay,
+  weatherGains,
+  type WeatherMixIn,
+} from './mix.ts';
 
 type Graph = NonNullable<ReturnType<AudioEngine['graph']>>;
 const TICK = 0.1,
@@ -22,6 +34,20 @@ const TICK = 0.1,
   THUNDER_ATTACK = 1.6, // s: soft, never a crack
   THUNDER_LP: readonly [number, number] = [550, 900],
   DRIP_GAIN = 0.35;
+
+/** src -> lp -> env -> pan -> out; everything disconnects when the source ends. */
+function route(src: AudioBufferSourceNode, lp: AudioNode, env: AudioNode, pan: AudioNode, out: AudioNode): void {
+  src.connect(lp);
+  lp.connect(env);
+  env.connect(pan);
+  pan.connect(out);
+  src.onended = () => {
+    src.disconnect();
+    lp.disconnect();
+    env.disconnect();
+    pan.disconnect();
+  };
+}
 
 const names = (cat: string): string[] => Object.keys(catalog.audio).filter((k) => catalog.audio[k]!.category === cat);
 const BEDS = [
@@ -43,6 +69,14 @@ interface Pending {
   live: boolean;
 }
 
+/** The nearest lighthouse in range (local coordinates); `beacon` null when none. */
+export interface HornSource {
+  readonly beacon: Beacon | null;
+  readonly x: number;
+  readonly z: number;
+  readonly dist: number;
+}
+
 export interface WeatherAudio {
   /** Call after the audio context exists. Idempotent. */
   start(): void;
@@ -58,6 +92,7 @@ export interface WeatherAudio {
     cz: number,
     bx: number,
     bz: number,
+    horn: HornSource,
   ): void;
 }
 
@@ -73,12 +108,17 @@ export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.
   };
   const pend: Pending[] = Array.from({ length: SLOTS }, () => ({ t: 0, az: 0, live: false }));
   const thunders = names('thunder'),
-    drips = names('drip');
+    drips = names('drip'),
+    horns = names('foghorn');
   let g: Graph | null = null,
     dripBuf: AudioBuffer | null = null,
     thunderBufs: AudioBuffer[] | null = null, // loaded once, kept
     thunderLoading = false,
     dripLoading = false,
+    hornBuf: AudioBuffer | null = null,
+    hornLoading = false,
+    hornId = '',
+    hornU = 0,
     acc = 0,
     dripT = 1,
     armed = false,
@@ -144,16 +184,7 @@ export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.
     pan.positionX.value = cx + Math.sin(p.az) * THUNDER_DIST;
     pan.positionY.value = 30;
     pan.positionZ.value = cz + Math.cos(p.az) * THUNDER_DIST;
-    src.connect(lp);
-    lp.connect(env);
-    env.connect(pan);
-    pan.connect(g.sfx);
-    src.onended = () => {
-      src.disconnect();
-      lp.disconnect();
-      env.disconnect();
-      pan.disconnect();
-    };
+    route(src, lp, env, pan, g.sfx);
     src.start(t);
   }
 
@@ -183,11 +214,39 @@ export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.
     src.start();
   }
 
+  /** A distant foghorn blast from (x, z): low-passed (distance), panned, soft. */
+  function foghorn(x: number, z: number, cx: number, cz: number, level: number, quiet: boolean): void {
+    if (!hornBuf || !g) return;
+    const c = g.ctx,
+      src = c.createBufferSource(),
+      lp = c.createBiquadFilter(),
+      env = c.createGain(),
+      pan = c.createPanner();
+    src.buffer = hornBuf;
+    src.playbackRate.value = 0.95 + rng() * 0.1;
+    lp.type = 'lowpass';
+    lp.frequency.value = 500 + 900 * level;
+    env.gain.value = HORN_GAIN * level * (quiet ? 0.6 : 1);
+    pan.panningModel = 'HRTF';
+    pan.distanceModel = 'inverse';
+    pan.refDistance = 400; // level already carries the distance; the panner only gives direction
+    pan.rolloffFactor = 0;
+    // placed on the bearing but no further than 400 m, so the panner never double-attenuates
+    const dx = x - cx,
+      dz = z - cz,
+      k = Math.min(1, 400 / Math.max(1, Math.hypot(dx, dz)));
+    pan.positionX.value = cx + dx * k;
+    pan.positionY.value = 20;
+    pan.positionZ.value = cz + dz * k;
+    route(src, lp, env, pan, g.sfx);
+    src.start();
+  }
+
   return {
     start() {
       g = audio.graph();
     },
-    update(dt, worldSec, seed, w, night, quiet, cx, cz, bx, bz) {
+    update(dt, worldSec, seed, w, night, quiet, cx, cz, bx, bz, horn) {
       if (!g || g.ctx.state !== 'running') return;
       // flash edge -> thunder after a light-speed-like delay (the flash is computed exactly as the sky does)
       flashAt(worldSec, seed, w.thunder, fl);
@@ -217,6 +276,26 @@ export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.
         p.live = false;
         thunder(p, w.thunder, quiet, cx, cz);
       }
+      // foghorn: the nearest lighthouse, only in mist; its own rhythm from its light characteristic and world time
+      const hb = horn.beacon,
+        lvl = hb ? hornLevel(w.mist, horn.dist) : 0;
+      if (hb && lvl > 0.02) {
+        if (!hornBuf && !hornLoading && horns.length) {
+          hornLoading = true;
+          void loadBuf(horns[0]!).then((b) => {
+            hornBuf = b;
+          });
+        }
+        const per = hornPeriod(hb.char.period),
+          u = (((worldSec + hb.char.phase * 9) % per) + per) % per;
+        if (hb.id !== hornId) {
+          hornId = hb.id;
+          hornU = u; // switched lighthouse: no catch-up blast
+        } else {
+          if (hornDue(hornU, u, hornBlasts(hb.char.kind)) >= 0) foghorn(horn.x, horn.z, cx, cz, lvl, quiet);
+          hornU = u;
+        }
+      } else hornId = '';
       // drips: random gaps scaled by the rate
       const rate = gains.dripRate;
       dripT -= dt;

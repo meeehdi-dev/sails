@@ -35,6 +35,7 @@ import {
 } from './shore.ts';
 import { CELL, islandsNear, type IslandData } from './gen.ts';
 import type { Origin } from './origin.ts';
+import { lighthouseOf } from './lighthouse.ts';
 import { setLiveIslands, type CityInfo, type IslandInfo } from './query.ts';
 import { WORLD_SPAWN, type Point } from './state.ts';
 
@@ -244,6 +245,15 @@ export function createIslands(
         c.r = 2.6;
         n++;
       }
+    }
+    for (const { data, decor } of live.values()) {
+      const lh = lighthouseOf(data, seed, decor); // the tower is solid even where the headland reaches the water
+      if (!lh) continue;
+      const c = circles[n] ?? (circles[n] = { x: 0, z: 0, r: 0 });
+      c.x = lh.x;
+      c.z = lh.z;
+      c.r = lh.radius + 0.6;
+      n++;
     }
     circles.length = n;
     infos.length = 0;

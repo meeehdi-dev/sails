@@ -27,6 +27,7 @@ import {
 } from './ocean/waves.ts';
 import { makeWeather, weatherAt, weatherFor } from './sky/weather.ts';
 import { parseParams } from './params.ts';
+import { createBeacons } from './render/beacons.ts';
 import { createRenderer } from './render/renderer.ts';
 import { createZoo } from './render/zoo.ts';
 import { createAutosave, loadSave, writeSave } from './save.ts';
@@ -103,6 +104,7 @@ const seedWind = (): void => {
 seedWind();
 const ocean = createOcean(r.scene, r.underRT);
 const islands = createIslands(r.scene, origin, seed, WORLD_SPAWN, params.city);
+const beacons = createBeacons(r.scene, seed, params.city);
 const model = createBoatModel(r.scene);
 const boat = createBoat(start.x, start.z, start.yaw);
 const wake = createWake();
@@ -162,6 +164,7 @@ bindSession({
   applySnapshot(s) {
     seed = s.seed;
     seedWind();
+    beacons.setSeed(seed);
     boat.x = s.x;
     boat.z = s.z;
     boat.yaw = s.yaw;
@@ -378,6 +381,7 @@ function frame(now: number): void {
   sky.update(clock.hour, clock.moon, weather);
   model.updateLamp(input.lampOn, T, sky.env.lampFade);
   islands.setNight(sky.env.lampFade);
+  beacons.update(dt, boat.x, boat.z, world.worldSec, sky.env.lampFade, weather.mist, ox, oz);
   ocean.follow(boat.x - ox, boat.z - oz);
   windAt(boat.worldSec, wind); // same clock as the boat physics
   sky.updateClouds(boat.x, boat.z, ox, oz, wind, dt);
@@ -434,6 +438,7 @@ function frame(now: number): void {
     cp.z,
     boat.x - ox,
     boat.z - oz,
+    beacons.horn,
   );
   r.camera.getWorldDirection(fwd);
   audio.setListener(cp.x, cp.y, cp.z, fwd.x, fwd.y, fwd.z, r.camera.up.x, r.camera.up.y, r.camera.up.z);

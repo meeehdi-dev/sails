@@ -4,6 +4,7 @@ import { decorate, type Decor } from './decor.ts';
 import { CELL, islandsInCell, type IslandData } from './gen.ts';
 import { hash3, mulberry32, seedFromString } from './rng.ts';
 import { SHORE, groundY, shoreScale } from './shore.ts';
+import type { ThemeId } from './themes.ts';
 
 export type LightKind = 'Fl' | 'Fl(2)' | 'Fl(3)' | 'Oc' | 'Iso' | 'LFl' | 'Q';
 export type LightColor = 'white' | 'red' | 'green';
@@ -143,7 +144,8 @@ export function lighthouseOf(
 }
 
 /** The lamp of the island's lighthouse, or null for plain islands. */
-export function beaconOf(island: IslandData, seed: number, decor?: Decor): Beacon | null {
+export function beaconOf(island: IslandData, seed: number, decor?: Decor, force: ThemeId | null = null): Beacon | null {
+  decor ??= decorate(island, seed, force);
   const lh = lighthouseOf(island, seed, decor);
   if (!lh) return null;
   const char = characteristic(rngOf(island, seed, BEACON_SALT));
@@ -160,20 +162,22 @@ export function beaconOf(island: IslandData, seed: number, decor?: Decor): Beaco
 // per-cell memo: lighthousesNear runs on cell change and must not redo island generation
 const EMPTY: readonly Beacon[] = [];
 const memo = new Map<number, readonly Beacon[]>();
-let memoSeed = NaN;
+let memoSeed = NaN,
+  memoForce: ThemeId | null = null;
 const MEMO_MAX = 2048;
 
-function cellBeacons(cx: number, cz: number, seed: number): readonly Beacon[] {
-  if (seed !== memoSeed || memo.size > MEMO_MAX) {
+function cellBeacons(cx: number, cz: number, seed: number, force: ThemeId | null): readonly Beacon[] {
+  if (seed !== memoSeed || force !== memoForce || memo.size > MEMO_MAX) {
     memo.clear();
     memoSeed = seed;
+    memoForce = force;
   }
   const key = (cx + 32768) * 65536 + (cz + 32768);
   let v = memo.get(key);
   if (!v) {
     const list: Beacon[] = [];
     for (const i of islandsInCell(cx, cz, seed)) {
-      const b = beaconOf(i, seed);
+      const b = beaconOf(i, seed, decorate(i, seed, force), force);
       if (b) list.push(b);
     }
     v = list.length ? list : EMPTY;
@@ -183,7 +187,14 @@ function cellBeacons(cx: number, cz: number, seed: number): readonly Beacon[] {
 }
 
 /** Fill `out` (cleared first) with beacons within `radius` of (x, z). Allocation-free once the cells are memoised. */
-export function lighthousesNear(x: number, z: number, radius: number, seed: number, out: Beacon[]): Beacon[] {
+export function lighthousesNear(
+  x: number,
+  z: number,
+  radius: number,
+  seed: number,
+  out: Beacon[],
+  force: ThemeId | null = null,
+): Beacon[] {
   out.length = 0;
   const x0 = Math.floor((x - radius) / CELL),
     x1 = Math.floor((x + radius) / CELL),
@@ -191,7 +202,7 @@ export function lighthousesNear(x: number, z: number, radius: number, seed: numb
     z1 = Math.floor((z + radius) / CELL);
   for (let cz = z0; cz <= z1; cz++)
     for (let cx = x0; cx <= x1; cx++) {
-      const list = cellBeacons(cx, cz, seed);
+      const list = cellBeacons(cx, cz, seed, force);
       for (let i = 0; i < list.length; i++) {
         const b = list[i]!;
         if (Math.hypot(b.x - x, b.z - z) <= radius) out.push(b);

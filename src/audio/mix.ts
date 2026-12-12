@@ -298,3 +298,23 @@ export const thunderDelay = (az: number): number => 4 + 7 * (0.5 + 0.5 * Math.si
 
 /** 1 with the camera next to the boat (the sail), smoothly 0 from 12 m away. */
 export const sailNear = (dist: number): number => 1 - smooth(3, 12, dist);
+
+/** Foghorn: heard in mist from lighthouses within this range (m), never louder than HORN_GAIN. */
+export const HORN_RANGE = 2400,
+  HORN_GAIN = 0.3,
+  HORN_SPACING = 9; // s between blasts of one group (the sample is ~7 s)
+/** Characteristic: a group of 1-3 blasts (the lighthouse's own flash group: Fl(2) = 2, Fl(3) = 3) repeating every 55-100 s ("occasional"). */
+export const hornPeriod = (lightPeriod: number): number => 40 + lightPeriod * 4;
+export const hornBlasts = (kind: string): number => (kind === 'Fl(3)' ? 3 : kind === 'Fl(2)' ? 2 : 1);
+/** Index of the blast whose start lies in (prev, now] of a cycle position, or -1. `prev > now` means the cycle wrapped; this assumes at most one wrap per call (frame dt << period), so a long stall can skip a blast. */
+export function hornDue(prev: number, now: number, blasts: number): number {
+  const from = prev > now ? -1 : prev;
+  for (let i = 0; i < blasts; i++) {
+    const t = i * HORN_SPACING;
+    if (t > from && t <= now) return i;
+  }
+  return -1;
+}
+/** 0 in clear air; 1 in thick mist next to the lighthouse, falling to 0 at HORN_RANGE (only slightly dimmer than the mist is thick). */
+export const hornLevel = (mist: number, dist: number): number =>
+  clamp(mist, 0, 1) * (1 - smooth(300, HORN_RANGE, dist));
