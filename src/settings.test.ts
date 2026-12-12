@@ -33,7 +33,10 @@ test('valid input is kept; defaults are not shared', () => {
   assert.notEqual(s.volume, DEFAULT_SETTINGS.volume);
 });
 test('old saves without music get the default; music is clamped', () => {
-  assert.equal(sanitizeSettings({ volume: { master: 0.5, ambience: 0.5, sfx: 0.5 } }).volume.music, 0.6);
+  assert.equal(
+    sanitizeSettings({ volume: { master: 0.5, ambience: 0.5, sfx: 0.5 } }).volume.music,
+    DEFAULT_SETTINGS.volume.music,
+  );
   assert.equal(sanitizeSettings({ volume: { music: 7 } }).volume.music, 1);
 });
 test('boat: known ids kept, unknown falls back to the default', () => {

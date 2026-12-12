@@ -75,7 +75,7 @@ export function createAudio(): AudioEngine {
   let fadeTimer = 0;
   let musicLive = false; // a track is loaded and not yet reported as ended
   let layers: Layers | null = null;
-  let vols: Volumes = { master: 0.8, ambience: 1, sfx: 1, music: 0.6 };
+  let vols: Volumes = { master: 0.5, ambience: 1, sfx: 1, music: 0.2 };
   let wantSuspended = false;
 
   function applyVolumes(): void {
