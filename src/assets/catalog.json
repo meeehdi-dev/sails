@@ -174,6 +174,114 @@
         "Normalized"
       ]
     },
+    "cat": {
+      "url": "/assets/models/cat.glb",
+      "category": "animal",
+      "bbox": {
+        "min": [-0.137, -0.196, -0.225],
+        "max": [0.137, 0.196, 0.225],
+        "size": [0.274, 0.392, 0.45]
+      },
+      "tris": 2411,
+      "animations": [
+        "AnimalArmature|AnimalArmature|AnimalArmature|Death",
+        "AnimalArmature|AnimalArmature|AnimalArmature|Headbutt",
+        "AnimalArmature|AnimalArmature|AnimalArmature|Idle",
+        "AnimalArmature|AnimalArmature|AnimalArmature|Idle_Eating",
+        "AnimalArmature|AnimalArmature|AnimalArmature|Jump_Loop",
+        "AnimalArmature|AnimalArmature|AnimalArmature|Jump_Start",
+        "AnimalArmature|AnimalArmature|AnimalArmature|Run",
+        "AnimalArmature|AnimalArmature|AnimalArmature|Walk"
+      ],
+      "skinned": true,
+      "morph": false,
+      "bones": 16,
+      "nodes": [
+        "BackLeg.L_end",
+        "BackLeg.L",
+        "BackLeg.R_end",
+        "BackLeg.R",
+        "Head_end",
+        "Head",
+        "Body",
+        "FrontLeg.L_end",
+        "FrontLeg.L",
+        "FrontLeg.R_end",
+        "FrontLeg.R",
+        "Tail_end",
+        "Tail",
+        "All",
+        "Root_end",
+        "Root",
+        "Cat",
+        "AnimalArmature",
+        "RootNode",
+        "Normalized"
+      ]
+    },
+    "fisherman": {
+      "url": "/assets/models/fisherman.glb",
+      "category": "character",
+      "bbox": {
+        "min": [-0.319, -0.85, -0.253],
+        "max": [0.319, 0.85, 0.253],
+        "size": [0.638, 1.7, 0.506]
+      },
+      "tris": 1851,
+      "animations": [
+        "HumanArmature|Man_Clapping",
+        "HumanArmature|Man_Death",
+        "HumanArmature|Man_Idle",
+        "HumanArmature|Man_Jump",
+        "HumanArmature|Man_Punch",
+        "HumanArmature|Man_Run",
+        "HumanArmature|Man_RunningJump",
+        "HumanArmature|Man_Sitting",
+        "HumanArmature|Man_Standing",
+        "HumanArmature|Man_SwordSlash",
+        "HumanArmature|Man_Walk"
+      ],
+      "skinned": true,
+      "morph": false,
+      "bones": 31,
+      "nodes": [
+        "Head",
+        "Neck",
+        "Fingers.L",
+        "MiddleHand.L",
+        "Thumb2.L",
+        "Thumb1.L",
+        "Palm.L",
+        "LowerArm.L",
+        "UpperArm.L",
+        "Shoulder.L",
+        "Fingers.R",
+        "Thumb2.R",
+        "Thumb1.R",
+        "MiddleHand.R",
+        "Palm.R",
+        "LowerArm.R",
+        "UpperArm.R",
+        "Shoulder.R",
+        "Torso",
+        "Abdomen",
+        "Hips",
+        "LowerLeg.L",
+        "UpperLeg.L",
+        "LowerLeg.R",
+        "UpperLeg.R",
+        "Body",
+        "Foot.L",
+        "Foot.R",
+        "PoleTarget.L",
+        "PoleTarget.R",
+        "Bone",
+        "BaseHuman",
+        "HumanArmature",
+        "RootNode",
+        "Normalized"
+      ]
+    },
     "dolphin": {
       "url": "/assets/models/dolphin.glb",
       "category": "dolphin",
@@ -456,15 +564,6 @@
       "title": "coastal sea waves against the rocks",
       "source": "shore_waves/377733"
     },
-    "sea-3": {
-      "url": "/assets/audio/amb/sea-3.m4a",
-      "category": "sea_ambience",
-      "loop": true,
-      "gain": 1,
-      "durationSec": 60,
-      "title": "250815_034144_PH_Calm_sea_at_night",
-      "source": "sea_ambience/836484"
-    },
     "splash-small-1": {
       "url": "/assets/audio/sfx/splash-small-1.m4a",
       "category": "splash_small",
@@ -473,6 +572,15 @@
       "durationSec": 1.27,
       "title": "WATRSplsh-Samsung Galaxy Smartphone, CU_Water, Splash, Small_Nicholas Judy_TDC",
       "source": "splash_small/814847"
+    },
+    "sea-3": {
+      "url": "/assets/audio/amb/sea-3.m4a",
+      "category": "sea_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "250815_034144_PH_Calm_sea_at_night",
+      "source": "sea_ambience/836484"
     },
     "sea-1": {
       "url": "/assets/audio/amb/sea-1.m4a",
@@ -528,6 +636,15 @@
       "title": "Yacht Rigging.wav",
       "source": "sail_flap/613857"
     },
+    "sail-flap-2-1": {
+      "url": "/assets/audio/sfx/sail-flap-2-1.m4a",
+      "category": "sail_flap",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Cotton Flapping.wav",
+      "source": "sail_flap/80079"
+    },
     "sail-flap-3-2": {
       "url": "/assets/audio/sfx/sail-flap-3-2.m4a",
       "category": "sail_flap",
@@ -546,8 +663,8 @@
       "title": "tie the boat.wav",
       "source": "rope_creak/15553"
     },
-    "sail-flap-2-1": {
-      "url": "/assets/audio/sfx/sail-flap-2-1.m4a",
+    "sail-flap-2-2": {
+      "url": "/assets/audio/sfx/sail-flap-2-2.m4a",
       "category": "sail_flap",
       "loop": false,
       "gain": 1,
@@ -573,8 +690,8 @@
       "title": "tie the boat.wav",
       "source": "rope_creak/15553"
     },
-    "sail-flap-2-2": {
-      "url": "/assets/audio/sfx/sail-flap-2-2.m4a",
+    "sail-flap-2-3": {
+      "url": "/assets/audio/sfx/sail-flap-2-3.m4a",
       "category": "sail_flap",
       "loop": false,
       "gain": 1,
@@ -590,15 +707,6 @@
       "durationSec": 2.36,
       "title": "tie the boat.wav",
       "source": "rope_creak/15553"
-    },
-    "sail-flap-2-3": {
-      "url": "/assets/audio/sfx/sail-flap-2-3.m4a",
-      "category": "sail_flap",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 2.36,
-      "title": "Cotton Flapping.wav",
-      "source": "sail_flap/80079"
     },
     "sail-flap-2-4": {
       "url": "/assets/audio/sfx/sail-flap-2-4.m4a",
@@ -627,15 +735,6 @@
       "title": "Sailing - Tightening Sheet",
       "source": "rope_creak/645973"
     },
-    "seagull": {
-      "url": "/assets/audio/sfx/seagull.m4a",
-      "category": "seagull",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 4.319,
-      "title": "Seabird Screech",
-      "source": "seagull/463035"
-    },
     "rope-creak-b-2": {
       "url": "/assets/audio/sfx/rope-creak-b-2.m4a",
       "category": "rope_creak",
@@ -644,6 +743,15 @@
       "durationSec": 2.36,
       "title": "Sailing - Tightening Sheet",
       "source": "rope_creak/645973"
+    },
+    "seagull": {
+      "url": "/assets/audio/sfx/seagull.m4a",
+      "category": "seagull",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 4.319,
+      "title": "Seabird Screech",
+      "source": "seagull/463035"
     },
     "rope-creak-b-3": {
       "url": "/assets/audio/sfx/rope-creak-b-3.m4a",
@@ -690,15 +798,6 @@
       "title": "birds_of_madeira_river.WAV",
       "source": "birds_day/659685"
     },
-    "birds-3": {
-      "url": "/assets/audio/amb/birds-3.m4a",
-      "category": "birds_day",
-      "loop": true,
-      "gain": 1,
-      "durationSec": 45,
-      "title": "amazon_birds.WAV",
-      "source": "birds_day/658098"
-    },
     "cicadas": {
       "url": "/assets/audio/amb/cicadas.m4a",
       "category": "cicadas_night",
@@ -708,6 +807,15 @@
       "title": "Night_Crickets_1Car_Pass_Amb_Ext.wav",
       "source": "cicadas_night/410546"
     },
+    "birds-3": {
+      "url": "/assets/audio/amb/birds-3.m4a",
+      "category": "birds_day",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 45,
+      "title": "amazon_birds.WAV",
+      "source": "birds_day/658098"
+    },
     "night-1": {
       "url": "/assets/audio/amb/night-1.m4a",
       "category": "night_ambience",
@@ -716,6 +824,15 @@
       "durationSec": 60,
       "title": "250815_034144_PH_Calm_sea_at_night",
       "source": "night_ambience/836484"
+    },
+    "whale-1": {
+      "url": "/assets/audio/sfx/whale-1.m4a",
+      "category": "whale",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 7.1,
+      "title": "CD_LUMIERE_006FX_Whale_1.wav",
+      "source": "whale/706246"
     },
     "night-4": {
       "url": "/assets/audio/amb/night-4.m4a",
@@ -735,15 +852,6 @@
       "title": "250814_210715_PH_Masasa_beach_at_night",
       "source": "night_ambience/836178"
     },
-    "whale-1": {
-      "url": "/assets/audio/sfx/whale-1.m4a",
-      "category": "whale",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 7.1,
-      "title": "CD_LUMIERE_006FX_Whale_1.wav",
-      "source": "whale/706246"
-    },
     "whale-2": {
       "url": "/assets/audio/sfx/whale-2.m4a",
       "category": "whale",
@@ -761,6 +869,186 @@
       "durationSec": 60,
       "title": "250814_212123_PH_Masasa_beach_at_night_binaural",
       "source": "night_ambience/836384"
+    },
+    "rain-canvas": {
+      "url": "/assets/audio/amb/rain-canvas.m4a",
+      "category": "rain_canvas",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "Rain on canvas tent",
+      "source": "rain_canvas/317452"
+    },
+    "rain-glass": {
+      "url": "/assets/audio/amb/rain-glass.m4a",
+      "category": "rain_glass",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "rain against window 2",
+      "source": "rain_glass/243781"
+    },
+    "thunder-1": {
+      "url": "/assets/audio/sfx/thunder-1.m4a",
+      "category": "thunder",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 20,
+      "title": "Rolling thunder muffled ms 77mel 190903.flac",
+      "source": "thunder/574384"
+    },
+    "thunder-2": {
+      "url": "/assets/audio/sfx/thunder-2.m4a",
+      "category": "thunder",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 20,
+      "title": "Thunder, single long rolling, distant, light rain, TORONTO, 2011.wav",
+      "source": "thunder/577315"
+    },
+    "thunder-3": {
+      "url": "/assets/audio/sfx/thunder-3.m4a",
+      "category": "thunder",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 20,
+      "title": "Rolling thunder closer ms 77mel 190903.flac",
+      "source": "thunder/574387"
+    },
+    "drip": {
+      "url": "/assets/audio/sfx/drip.m4a",
+      "category": "drip",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 1.84,
+      "title": "Drip 5",
+      "source": "drip/154905"
+    },
+    "rain-deck": {
+      "url": "/assets/audio/amb/rain-deck.m4a",
+      "category": "rain_deck",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "Rain On Wood Deck (Extreme Quality)",
+      "source": "rain_deck/611421"
+    },
+    "foghorn": {
+      "url": "/assets/audio/sfx/foghorn.m4a",
+      "category": "foghorn",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 7.17,
+      "title": "Long Distant Foghorn.aiff",
+      "source": "foghorn/507471"
+    },
+    "clink": {
+      "url": "/assets/audio/sfx/clink.m4a",
+      "category": "bottle_clink",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 1,
+      "title": "Glass Bottle Clink",
+      "source": "bottle_clink/135039"
+    },
+    "thunder-4": {
+      "url": "/assets/audio/sfx/thunder-4.m4a",
+      "category": "thunder",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 20,
+      "title": "Rolling thunder.MP3",
+      "source": "thunder/396995"
+    },
+    "stamp": {
+      "url": "/assets/audio/sfx/stamp.m4a",
+      "category": "stamp",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 0.6,
+      "title": "Stamp",
+      "source": "stamp/362624"
+    },
+    "cork-pop": {
+      "url": "/assets/audio/sfx/cork-pop.m4a",
+      "category": "cork_pop",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 0.87,
+      "title": "Cork pop 2",
+      "source": "cork_pop/335358"
+    },
+    "page-turn": {
+      "url": "/assets/audio/sfx/page-turn.m4a",
+      "category": "page_turn",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 0.6,
+      "title": "Page Flip",
+      "source": "page_turn/442858"
+    },
+    "plop": {
+      "url": "/assets/audio/sfx/plop.m4a",
+      "category": "bobber_plop",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 0.6,
+      "title": "Fishing Lure Plop Water - Game SFX (2 or 2)",
+      "source": "bobber_plop/853279"
+    },
+    "cast": {
+      "url": "/assets/audio/sfx/cast.m4a",
+      "category": "fishing_cast",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 1.542,
+      "title": "Fishing Rod Cast - Swoosh",
+      "source": "fishing_cast/725426"
+    },
+    "reel": {
+      "url": "/assets/audio/sfx/reel.m4a",
+      "category": "fishing_reel",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.51,
+      "title": "Fishing Reel",
+      "source": "fishing_reel/725424"
+    },
+    "drizzle-water": {
+      "url": "/assets/audio/amb/drizzle-water.m4a",
+      "category": "drizzle_water",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "180723 Rain, on water lake, modulating light to med, cottage ONTARIO.flac",
+      "source": "drizzle_water/572429"
+    },
+    "boat-horn": {
+      "url": "/assets/audio/sfx/boat-horn.m4a",
+      "category": "boat_horn",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 3.714,
+      "title": "Boat Horn",
+      "source": "boat_horn/346108"
+    },
+    "fireworks": {
+      "url": "/assets/audio/sfx/fireworks.m4a",
+      "category": "fireworks",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 20,
+      "title": "Distant Fireworks 1",
+      "source": "fireworks/434225"
+    },
+    "bonfire": {
+      "url": "/assets/audio/amb/bonfire.m4a",
+      "category": "bonfire",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 45,
+      "title": "fire crackles",
+      "source": "bonfire/563766"
     }
   },
   "music": [

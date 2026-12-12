@@ -20,7 +20,9 @@
     "bN9Oz3niNm",
     "yzD8b7ZHZm",
     "AyHTK3zUSG",
-    "JGFwp6xWgk"
+    "JGFwp6xWgk",
+    "qKICY6xla2",
+    "HMnuH5geEG"
   ],
   "sounds": [
     "sea_ambience/572030",
@@ -48,7 +50,27 @@
     "night_ambience/836384",
     "night_ambience/586116",
     "whale/706246",
-    "whale/706332"
+    "whale/706332",
+    "rain_canvas/317452",
+    "rain_deck/611421",
+    "rain_glass/243781",
+    "drizzle_water/572429",
+    "thunder/574384",
+    "thunder/577315",
+    "thunder/574387",
+    "thunder/396995",
+    "drip/154905",
+    "foghorn/507471",
+    "bottle_clink/135039",
+    "cork_pop/335358",
+    "stamp/362624",
+    "page_turn/442858",
+    "fishing_cast/725426",
+    "bobber_plop/853279",
+    "fishing_reel/725424",
+    "fireworks/434225",
+    "bonfire/563766",
+    "boat_horn/346108"
   ],
   "music": [
     "morning",

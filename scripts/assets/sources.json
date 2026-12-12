@@ -62,6 +62,22 @@
       "sizeAxis": "y",
       "origin": "center"
     },
+    "cat": {
+      "id": "qKICY6xla2",
+      "kind": "animal",
+      "flip": 180,
+      "size": 0.45,
+      "sizeAxis": "maxHoriz",
+      "origin": "center"
+    },
+    "fisherman": {
+      "id": "HMnuH5geEG",
+      "kind": "character",
+      "flip": 180,
+      "size": 1.7,
+      "sizeAxis": "z",
+      "origin": "center"
+    },
     "dolphin": { "id": "3LzFgI3GLO", "kind": "dolphin", "flip": 180, "size": 2.6, "sizeAxis": "y", "origin": "center" },
     "whale": { "id": "JGFwp6xWgk", "kind": "whale", "flip": 180, "size": 13, "sizeAxis": "y", "origin": "center" },
     "gull-a": {
@@ -166,6 +182,26 @@
     "night_ambience/836384": { "name": "night-3", "kind": "bed" },
     "night_ambience/586116": { "name": "night-4", "kind": "bed" },
     "whale/706246": { "name": "whale-1", "kind": "oneshot" },
-    "whale/706332": { "name": "whale-2", "kind": "oneshot" }
+    "whale/706332": { "name": "whale-2", "kind": "oneshot" },
+    "rain_canvas/317452": { "name": "rain-canvas", "kind": "bed" },
+    "rain_deck/611421": { "name": "rain-deck", "kind": "bed" },
+    "rain_glass/243781": { "name": "rain-glass", "kind": "bed" },
+    "drizzle_water/572429": { "name": "drizzle-water", "kind": "bed" },
+    "thunder/574384": { "name": "thunder-1", "kind": "oneshot" },
+    "thunder/577315": { "name": "thunder-2", "kind": "oneshot" },
+    "thunder/574387": { "name": "thunder-3", "kind": "oneshot" },
+    "thunder/396995": { "name": "thunder-4", "kind": "oneshot" },
+    "drip/154905": { "name": "drip", "kind": "oneshot" },
+    "foghorn/507471": { "name": "foghorn", "kind": "oneshot" },
+    "bottle_clink/135039": { "name": "clink", "kind": "oneshot" },
+    "cork_pop/335358": { "name": "cork-pop", "kind": "oneshot" },
+    "stamp/362624": { "name": "stamp", "kind": "oneshot" },
+    "page_turn/442858": { "name": "page-turn", "kind": "oneshot" },
+    "fishing_cast/725426": { "name": "cast", "kind": "oneshot" },
+    "bobber_plop/853279": { "name": "plop", "kind": "oneshot" },
+    "fishing_reel/725424": { "name": "reel", "kind": "oneshot" },
+    "fireworks/434225": { "name": "fireworks", "kind": "oneshot" },
+    "bonfire/563766": { "name": "bonfire", "kind": "spatial" },
+    "boat_horn/346108": { "name": "boat-horn", "kind": "oneshot" }
   }
 }

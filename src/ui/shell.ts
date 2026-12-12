@@ -65,6 +65,7 @@ const KIND_TITLES: readonly [Credit['kind'], string][] = [
   ['music', 'Music'],
   ['model', 'Models'],
   ['sound', 'Sounds'],
+  ['font', 'Fonts'],
 ];
 
 /** The long pipeline notes in credits.json, boiled down to what a player would care about. */

@@ -42,7 +42,7 @@ export interface Catalog {
   town: TownAudio;
 }
 export interface Credit {
-  kind: 'model' | 'sound' | 'music';
+  kind: 'model' | 'sound' | 'music' | 'font';
   id: string;
   category: string;
   title: string;

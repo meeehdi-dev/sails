@@ -382,7 +382,12 @@ async function buildAudio() {
         if (sl.length < n) console.log(`  note: ${pick}: found only ${sl.length}/${n} transients`);
         parts = sl.map((s, k) => ({ ...outs[k], pcm: fadeEdges(s) }));
       } else {
-        parts = [{ ...outs[0], pcm: fadeEdges(capLength(trimSilence(pcm), 20)) }];
+        // loudnorm can't measure under ~0.4 s (reports -inf): pad very short one-shots with trailing silence
+        const one = fadeEdges(capLength(trimSilence(pcm), 20));
+        const minLen = Math.round(0.6 * SR) * ch;
+        parts = [
+          { ...outs[0], pcm: one.length < minLen ? Float32Array.from({ length: minLen }, (_, i) => one[i] ?? 0) : one },
+        ];
       }
       for (const p of parts) {
         await encode({ pcm: p.pcm, ch, target: LOUD[c.kind === 'slices' ? 'oneshot' : c.kind], kbps, out: p.out });
@@ -538,10 +543,30 @@ async function buildTown() {
 
 // ---------------------------------------------------------------- credits
 function writeCredits() {
+  // Not built from candidates: committed woff2 files in src/ui/fonts (license text next to them).
+  credits.push({
+    kind: 'font',
+    id: 'caveat',
+    category: 'ui',
+    title: 'Caveat',
+    author: 'The Caveat Project Authors',
+    license: 'SIL OFL 1.1',
+    licenseUrl: 'https://openfontlicense.org/',
+    sourceUrl: 'https://github.com/googlefonts/caveat',
+    nc: false,
+    modified: 'latin and latin-ext woff2 subsets as served by Google Fonts (src/ui/fonts/OFL.txt)',
+    files: ['src/ui/fonts/caveat-latin.woff2', 'src/ui/fonts/caveat-latin-ext.woff2'],
+  });
   const fmt = (c) => {
     const lic = c.licenseUrl ? `[${c.license}](${c.licenseUrl})` : c.license;
     return `- **${c.title}** by ${c.author} (${c.category}, ${lic}${c.nc ? ', **NC: non-commercial**' : ''}), [source](${c.sourceUrl}). Modified: ${c.modified}.`;
   };
+  // stable order so rebuilds don't churn CREDITS.md / credits.json
+  const kindOrder = ['model', 'sound', 'music', 'font'];
+  const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  credits.sort(
+    (a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || byText(a.title, b.title) || byText(a.id, b.id),
+  );
   const group = (kind) =>
     credits
       .filter((c) => c.kind === kind)
@@ -565,6 +590,10 @@ ${group('sound')}
 ## Music
 
 ${group('music')}
+
+## Fonts
+
+${group('font')}
 `;
   writeFileSync(join(ROOT, 'CREDITS.md'), md);
   writeFileSync(join(SRC_ASSETS, 'credits.json'), JSON.stringify(credits, null, 1) + '\n');
