@@ -13,7 +13,18 @@ import { createChaseCamera } from './camera.ts';
 import { DEFAULT_PITCH, createInput } from './input.ts';
 import { createOcean } from './ocean/ocean.ts';
 import { packWake, pushWake, createWake } from './ocean/wake.ts';
-import { WP, setWaveHeading, calmAt, calmCount, setCalmSources, waveHeight, wavePhase } from './ocean/waves.ts';
+import {
+  WP,
+  waveParams,
+  waveStrength,
+  setWaveHeading,
+  calmAt,
+  calmCount,
+  setCalmSources,
+  waveHeight,
+  wavePhase,
+} from './ocean/waves.ts';
+import { makeWeather, weatherAt, weatherFor } from './sky/weather.ts';
 import { parseParams } from './params.ts';
 import { createRenderer } from './render/renderer.ts';
 import { createZoo } from './render/zoo.ts';
@@ -21,7 +32,7 @@ import { createAutosave, loadSave, writeSave } from './save.ts';
 import type { Settings } from './settings.ts';
 import { createSky } from './sky/sky.ts';
 import { createWindTrails } from './sky/trails.ts';
-import { setWindSeed, windAt, windBase, type Wind } from './world/wind.ts';
+import { setWindSeed, windAt, windWeather, windBase, type Wind } from './world/wind.ts';
 import { createDebugUI } from './ui/debug.ts';
 import { createDiscovery, REARM_DIST } from './world/discovery.ts';
 import { loadDiscovered, markDiscovered } from './discovered.ts';
@@ -103,6 +114,7 @@ const cam = createChaseCamera(r.camera, start.yaw);
 const clockOffsetMs = debugOffsetMs(Date.now(), params.hour, params.moon);
 const world: WorldClock = { worldSec: 0, hour: 0, day: 0, moon: 0, night: false };
 worldClock(Date.now() + clockOffsetMs, world);
+const weather = makeWeather();
 const clock = { hour: world.hour, moon: world.moon, auto: true };
 const ui = createDebugUI(params.debug, clock, input, r);
 const audio = createAudio();
@@ -284,6 +296,12 @@ function frame(now: number): void {
     clock.hour = world.hour;
     clock.moon = world.moon;
   }
+  // Weather: a pure function of world time (?weather overrides). Caps only lower wind and waves, for the CPU and the GPU alike.
+  if (params.weather) weatherFor(params.weather, weather);
+  else weatherAt(world.worldSec, seed, weather);
+  windWeather.cap = weather.windCap;
+  waveParams.cap = weather.waveCap;
+  G.uWaveStr.value = waveStrength();
   boat.worldSec = world.worldSec; // wind (physics and visuals) runs on world time: the same for every player
 
   // input → fixed-step sim (world coordinates)
@@ -351,7 +369,7 @@ function frame(now: number): void {
   bowSpray.update(dt, boat, dropLvl, ox, oz);
 
   // environment
-  sky.update(clock.hour, clock.moon);
+  sky.update(clock.hour, clock.moon, weather);
   model.updateLamp(input.lampOn, T, sky.env.lampFade);
   islands.setNight(sky.env.lampFade);
   ocean.follow(boat.x - ox, boat.z - oz);
@@ -403,7 +421,7 @@ function frame(now: number): void {
 
   r.setShadowFocus(boat.x - ox, boat.z - oz, ox, oz);
   r.render(ocean.mesh);
-  ui.update(dt, boat.speed, seed, boat.x, boat.z);
+  ui.update(dt, boat.speed, seed, boat.x, boat.z, weather);
   map.update(playing, boat.x, boat.z, boat.yaw, boat.speed);
 }
 

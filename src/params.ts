@@ -1,6 +1,7 @@
 import { isBoatId } from './boat/catalog.ts';
 import { QUALITIES, type Quality } from './settings.ts';
 import { THEME_IDS, type ThemeId } from './world/themes.ts';
+import { WEATHER_STATES, type WeatherState } from './sky/weather.ts';
 import { parseSeed } from './world/rng.ts';
 
 /** Every field is null when the URL doesn't give it. */
@@ -12,6 +13,8 @@ export interface Params {
   hour: number | null;
   /** ?moon=<0..1>: debug clock offset to this lunar phase (0 new, 0.5 full). */
   moon: number | null;
+  /** ?weather=<state>: fixed weather (debug). */
+  weather: WeatherState | null;
   x: number | null;
   z: number | null;
   yaw: number | null;
@@ -49,6 +52,7 @@ export function parseParams(search: string): Params {
     autostart: q.has('autostart'),
     hour: num('hour'),
     moon: num('moon'),
+    weather: WEATHER_STATES.find((v) => v === q.get('weather')) ?? null,
     x: num('x'),
     z: num('z'),
     yaw: num('yaw'),

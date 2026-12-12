@@ -111,8 +111,10 @@ export function calmAt(x: number, z: number, local = false): number {
   return c;
 }
 
-/** Global wave strength (debug slider); mirrored into the uWaveStr uniform. */
-export const waveParams = { strength: 1 };
+/** Wave strength: `strength` is the debug slider, `cap` the weather multiplier (<= 1). They compose; main mirrors the product into uWaveStr. */
+export const waveParams = { strength: 1, cap: 1 };
+/** Effective strength used by the CPU (boat physics, camera) and the GPU. */
+export const waveStrength = (): number => waveParams.strength * waveParams.cap;
 
 export interface WaveSample {
   /** Rest position the sample was taken at. */
@@ -136,7 +138,7 @@ export function gerstner(
   bz: number,
   t: number,
   out: WaveSample,
-  strength = waveParams.strength,
+  strength = waveStrength(),
   phase?: ArrayLike<number>,
 ): void {
   let dx = 0,
@@ -169,7 +171,7 @@ export function solveRest(
   z: number,
   t: number,
   out: WaveSample,
-  strength = waveParams.strength,
+  strength = waveStrength(),
   phase?: ArrayLike<number>,
 ): void {
   let bx = x,
@@ -193,6 +195,6 @@ export function waveHeight(x: number, z: number, t: number): number {
 
 /** Same height from local coordinates + the origin phase offsets (what the GPU computes). */
 export function waveHeightLocal(lx: number, lz: number, phase: ArrayLike<number>): number {
-  solveRest(lx, lz, 0, _s, waveParams.strength, phase);
+  solveRest(lx, lz, 0, _s, waveStrength(), phase);
   return _s.dy;
 }

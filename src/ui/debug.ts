@@ -1,5 +1,7 @@
 // Minimal DOM panel, only built with ?debug (the control hints belong to the shell).
 import { waveParams } from '../ocean/waves.ts';
+import { skyParams } from '../sky/sky.ts';
+import { type Weather } from '../sky/weather.ts';
 import { G } from '../uniforms.ts';
 
 export interface DebugState {
@@ -8,7 +10,7 @@ export interface DebugState {
 }
 export interface DebugUI {
   /** Call once per frame with the frame dt (seconds) and boat speed (m/s). */
-  update(dt: number, speed: number, seed: number, x: number, z: number): void;
+  update(dt: number, speed: number, seed: number, x: number, z: number, weather: Weather): void;
   /** Reflect an externally changed hour into the slider. */
   setHour(h: number): void;
 }
@@ -35,7 +37,8 @@ export function createDebugUI(
   document.body.appendChild(ui);
   const fps = document.createElement('div');
   const where = document.createElement('div');
-  ui.append(fps, where);
+  const wx = document.createElement('div');
+  ui.append(fps, where, wx);
 
   const row = (label: string, el: HTMLElement, out?: HTMLElement): void => {
     const r = document.createElement('div');
@@ -115,7 +118,7 @@ export function createDebugUI(
     0.05,
     1,
     (v) => {
-      waveParams.strength = G.uWaveStr.value = v;
+      waveParams.strength = v; // main multiplies in the weather cap and writes uWaveStr
     },
     (v) => v.toFixed(2),
   );
@@ -124,9 +127,9 @@ export function createDebugUI(
     0.006,
     0.04,
     0.001,
-    G.uFogDens.value,
+    skyParams.fogDens,
     (v) => {
-      G.uFogDens.value = v;
+      skyParams.fogDens = v;
     },
     (v) => v.toFixed(3),
   );
@@ -141,7 +144,7 @@ export function createDebugUI(
     G.uScatter.value = v;
   });
   slider('Sparkles', 0, 2, 0.05, 1, (v) => {
-    G.uSparkle.value = v;
+    skyParams.sparkle = v; // sky.update multiplies in the weather and writes uSparkle
   });
   check('Caustics', true, (v) => {
     G.uCausOn.value = v ? 1 : 0;
@@ -156,15 +159,16 @@ export function createDebugUI(
     G.uRefr.value = v;
   });
 
-  let acc = 0,
-    n = 0;
+  let acc = 1, // > 0.5 so the first frame fills the readouts
+    n = 1;
   return {
-    update(dt, speed, seed, x, z) {
+    update(dt, speed, seed, x, z, weather) {
       acc += dt;
       n++;
       if (acc > 0.5) {
         fps.textContent = `${Math.round(n / acc)} fps · ${(speed * 1.94).toFixed(1)} kn`;
         where.textContent = `seed ${seed} · x ${x.toFixed(0)} z ${z.toFixed(0)}`;
+        wx.textContent = `${weather.state} · fog ${weather.fog.toFixed(2)} grey ${weather.grey.toFixed(2)} · wind×${weather.windCap.toFixed(2)} waves×${weather.waveCap.toFixed(2)}`;
         acc = 0;
         n = 0;
       }

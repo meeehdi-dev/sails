@@ -25,12 +25,15 @@ export function setWindSeed(seed: number): void {
 /** Prevailing (seeded, time-independent) wind angle in radians; the swell follows it. */
 export const windBase = (): number => base;
 
+/** Weather wind multiplier (0..1, only ever lowers the wind); windAt applies it so the boat, clouds, trails and audio agree. */
+export const windWeather = { cap: 1 };
+
 /** Fill `out` with the wind at simulation time `t` (seconds). */
 export function windAt(t: number, out: Wind): Wind {
   const a = base + 0.3 * Math.sin(t * 0.02 + swingPhase);
   out.x = Math.cos(a);
   out.z = Math.sin(a);
-  out.strength = 0.65 + 0.35 * Math.sin(t * 0.013 + strengthPhase);
+  out.strength = (0.65 + 0.35 * Math.sin(t * 0.013 + strengthPhase)) * windWeather.cap;
   return out;
 }
 

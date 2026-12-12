@@ -16,7 +16,8 @@ import { SKY_F, SKY_V } from '../shaders/index.ts';
 import { G } from '../uniforms.ts';
 import { hash3, noise3 } from '../world/rng.ts';
 import { type Wind } from '../world/wind.ts';
-import { computeEnvironment, makeEnvironment, smoothstep, type Environment } from './time.ts';
+import { type Weather } from './weather.ts';
+import { computeEnvironment, makeEnvironment, smoothstep, type Environment, type Vec3 } from './time.ts';
 
 export interface Sky {
   dome: Mesh;
@@ -24,7 +25,19 @@ export interface Sky {
   /** Place the clouds around the boat (world coords; `ox`/`oz` = floating origin, `wind`/`dt` advance the drift). */
   updateClouds(boatX: number, boatZ: number, ox: number, oz: number, wind: Wind, dt: number): void;
   /** Apply the hour to lights + uniforms. */
-  update(hour: number, moonPhase: number): void;
+  update(hour: number, moonPhase: number, weather: Weather): void;
+}
+
+/** Clear-weather fog density (the debug slider); weather multiplies it. */
+export const skyParams = { fogDens: 0.011, sparkle: 1 };
+
+const FOG_MAX = 0.018;
+const MIST_WHITE: Vec3 = [0.82, 0.85, 0.88];
+
+/** Pull `v` toward its own luminance by `g`, then scale by `k` (weather grey/dim). */
+function grey(v: Vec3, g: number, k: number): void {
+  const l = 0.3 * v[0] + 0.59 * v[1] + 0.11 * v[2];
+  for (let i = 0; i < 3; i++) v[i] = (v[i]! + (l - v[i]!) * g) * k;
 }
 
 const CLOUD_TILE = 2000,
@@ -135,8 +148,31 @@ export function createSky(scene: Scene): Sky {
         m.visible = edge > 0;
       }
     },
-    update(hour, moonPhase) {
+    update(hour, moonPhase, weather) {
       computeEnvironment(hour, env, moonPhase);
+      // Weather greys and dims the light and sky (towards the colour's own luminance) and thickens the fog.
+      const g = weather.grey * 0.7,
+        dim = 1 - 0.45 * weather.grey;
+      grey(env.fog, g, 1);
+      grey(env.zenith, g, dim);
+      grey(env.ambient, g, 1);
+      grey(env.sunCol, g, dim);
+      grey(env.moonCol, g, dim);
+      // Mist: the fog turns pale grey-white (scaled by daylight so nights stay dark).
+      const day = Math.min(1, 0.25 + env.sunIntensity),
+        mw = weather.mist * 0.7;
+      for (let i = 0; i < 3; i++) env.fog[i] = env.fog[i]! + (MIST_WHITE[i]! * day - env.fog[i]!) * mw;
+      env.shadowStrength *= 1 - 0.8 * weather.grey;
+      env.sunIntensity *= dim;
+      env.moonIntensity *= dim;
+      // Shader fog is f = 1 - exp(-(d*dens)^2); the clear base 0.011 is already 63% at 90 m. Weather only ever ADDS fog, capped at 0.018
+      // so the boat at ~11 m from the camera stays under 4% (f = 1 - exp(-(11*0.018)^2)).
+      const precip = Math.min(1, weather.rain + 0.5 * weather.drizzle);
+      G.uFogDens.value = Math.min(
+        skyParams.fogDens * (1 + 0.6 * weather.mist + 0.25 * precip + 0.15 * weather.fog),
+        Math.max(skyParams.fogDens, FOG_MAX),
+      );
+      G.uSparkle.value = skyParams.sparkle * (1 - weather.grey);
       G.uMoonPhase.value = moonPhase;
       G.uSunDir.value.set(env.sunDir[0], env.sunDir[1], env.sunDir[2]);
       G.uMoonDir.value.set(env.moonDir[0], env.moonDir[1], env.moonDir[2]);
