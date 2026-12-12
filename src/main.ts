@@ -26,6 +26,7 @@ import { createDebugUI } from './ui/debug.ts';
 import { createDiscovery, REARM_DIST } from './world/discovery.ts';
 import { loadDiscovered, markDiscovered } from './discovered.ts';
 import { createMap } from './ui/map.ts';
+import { loadProfile, saveProfile } from './profile.ts';
 import { createShell } from './ui/shell.ts';
 import { cityById, type AtlasCity } from './world/atlas.ts';
 import { G, NOISE_PERIOD, TIME_PERIOD } from './uniforms.ts';
@@ -215,8 +216,14 @@ const nearCity = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radiu
 let discoverySeed = -1;
 const map = createMap();
 
+const profile = loadProfile();
 const shell = createShell({
   initialSettings: settings,
+  initialName: profile.name,
+  onNameChange(name) {
+    profile.name = name;
+    saveProfile(profile);
+  },
   hasSave: save.world !== null,
   onEscape: () => map.close(),
   onStart() {

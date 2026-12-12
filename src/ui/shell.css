@@ -515,3 +515,51 @@
 body:has(.mp.open) .sh-mute {
   display: none;
 }
+
+/* Name dialog + settings row: a quiet underlined field, same line language as the buttons. */
+.sh-text {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 6px 2px;
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  color: var(--foam);
+  user-select: text;
+  transition: border-color 0.25s;
+}
+.sh-text:hover,
+.sh-text:focus {
+  border-bottom-color: var(--lamp);
+}
+.sh .sh-text:focus-visible {
+  outline: none;
+  box-shadow: 0 2px 0 -1px var(--lamp);
+}
+.sh-text[aria-invalid='true'] {
+  border-bottom-color: #ff9d8a;
+}
+.sh-field > .sh-text {
+  font-size: 17px;
+}
+.sh-name-label {
+  font-size: 14px;
+  color: var(--mist);
+  margin-bottom: -8px;
+}
+.sh-err {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: 14px;
+  color: #ff9d8a;
+}
+.sh-field + .sh-err {
+  margin-top: -8px;
+}
+.sh-namedlg .sh-col {
+  width: min(420px, 100%);
+}

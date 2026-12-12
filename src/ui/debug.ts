@@ -90,14 +90,17 @@ export function createDebugUI(
     state.hour,
     (v) => {
       state.hour = v;
-      state.auto = false; // dragging the slider takes over from the world clock
-      follow.checked = false;
     },
     clock,
   );
   const timeOut = time.nextElementSibling as HTMLElement;
   const follow = check('Follow world clock', state.auto, (v) => {
     state.auto = v;
+  });
+  // Dragging the slider takes over from the world clock (added after `follow` exists; slider() runs its setter at creation).
+  time.addEventListener('input', () => {
+    state.auto = false;
+    follow.checked = false;
   });
   const lampBox = check('Lamp (L)', lamp.lampOn, (v) => {
     lamp.lampOn = v;

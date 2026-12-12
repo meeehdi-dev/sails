@@ -22,11 +22,12 @@
  */
 import { BOATS, boatEntry } from '../boat/catalog.ts';
 import { credits, type Credit } from '../assets/catalog.ts';
+import { NAME_MAX, validateName } from '../shared/names.ts';
 import { DPR_CAPS, QUALITIES, sanitizeSettings, type Settings } from '../settings.ts';
 import { MENU_ICONS, type MenuIcon } from './shell-icons.ts';
 import './shell.css';
 
-export type ShellState = 'loading' | 'title' | 'playing' | 'paused' | 'settings' | 'credits';
+export type ShellState = 'loading' | 'name' | 'title' | 'playing' | 'paused' | 'settings' | 'credits';
 
 export interface ShellOptions {
   onStart(): void;
@@ -36,12 +37,16 @@ export interface ShellOptions {
   /** Checked first when playing; return true to consume Esc (no pause). */
   onEscape?(): boolean;
   initialSettings: Settings;
+  /** Saved display name, or null to show the first-launch name dialog. */
+  initialName: string | null;
+  /** A validated, normalized name (first launch or settings). */
+  onNameChange(name: string): void;
   hasSave: boolean;
 }
 export interface Shell {
   /** Hide the loading screen and show the title. */
   ready(): void;
-  /** Dev: skip the title and start sailing (`?autostart`). */
+  /** Dev: skip the name dialog and the title and start sailing (`?autostart`). */
   begin(): void;
   /** A plain click on the scene (not a camera drag): starts sailing from the title. */
   sceneClick(): void;
@@ -133,6 +138,15 @@ function button(label: string, cls: string, onClick: () => void, icon?: MenuIcon
   });
   return b;
 }
+function nameBox(id: string): HTMLInputElement {
+  const i = el('input', 'sh-text');
+  i.type = 'text';
+  i.id = id;
+  i.maxLength = NAME_MAX * 2; // lets a too-long name be reported instead of silently cut
+  i.autocomplete = 'off';
+  i.spellcheck = false;
+  return i;
+}
 function setIcon(b: HTMLButtonElement, icon: MenuIcon): void {
   b.querySelector('path')?.setAttribute('d', MENU_ICONS[icon]);
 }
@@ -147,6 +161,7 @@ export function createShell(opts: ShellOptions): Shell {
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
   let bannerTimer: ReturnType<typeof setTimeout> | undefined;
   let hasSave = opts.hasSave;
+  let playerName = opts.initialName;
 
   const root = el('div', 'sh');
   const mkLayer = (cls: string, label?: string): HTMLElement => {
@@ -164,6 +179,35 @@ export function createShell(opts: ShellOptions): Shell {
   loading.setAttribute('role', 'status');
   loading.appendChild(el('p', undefined, 'sailing out…'));
   loading.classList.add('on');
+
+  // first-launch name dialog (shown once, until a valid name is saved)
+  const nameLayer = mkLayer('sh-pause sh-namedlg', 'Choose a name');
+  nameLayer.setAttribute('aria-modal', 'true');
+  const nameForm = el('form', 'sh-col');
+  nameForm.noValidate = true;
+  nameForm.appendChild(el('h2', undefined, 'ahoy'));
+  nameForm.appendChild(el('p', 'sh-help', 'What should other sailors call you?'));
+  const nameInput = nameBox('sh-name-in');
+  const nameErr = el('p', 'sh-err');
+  nameErr.id = 'sh-name-err';
+  nameErr.setAttribute('role', 'alert');
+  nameInput.setAttribute('aria-describedby', 'sh-name-err');
+  const nameLabel = el('label', 'sh-name-label', 'Your name');
+  nameLabel.htmlFor = 'sh-name-in';
+  const nameOk = button('Continue', 'main', () => nameForm.requestSubmit(), 'sail');
+  nameForm.append(nameLabel, nameInput, nameErr, nameOk);
+  nameForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = validateName(nameInput.value);
+    nameErr.textContent = v.ok ? '' : v.reason;
+    nameInput.setAttribute('aria-invalid', String(!v.ok));
+    if (!v.ok) return nameInput.focus();
+    playerName = v.name;
+    opts.onNameChange(v.name);
+    settingsName.value = v.name;
+    go('title');
+  });
+  nameLayer.appendChild(nameForm);
 
   // title
   const title = mkLayer('sh-title', 'Sails');
@@ -277,6 +321,26 @@ export function createShell(opts: ShellOptions): Shell {
     f.append(l, r);
     return f;
   };
+  const nameField = el('div', 'sh-field');
+  const settingsName = nameBox('sh-name');
+  settingsName.value = playerName ?? '';
+  const settingsNameErr = el('p', 'sh-err');
+  settingsNameErr.id = 'sh-name-serr';
+  settingsNameErr.setAttribute('role', 'alert');
+  settingsName.setAttribute('aria-describedby', 'sh-name-serr');
+  const settingsNameLabel = el('label', 't', 'Name');
+  settingsNameLabel.htmlFor = 'sh-name';
+  // Commits on change (Enter or blur); an invalid name stays in the box with the reason shown, and is reverted when settings close.
+  settingsName.addEventListener('change', () => {
+    const v = validateName(settingsName.value);
+    settingsNameErr.textContent = v.ok ? '' : v.reason;
+    settingsName.setAttribute('aria-invalid', String(!v.ok));
+    if (!v.ok) return;
+    settingsName.value = playerName = v.name;
+    opts.onNameChange(v.name);
+  });
+  nameField.append(settingsNameLabel, settingsName);
+
   const hintsField = el('div', 'sh-field');
   const hintsLabel = el('label', 't', 'Control hints');
   hintsLabel.htmlFor = 'sh-hints';
@@ -304,6 +368,8 @@ export function createShell(opts: ShellOptions): Shell {
     slider('sh-vs', 'Effects', 'sfx'),
     slider('sh-vu', 'Music', 'music'),
     hintsField,
+    nameField,
+    settingsNameErr,
   );
   const backBtn = button('Back', 'quiet', () => closeSettings(), 'back');
   scol.appendChild(backBtn);
@@ -318,6 +384,9 @@ export function createShell(opts: ShellOptions): Shell {
   }
   function closeSettings(): void {
     if (state !== 'settings') return;
+    settingsName.value = playerName ?? '';
+    settingsNameErr.textContent = '';
+    settingsName.removeAttribute('aria-invalid');
     go(settingsFrom, settingsFrom === 'title' ? optionsBtn : settingsBtn);
   }
 
@@ -417,20 +486,23 @@ export function createShell(opts: ShellOptions): Shell {
     if (next !== 'playing') hideBanner();
     muteHud.classList.toggle('on', next === 'playing' || next === 'title' || next === 'paused');
     loading.classList.toggle('on', next === 'loading');
+    nameLayer.classList.toggle('on', next === 'name');
     title.classList.toggle('on', next === 'title');
     pause.classList.toggle('on', next === 'paused');
     panel.classList.toggle('on', next === 'settings');
     creditsLayer.classList.toggle('on', next === 'credits');
     const focus =
-      next === 'title'
-        ? startBtn
-        : next === 'paused'
-          ? resumeBtn
-          : next === 'settings'
-            ? backBtn
-            : next === 'credits'
-              ? creditsScroll
-              : null;
+      next === 'name'
+        ? nameInput
+        : next === 'title'
+          ? startBtn
+          : next === 'paused'
+            ? resumeBtn
+            : next === 'settings'
+              ? backBtn
+              : next === 'credits'
+                ? creditsScroll
+                : null;
     // Wait a frame: hidden layers become focusable only once visible.
     if (focusOverride ?? focus) requestAnimationFrame(() => (focusOverride ?? focus)!.focus({ preventScroll: true }));
     else (document.activeElement as HTMLElement | null)?.blur();
@@ -463,7 +535,16 @@ export function createShell(opts: ShellOptions): Shell {
 
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat) return;
-    if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey && state !== 'loading') {
+    const typing = e.target instanceof HTMLInputElement && e.target.type === 'text';
+    if (
+      !typing &&
+      state !== 'name' &&
+      e.key.toLowerCase() === 'm' &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      state !== 'loading'
+    ) {
       toggleMute();
       return;
     }
@@ -496,7 +577,7 @@ export function createShell(opts: ShellOptions): Shell {
     ready() {
       if (state !== 'loading') return;
       renderTitle();
-      go('title');
+      go(playerName === null && !new URLSearchParams(location.search).has('autostart') ? 'name' : 'title');
       if (new URLSearchParams(location.search).has('credits')) openCredits('title'); // dev: open on load
     },
     begin() {
@@ -511,6 +592,7 @@ export function createShell(opts: ShellOptions): Shell {
     },
     get atTitle() {
       return (
+        state === 'name' ||
         state === 'title' ||
         (state === 'settings' && settingsFrom === 'title') ||
         (state === 'credits' && creditsFrom === 'title')
