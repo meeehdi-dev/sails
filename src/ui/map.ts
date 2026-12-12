@@ -20,7 +20,16 @@ export interface MapMark {
   z: number;
   r?: number;
 }
-export type MapLayer = 'first' | 'visited' | 'others' | 'ghost' | 'silhouette' | 'search' | 'reveal' | 'secret';
+export type MapLayer =
+  | 'first'
+  | 'visited'
+  | 'others'
+  | 'ghost'
+  | 'silhouette'
+  | 'search'
+  | 'reveal'
+  | 'secret'
+  | 'delivery';
 
 interface LegendEntry {
   layer: MapLayer;
@@ -45,6 +54,7 @@ const LEGEND: readonly LegendEntry[] = [
     label: 'Revealed',
     svg: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" opacity=".5"/>'),
   },
+  { layer: 'delivery', label: 'Delivery', svg: svg(`<path d="${CHART_PATHS.parcel}"/>`) },
   { layer: 'secret', label: 'Hidden spot', svg: svg(`<path d="${CHART_PATHS.cross}"/>`) },
 ];
 
@@ -55,6 +65,8 @@ export interface SailsMap {
   addCity(c: MapCity): void;
   /** Starts closing; returns true if the map was open. */
   close(): boolean;
+  /** True while the full map is open or opening. */
+  readonly isOpen: boolean;
   update(playing: boolean, x: number, z: number, yaw: number, speedMs: number): void;
 }
 
@@ -113,6 +125,7 @@ export function createMap(): SailsMap {
     search: [],
     reveal: [],
     secret: [],
+    delivery: [],
   };
   const cities: MapCity[] = [];
   const byId = new Map<string | number, number>();
@@ -259,6 +272,20 @@ export function createMap(): SailsMap {
     return true;
   }
 
+  /** A lamp-coloured icon with a dark halo on each mark. */
+  function stampIcons(v: MapView, k: number, list: readonly MapMark[], path: Path2D): void {
+    for (let i = 0; i < list.length; i++) {
+      if (!iconPlace(v, list[i]!, k)) continue;
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = HALO;
+      ctx.lineWidth = 4.5;
+      ctx.stroke(path);
+      ctx.strokeStyle = LAMP;
+      ctx.lineWidth = 2.2;
+      ctx.stroke(path);
+    }
+  }
+
   // Area marks and ghosts sit under the city icons.
   function drawUnder(v: MapView, k: number): void {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -322,18 +349,9 @@ export function createMap(): SailsMap {
       ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
-    // secrets: a small ink cross, like an X on a treasure chart
-    list = marks.secret;
-    for (let i = 0; i < list.length; i++) {
-      if (!iconPlace(v, list[i]!, k)) continue;
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = HALO;
-      ctx.lineWidth = 4.5;
-      ctx.stroke(CHARTS.cross);
-      ctx.strokeStyle = LAMP;
-      ctx.lineWidth = 2.2;
-      ctx.stroke(CHARTS.cross);
-    }
+    // secrets: a small ink cross, like an X on a treasure chart; deliveries: a small crate over a known destination
+    stampIcons(v, k, marks.secret, CHARTS.cross);
+    stampIcons(v, k, marks.delivery, CHARTS.parcel);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
   }
@@ -496,6 +514,9 @@ export function createMap(): SailsMap {
         byId.set(c.id, cities.length);
         cities.push(c);
       } else cities[i] = c;
+    },
+    get isOpen() {
+      return target === 1;
     },
     close() {
       const was = target === 1;

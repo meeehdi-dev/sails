@@ -58,6 +58,10 @@ import { createBottles } from './bottles/bottles.ts';
 import { createDrawer } from './bottles/drawer.ts';
 import { createFinds } from './bottles/finds.ts';
 import { loadLog } from './bottles/log.ts';
+import { DOCK_LEAVE } from './requests/dock.ts';
+import { createCargo } from './requests/cargo.ts';
+import { createRequests } from './requests/requests-ui.ts';
+import { createPrompt } from './ui/prompt.ts';
 import { createLetter } from './ui/letter.ts';
 import { createStampbook } from './ui/stampbook.ts';
 import { addBonus, collectStamps } from './stamps/stamps.ts';
@@ -274,6 +278,7 @@ const removeGestures = (): void => {
 for (const e of GESTURES) window.addEventListener(e, unlock, true);
 
 const discovery = createDiscovery();
+const nearDock = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 const nearCity = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 let discoverySeed = -1;
 const map = createMap();
@@ -386,7 +391,29 @@ const bottles = createBottles(r.scene, {
   onPickup: (b, debug) => finds.receive(b, debug),
   forceKind: params.bottle,
 });
+const cargo = createCargo(model.slots);
+const prompt = createPrompt({
+  enabled: () => shell.state === 'playing' && !letter.isOpen && !drawer.isOpen && !stampbook.isOpen && !map.isOpen,
+  use: (id) => requests.use(id),
+});
+const debugRequests = params.request !== null || params.cargo.length > 0;
+const requests = createRequests({
+  letter,
+  map,
+  cargo,
+  getSeed: () => seed,
+  force: params.city,
+  persist: () => !devSeed && !debugRequests,
+  isKnown: (id) => charts.visited.includes(id) || loadDiscovered(seed).some((e) => e.id === id),
+  showPrompt: (id, label) => prompt.show(id, label),
+  hidePrompt: (id) => prompt.hide(id),
+  stamped: (key) => stampbook.markNew(key),
+  forceOffer: params.request === null || params.request === 'any' ? null : params.request,
+  forceAboard: params.cargo,
+  forceOpen: params.requestOpen,
+});
 const drawer = createDrawer({
+  getActive: () => requests.list(),
   getFound: () => loadLog(),
   read: (f) => finds.read(f),
   canOpen: () => shell.state === 'playing' || shell.state === 'paused',
@@ -524,6 +551,7 @@ function frame(now: number): void {
         if (!devSeed) markDiscovered(seed, ev.id, { at: Date.now(), hour: clock.hour, moon: clock.moon });
         stampbook.markNew(`city:${seed}:${ev.id}`);
         map.addCity({ id: ev.id, name: ev.name, theme: ev.theme, x: nearCity.x, z: nearCity.z });
+        requests.refresh(); // a destination just found: its circle becomes a marker
         const wasGhost = charts.ghost.includes(ev.id);
         if (chartVisited(charts, ev.id)) {
           if (!devSeed && !params.chartsDemo) saveCharts(seed, charts);
@@ -592,6 +620,16 @@ function frame(now: number): void {
   // camera
   if (params.camyaw !== null) input.idle = 0;
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
+  if (live)
+    requests.update(
+      boat.x,
+      boat.z,
+      boat.speed,
+      nearestCity(boat.x, boat.z, nearDock, DOCK_LEAVE) ? nearDock : null,
+      playing,
+    );
+  cargo.update(dt);
+  prompt.update();
   if (live) wildlife?.update(dt, T, boat, clock.hour, origin, params.quality ?? settings.quality);
   if (live) {
     if (params.bottle !== null && started && playing && !bottleDebug) {

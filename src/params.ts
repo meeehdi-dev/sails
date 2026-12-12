@@ -1,3 +1,4 @@
+import { CARGO_KINDS, type Cargo } from './requests/requests.ts';
 import { BOTTLE_KINDS, type BottleKind } from './bottles/content.ts';
 import { isBoatId } from './boat/catalog.ts';
 import { QUALITIES, type Quality } from './settings.ts';
@@ -46,6 +47,12 @@ export interface Params {
   bottleDist: number | null;
   /** ?debug&bottleopen (with ?bottle): the found letter opens at once, as if picked up (screenshots). */
   bottleOpen: boolean;
+  /** ?debug&request[=parcel|plant|cat|fisherman]: every dock arrival offers a request (this cargo, or random). Nothing is saved. */
+  request: Cargo | 'any' | null;
+  /** ?debug&requestopen (with ?request): the invitation letter opens on arrival (screenshots). */
+  requestOpen: boolean;
+  /** ?debug&cargo=parcel,cat,...: these start aboard (up to 3), as accepted requests. Nothing is saved. */
+  cargo: Cargo[];
   /** ?debug&secret=cove|wreck|arch: start beside the nearest hidden spot of that kind (never saved). */
   secret: SecretKind | null;
   /** ?city=<themeId>: force every city island to this theme (debug). */
@@ -82,6 +89,14 @@ export function parseParams(search: string): Params {
     bottle: q.has('debug') && q.has('bottle') ? (BOTTLE_KINDS.find((k) => k === q.get('bottle')) ?? 'any') : null,
     bottleDist: q.has('debug') ? num('bottledist') : null,
     bottleOpen: q.has('debug') && q.has('bottleopen'),
+    request: q.has('debug') && q.has('request') ? (CARGO_KINDS.find((k) => k === q.get('request')) ?? 'any') : null,
+    requestOpen: q.has('debug') && q.has('requestopen'),
+    cargo: q.has('debug')
+      ? (q.get('cargo') ?? '')
+          .split(',')
+          .filter((k): k is Cargo => CARGO_KINDS.includes(k as Cargo))
+          .slice(0, 3)
+      : [],
     secret: q.has('debug') ? (SECRET_KINDS.find((k) => k === q.get('secret')) ?? null) : null,
     city: THEME_IDS.find((v) => v === q.get('city')) ?? null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,

@@ -23,7 +23,7 @@ import { disposeInstance, instantiate, loadModel, type Instance } from '../rende
 import { addOutlined, markShadow, toonMat } from '../render/toon.ts';
 import { G } from '../uniforms.ts';
 import { convexHull, insetConvex, type P2 } from './mask.ts';
-import { DEFAULT_BOAT, boatEntry, isBoatId, type BoatEntry } from './catalog.ts';
+import { DEFAULT_BOAT, DEFAULT_CARGO, boatEntry, isBoatId, type BoatEntry } from './catalog.ts';
 import type { BoatState } from './physics.ts';
 
 const DARK = 0x6b4a2f;
@@ -71,6 +71,8 @@ export interface BoatModel {
   apply(s: BoatState, ox: number, oz: number): void;
   /** Swap the boat. Keeps the current one until the new one is loaded; a failed load falls back to the default boat. */
   setBoat(id: string): Promise<void>;
+  /** Empty anchors on the deck (boat space, y = the deck under each spot) where request cargo is parented; they follow the current boat. */
+  readonly slots: readonly Group[];
 }
 
 export interface Lantern {
@@ -127,12 +129,20 @@ function disposeTree(root: Object3D): void {
 }
 
 interface Current {
+  /** Deck-top anchor per cargo slot (boat space). */
+  deck: Vector3[];
   holder: Group;
   mask: Mesh;
   lantern: Lantern;
   inst: Instance;
   flutter?: Object3D | undefined;
 }
+
+/** The sail sheet is never a deck: rays for lamp and cargo skip it. */
+const underSail = (o: Object3D): boolean => {
+  for (let p: Object3D | null = o; p; p = p.parent) if (p.name === 'Sail') return true;
+  return false;
+};
 
 function buildGlb(e: BoatEntry, inst: Instance): Current {
   const holder = new Group();
@@ -153,18 +163,23 @@ function buildGlb(e: BoatEntry, inst: Instance): Current {
   });
   const mask = addWaterMask(holder, pts, gun);
   const flutter = e.sail ? (inst.root.getObjectByName('Sail') ?? undefined) : undefined;
-  // lantern: the post foot rests on whatever the boat's top surface is under (x, z) (ray from just above the gunwale; outlines skipped)
-  const [lx, lz] = e.lamp ?? [-0.4, 1.9],
-    solids: Mesh[] = [];
+  // the deck top under (x, z): a ray from just above the gunwale down onto the boat (outlines skipped)
+  const solids: Mesh[] = [];
   inst.root.traverse((o) => {
-    if (o instanceof Mesh && (o.material as ShaderMaterial).side !== BackSide) solids.push(o);
+    if (o instanceof Mesh && (o.material as ShaderMaterial).side !== BackSide && !underSail(o)) solids.push(o);
   });
-  const hit = new Raycaster(new Vector3(lx, gun + 1, lz), new Vector3(0, -1, 0)).intersectObjects(solids, false)[0];
-  const footY = hit ? hit.point.y : gun;
+  const ray = new Raycaster(new Vector3(0, gun + 1, 0), new Vector3(0, -1, 0));
+  const deckAt = (x: number, z: number): number => {
+    ray.ray.origin.set(x, gun + 1, z);
+    return ray.intersectObjects(solids, false)[0]?.point.y ?? gun;
+  };
+  const [lx, lz] = e.lamp ?? [-0.4, 1.9],
+    footY = deckAt(lx, lz);
+  const deck = (e.cargo ?? DEFAULT_CARGO).map(([x, z]) => new Vector3(x, deckAt(x, z), z));
   markShadow(holder, true);
   const lantern = addLantern(holder, new Vector3(lx, footY + LAMP_H, lz), footY);
   markShadow(lantern.root);
-  return { holder, mask, inst, flutter, lantern };
+  return { holder, mask, inst, flutter, lantern, deck };
 }
 
 /** Boat, local forward = -Z. Empty until the first setBoat load finishes. */
@@ -172,6 +187,8 @@ export function createBoat(scene: Scene): BoatModel {
   const group = new Group();
   scene.add(group);
   let cur: Current | null = null;
+  const slots = [new Group(), new Group(), new Group()];
+  group.add(...slots);
   let id = '',
     wanted = '';
   let flutterPh = 0,
@@ -182,6 +199,7 @@ export function createBoat(scene: Scene): BoatModel {
     cur = next;
     id = nextId;
     group.add(next.holder);
+    for (let i = 0; i < slots.length; i++) slots[i]!.position.copy(next.deck[i] ?? next.deck[0]!);
     if (!old) return;
     old.mask.geometry.dispose(); // (the shared mask material stays)
     disposeInstance(old.inst);
@@ -191,6 +209,7 @@ export function createBoat(scene: Scene): BoatModel {
 
   return {
     group,
+    slots,
     updateLamp: (on, t, fade) => cur?.lantern.update(on, t, fade),
     apply(s, ox, oz) {
       group.position.set(s.x - ox, s.heave + 0.1, s.z - oz);

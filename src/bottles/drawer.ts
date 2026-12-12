@@ -9,6 +9,8 @@ import type { Found } from './log.ts';
 
 export interface DrawerOptions {
   getFound(): readonly Found[];
+  /** Requests being carried, shown above the letters. */
+  getActive(): readonly { title: string; meta: string }[];
   /** Show one letter again. While it is open the drawer stays put underneath. */
   read(f: Found): void;
   canOpen(): boolean;
@@ -39,6 +41,7 @@ export function createDrawer(o: DrawerOptions): Drawer {
   sheet.tabIndex = -1;
   const title = el('h2', 'lt-title', 'Letters');
   title.id = 'lt-drawer-title';
+  const active = el('div', 'lt-active');
   const list = el('ul', 'lt-list');
   const empty = el(
     'p',
@@ -50,7 +53,7 @@ export function createDrawer(o: DrawerOptions): Drawer {
   closeBtn.type = 'button';
   closeBtn.addEventListener('click', () => close());
   actions.appendChild(closeBtn);
-  sheet.append(title, list, empty, actions);
+  sheet.append(title, active, list, empty, actions);
   root.appendChild(sheet);
   root.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
@@ -59,7 +62,18 @@ export function createDrawer(o: DrawerOptions): Drawer {
   document.body.appendChild(root);
 
   function paint(): void {
-    const found = o.getFound();
+    const found = o.getFound(),
+      carry = o.getActive();
+    active.replaceChildren();
+    active.hidden = carry.length === 0;
+    if (carry.length) {
+      active.appendChild(el('h3', 'lt-sub', 'On your deck'));
+      for (const c of carry) {
+        const p = el('p', 'lt-carry');
+        p.append(el('span', 'lt-row-title', c.title), el('span', 'lt-row-meta', c.meta));
+        active.appendChild(p);
+      }
+    }
     list.replaceChildren();
     for (let i = found.length - 1; i >= 0; i--) {
       const f = found[i]!,
@@ -76,8 +90,8 @@ export function createDrawer(o: DrawerOptions): Drawer {
       li.appendChild(b);
       list.appendChild(li);
     }
-    empty.hidden = list.childElementCount > 0;
-    list.hidden = !empty.hidden;
+    empty.hidden = list.childElementCount > 0 || carry.length > 0;
+    list.hidden = list.childElementCount === 0;
   }
 
   function open(): void {

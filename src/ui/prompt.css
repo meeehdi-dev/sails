@@ -1,0 +1,78 @@
+/* Contextual prompt: a pill with a keycap, low over the water. Same dusk ink / foam / lamp tokens as the shell. */
+.pr {
+  --ink: #0e1a2b;
+  --foam: #e9f1f3;
+  --lamp: #ffbe6b;
+  position: fixed;
+  left: 50%;
+  bottom: clamp(72px, 16vh, 150px);
+  z-index: 11;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  font:
+    400 16px/1.2 Jost,
+    'Avenir Next',
+    system-ui,
+    sans-serif;
+}
+.pr.on {
+  opacity: 1;
+}
+.pr[hidden] {
+  display: none;
+}
+.pr-live {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.pr-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  min-height: 48px;
+  padding: 0.4em 1.3em 0.4em 0.55em;
+  border: 1px solid rgba(233, 241, 243, 0.28);
+  border-radius: 999px;
+  background: rgba(14, 26, 43, 0.74);
+  backdrop-filter: blur(6px);
+  color: var(--foam);
+  font: inherit;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 6px rgba(14, 26, 43, 0.8);
+  cursor: pointer;
+}
+.pr-btn:hover {
+  border-color: var(--lamp);
+}
+.pr-btn:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 3px;
+}
+.pr-key {
+  display: grid;
+  place-items: center;
+  width: 2.1em;
+  height: 2.1em;
+  border: 1.5px solid var(--lamp);
+  border-bottom-width: 3px; /* a key you press */
+  border-radius: 0.5em;
+  color: var(--lamp);
+  font:
+    500 1em Jost,
+    system-ui,
+    sans-serif;
+}
+.pr-btn:active .pr-key {
+  border-bottom-width: 1.5px;
+  transform: translateY(1px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pr {
+    transition: none;
+  }
+}

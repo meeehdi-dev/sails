@@ -204,3 +204,27 @@
   line-height: 1.25;
   max-width: 24rem;
 }
+
+/* Drawer: what is riding on the deck */
+.lt-active {
+  margin: 0 0 0.9rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 2px solid rgba(90, 60, 20, 0.35);
+}
+.lt-sub {
+  margin: 0 0 0.2rem;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #5b3a2a;
+}
+.lt-carry {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.3rem 0.2rem;
+}
+.lt-active[hidden] {
+  display: none;
+}
