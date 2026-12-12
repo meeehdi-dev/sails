@@ -9,13 +9,13 @@ test('crossfade is equal power', () => {
 });
 
 test('shore gain: full near, 0 at the limit, monotonic', () => {
-  assert.equal(shoreGain(0), 1); assert.equal(shoreGain(15), 1); assert.equal(shoreGain(150), 0); assert.equal(shoreGain(900), 0);
+  assert.equal(shoreGain(0), 1); assert.equal(shoreGain(10), 1); assert.equal(shoreGain(90), 0); assert.equal(shoreGain(900), 0);
   for (let d = 0; d < 160; d += 5) assert.ok(shoreGain(d + 5) <= shoreGain(d));
 });
 
-test('life gain: needs trees, fades in from 120 m', () => {
-  assert.equal(lifeGain(10, false), 0); assert.equal(lifeGain(120, true), 0); assert.equal(lifeGain(500, true), 0); assert.equal(lifeGain(30, true), 1);
-  for (let d = 0; d < 130; d += 5) assert.ok(lifeGain(d + 5, true) <= lifeGain(d, true));
+test('life gain: needs trees, fades in from 70 m', () => {
+  assert.equal(lifeGain(10, false), 0); assert.equal(lifeGain(70, true), 0); assert.equal(lifeGain(500, true), 0); assert.equal(lifeGain(20, true), 1);
+  for (let d = 0; d < 80; d += 5) assert.ok(lifeGain(d + 5, true) <= lifeGain(d, true));
 });
 
 const calm: TriggerInput = { rollV: 0, yawRate: 0, sailPhi: 0.5, belly: 0.5, speed: 3, pitchV: 0 };
@@ -60,8 +60,8 @@ test('quiet schedule stays within bounds', () => {
 });
 
 test('beach gain: full near, exactly 0 at its end (longer reach than the shore loop), monotonic', () => {
-  assert.equal(beachGain(20), 1); assert.equal(beachGain(BEACH_END), 0); assert.equal(beachGain(500), 0);
-  assert.ok(beachGain(150) > 0 && shoreGain(150) === 0);
+  assert.equal(beachGain(15), 1); assert.equal(beachGain(BEACH_END), 0); assert.equal(beachGain(500), 0);
+  assert.ok(beachGain(100) > 0 && shoreGain(100) === 0);
   for (let d = 0; d < 190; d += 5) assert.ok(beachGain(d + 5) <= beachGain(d));
 });
 

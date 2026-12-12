@@ -11,16 +11,16 @@ export function crossfade(t: number, out: Pair): Pair {
   return out;
 }
 
-export const SHORE_FULL = 15, SHORE_END = 150;
-/** Shore-wave gain by distance from the sand: 1 up to 15 m, smoothly 0 at 150 m. */
+export const SHORE_FULL = 10, SHORE_END = 90;
+/** Shore-wave gain by distance from the sand: 1 up to 10 m, smoothly 0 at 90 m. */
 export const shoreGain = (dist: number): number => 1 - smooth(SHORE_FULL, SHORE_END, dist);
 
-export const BEACH_FULL = 20, BEACH_END = 180;
-/** Beach-loop (sea and night beach recordings) gain by distance from the sand: 1 up to 20 m, smoothly 0 at 180 m. */
+export const BEACH_FULL = 15, BEACH_END = 110;
+/** Beach-loop (sea and night beach recordings) gain by distance from the sand: 1 up to 15 m, smoothly 0 at 110 m. */
 export const beachGain = (dist: number): number => 1 - smooth(BEACH_FULL, BEACH_END, dist);
 
-export const LIFE_START = 120, LIFE_FULL = 30;
-/** Birds/cicadas gain: fades in from 120 m (full at 30 m), only on islands with trees. */
+export const LIFE_START = 70, LIFE_FULL = 20;
+/** Birds/cicadas gain: fades in from 70 m (full at 20 m), only on islands with trees. */
 export const lifeGain = (dist: number, hasTrees: boolean): number => (hasTrees ? smooth(LIFE_START, LIFE_FULL, dist) : 0);
 
 export const QUIET_DB = -4;
