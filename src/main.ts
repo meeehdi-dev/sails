@@ -45,6 +45,9 @@ import { createCharting, islandById } from './world/charting.ts';
 import { SHORE } from './world/shore.ts';
 import { loadProfile, saveProfile } from './profile.ts';
 import { createShell } from './ui/shell.ts';
+import { createStampbook } from './ui/stampbook.ts';
+import { collectStamps } from './stamps/stamps.ts';
+import { demoStamps } from './stamps/demo.ts';
 import { cityById, type AtlasCity } from './world/atlas.ts';
 import { G, NOISE_PERIOD, TIME_PERIOD } from './uniforms.ts';
 import { createIslands } from './world/islands.ts';
@@ -269,6 +272,30 @@ function dropGhostMark(id: string): void {
   map.setMarks('ghost', chartMarks.ghost);
 }
 
+// Stamp sounds load on first use (the audio graph exists once unlocked).
+const stampSounds: Partial<Record<'stamp' | 'page-turn', AudioBuffer>> = {};
+let stampLoad: Promise<void> | null = null;
+const loadStampSounds = (): Promise<void> =>
+  (stampLoad ??= Promise.all(
+    (['stamp', 'page-turn'] as const).map((name) =>
+      audio
+        .loadBuffer(catalog.audio[name]!.url)
+        .then((b) => void (stampSounds[name] = b))
+        .catch(() => {}),
+    ),
+  ).then(() => {}));
+const stampbook = createStampbook({
+  getStamps: () => (params.debug && params.stampbook !== null ? demoStamps() : collectStamps(seed, params.city)),
+  play(name) {
+    const buf = stampSounds[name];
+    if (buf) audio.playOneShot(buf, { gain: 0.8 });
+  },
+  canOpen: () => shell.state === 'playing' || shell.state === 'paused',
+  onChange(open) {
+    if (open) void loadStampSounds();
+  },
+});
+
 const profile = loadProfile();
 const shell = createShell({
   initialSettings: settings,
@@ -279,6 +306,7 @@ const shell = createShell({
   },
   hasSave: save.world !== null,
   onEscape: () => map.close(),
+  onStampbook: () => stampbook.open(),
   onStart() {
     unlock();
     begin();
@@ -323,7 +351,7 @@ function frame(now: number): void {
   const playing = shell.state === 'playing';
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
-  input.enabled = playing;
+  input.enabled = playing && !stampbook.isOpen;
   input.cameraEnabled = playing || title; // the title lets you look around the boat
   if (playing && musicStarted) {
     musicT += dt;
@@ -393,6 +421,7 @@ function frame(now: number): void {
       const first = ev.kind === 'discovered';
       if (first) {
         if (!devSeed) markDiscovered(seed, ev.id, { at: Date.now(), hour: clock.hour, moon: clock.moon });
+        stampbook.markNew(`city:${seed}:${ev.id}`);
         map.addCity({ id: ev.id, name: ev.name, theme: ev.theme, x: nearCity.x, z: nearCity.z });
         const wasGhost = charts.ghost.includes(ev.id);
         if (chartVisited(charts, ev.id)) {
@@ -511,6 +540,7 @@ frame(performance.now()); // first frame before the loading screen goes away
 r.gl.setAnimationLoop(frame);
 // Only the selected boat's GLB is awaited before the title; setBoat never rejects.
 void boatLoad.then(() => {
-  if (params.autostart) shell.begin();
+  if (params.autostart || (params.debug && params.stampbook !== null)) shell.begin();
   else shell.ready();
+  if (params.debug && params.stampbook !== null) stampbook.open(params.stampbook);
 });

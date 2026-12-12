@@ -5,7 +5,7 @@
 import type { ThemeId } from '../world/themes.ts';
 
 // Record: a new theme fails typecheck until it has an icon.
-const ICON_PATHS: Record<ThemeId, string> = {
+export const ICON_PATHS: Record<ThemeId, string> = {
   // tabler torii
   sakura: 'M4 4q8 2 16 0M4 8h16m-8-3v3m6-3.5V20M6 4.5V20',
   // tabler beach

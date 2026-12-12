@@ -36,6 +36,8 @@ export interface ShellOptions {
   onSettingsChange(settings: Settings): void;
   /** Checked first when playing; return true to consume Esc (no pause). */
   onEscape?(): boolean;
+  /** Temporary pause-menu button (S13's cabin replaces it). */
+  onStampbook?(): void;
   initialSettings: Settings;
   /** Saved display name, or null to show the first-launch name dialog. */
   initialName: string | null;
@@ -113,7 +115,11 @@ function link(href: string, text: string): HTMLAnchorElement {
   return a;
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
+export function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  cls?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;
@@ -255,7 +261,8 @@ export function createShell(opts: ShellOptions): Shell {
   };
   // Icon-only toggle in the bottom-left corner (title, playing, paused).
   const muteHud = button('', 'sh-mute', toggleMute, 'sound');
-  pcol.append(el('h2', undefined, 'paused'), resumeBtn, settingsBtn, pauseCreditsBtn);
+  const stampsBtn = button('Stampbook', '', () => opts.onStampbook?.(), 'book');
+  pcol.append(el('h2', undefined, 'paused'), resumeBtn, stampsBtn, settingsBtn, pauseCreditsBtn);
   pause.appendChild(pcol);
 
   // settings

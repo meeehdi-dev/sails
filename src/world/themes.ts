@@ -17,6 +17,18 @@ export type LandmarkKind =
   | 'mud-mosque'
   | 'giant-mushroom';
 
+export type StampFrame =
+  | 'round'
+  | 'square'
+  | 'oval'
+  | 'scallop'
+  | 'shield'
+  | 'arch'
+  | 'octagon'
+  | 'hex'
+  | 'cog'
+  | 'ticket';
+
 export interface Theme {
   id: ThemeId;
   /** Subtitle, e.g. "a Celtic harbour". */
@@ -25,6 +37,8 @@ export interface Theme {
   palette: { wall: number[]; roof: number[]; accent: number[] };
   /** Night window glow. */
   windowColor: number;
+  /** Stampbook: frame shape and ink colour. */
+  stamp: { frame: StampFrame; ink: string };
   palms: boolean;
   kit: { roofs: RoofKind[]; storeys: [number, number]; stilts: boolean; landmark: LandmarkKind };
   /** Invented syllables: a name is pre+suf or pre+mid+suf. */
@@ -63,6 +77,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: [0xc8483c, 0xf2a7b8],
     },
     windowColor: 0xffc878,
+    stamp: { frame: 'square', ink: '#b3261e' },
     palms: false,
     kit: { roofs: ['pagoda', 'pagoda', 'pagoda', 'hip'], storeys: [1, 3], stilts: false, landmark: 'pagoda-tower' },
     names: [
@@ -80,6 +95,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: [0x2e9c9c, 0xe8e0d0],
     },
     windowColor: 0xffb04a,
+    stamp: { frame: 'scallop', ink: '#1f7a8c' },
     palms: true,
     kit: { roofs: ['gable', 'hip', 'flat'], storeys: [1, 3], stilts: false, landmark: 'campanile' },
     names: [
@@ -97,6 +113,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: [0x3e6b55, 0xa88a4a],
     },
     windowColor: 0xffd08a,
+    stamp: { frame: 'shield', ink: '#2f6b4a' },
     palms: false,
     kit: { roofs: ['cone', 'gable', 'hip'], storeys: [1, 2], stilts: false, landmark: 'round-tower' },
     names: [
@@ -114,6 +131,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: [0xf2efe6, 0x6a8fa8],
     },
     windowColor: 0xffbf70,
+    stamp: { frame: 'arch', ink: '#2b4c7e' },
     palms: false,
     kit: { roofs: ['gable', 'gable', 'hip'], storeys: [1, 3], stilts: false, landmark: 'stave-hall' },
     names: [
@@ -127,6 +145,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     label: 'a desert port of domes',
     palette: { wall: [0xe8d3a3, 0xd9bd86, 0xf0e2c0], roof: [0x2f7f8a, 0xd8c28a], accent: [0x2f7f8a, 0xc99a3a] },
     windowColor: 0xffa84a,
+    stamp: { frame: 'octagon', ink: '#8c3b1f' },
     palms: true,
     kit: { roofs: ['dome', 'flat', 'onion'], storeys: [1, 3], stilts: false, landmark: 'minaret' },
     names: [
@@ -144,6 +163,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: [0xff4fa8, 0x3fe0ff, 0x9d6bff],
     },
     windowColor: 0x5ff2ff,
+    stamp: { frame: 'hex', ink: '#7a2e8e' },
     palms: false,
     kit: { roofs: ['flat', 'spire', 'dome'], storeys: [2, 6], stilts: true, landmark: 'sky-spire' },
     names: [
@@ -157,6 +177,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     label: 'a whitewashed island town',
     palette: { wall: [0xf6f3ec, 0xeae6dc], roof: [0x2f6fb0, 0xf6f3ec], accent: [0x2f6fb0, 0xd9a441] },
     windowColor: 0xffd27a,
+    stamp: { frame: 'round', ink: '#1f4f9a' },
     palms: false,
     kit: { roofs: ['flat', 'dome', 'flat'], storeys: [1, 3], stilts: false, landmark: 'windmill' },
     names: [
@@ -170,6 +191,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     label: 'a Polynesian village',
     palette: { wall: [0xb88a5a, 0xc9a06a, 0x9a7048], roof: [0xd9bd6a, 0xc4a34e], accent: [0x2f8f7a, 0xc8483c] },
     windowColor: 0xffb860,
+    stamp: { frame: 'oval', ink: '#0f6e5a' },
     palms: true,
     kit: { roofs: ['hip', 'cone', 'hip'], storeys: [1, 1], stilts: true, landmark: 'totem-house' },
     names: [
@@ -183,6 +205,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     label: 'a steam-and-brass harbour',
     palette: { wall: [0x7a5a44, 0x8a6a50, 0x5f4a3c], roof: [0x3a3f45, 0x4c5660], accent: [0xc08a3a, 0x6fa39a] },
     windowColor: 0xffa23a,
+    stamp: { frame: 'cog', ink: '#5a4630' },
     palms: false,
     kit: { roofs: ['cone', 'gable', 'spire'], storeys: [2, 4], stilts: false, landmark: 'clock-tower' },
     names: [
@@ -200,6 +223,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: [0x2f6a7a, 0xd9a441],
     },
     windowColor: 0xffc070,
+    stamp: { frame: 'ticket', ink: '#a63d55' },
     palms: false,
     kit: { roofs: ['hip', 'gable', 'dome'], storeys: [2, 3], stilts: true, landmark: 'cathedral' },
     names: [
@@ -217,6 +241,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: [0xf2d6a0, 0x3f8f6a, 0xc8483c],
     },
     windowColor: 0xffa850,
+    stamp: { frame: 'arch', ink: '#a8561c' },
     palms: true,
     kit: { roofs: ['flat', 'cone', 'flat'], storeys: [1, 3], stilts: false, landmark: 'mud-mosque' },
     names: [
@@ -234,6 +259,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: [0xf6f0e0, 0x7fd16a],
     },
     windowColor: 0xb8ff8a,
+    stamp: { frame: 'scallop', ink: '#4d6a1f' },
     palms: false,
     kit: { roofs: ['mushroom', 'mushroom', 'cone'], storeys: [1, 2], stilts: false, landmark: 'giant-mushroom' },
     names: [

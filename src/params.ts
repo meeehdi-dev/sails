@@ -37,6 +37,8 @@ export interface Params {
   lampShadow: boolean;
   /** ?debug&charts=demo: show demo chart marks (never saved). */
   chartsDemo: boolean;
+  /** ?stampbook[=<page>]: open the stampbook on start at that 1-based page (dev); with ?debug it shows demo stamps. */
+  stampbook: number | null;
   /** ?city=<themeId>: force every city island to this theme (debug). */
   city: ThemeId | null;
 }
@@ -67,6 +69,7 @@ export function parseParams(search: string): Params {
     sunShadow: q.get('sunshadow') !== '0',
     lampShadow: q.get('lampshadow') !== '0',
     chartsDemo: q.has('debug') && q.get('charts') === 'demo',
+    stampbook: q.has('stampbook') ? Math.max(1, Math.floor(num('stampbook') ?? 0)) - 1 : null,
     city: THEME_IDS.find((v) => v === q.get('city')) ?? null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
   };

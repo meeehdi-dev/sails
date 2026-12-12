@@ -17,6 +17,8 @@ export interface DiscoverTime {
   moon: number;
 }
 
+/** Largest valid JS Date, ms: anything above can't be formatted. */
+export const MAX_DATE = 8.64e15;
 const MAX_IDS = 2000,
   MAX_ID_LEN = 64;
 
@@ -28,7 +30,7 @@ function sanitizeEntry(raw: unknown): DiscoveredEntry | null {
   if (typeof o !== 'object' || o === null) return null;
   const { id, at, hour, moon } = o as Record<string, unknown>;
   if (typeof id !== 'string' || id.length === 0 || id.length > MAX_ID_LEN) return null;
-  const when = fin(at) && at >= 0 ? at : null;
+  const when = fin(at) && at >= 0 && at <= MAX_DATE ? at : null;
   return when === null
     ? { id, at: null, hour: null, moon: null }
     : { id, at: when, hour: wrap(hour, 24), moon: wrap(moon, 1) };
