@@ -45,6 +45,11 @@ import { createCharting, islandById } from './world/charting.ts';
 import { SHORE } from './world/shore.ts';
 import { loadProfile, saveProfile } from './profile.ts';
 import { createShell } from './ui/shell.ts';
+import { createBottles } from './bottles/bottles.ts';
+import { createDrawer } from './bottles/drawer.ts';
+import { createFinds } from './bottles/finds.ts';
+import { loadLog } from './bottles/log.ts';
+import { createLetter } from './ui/letter.ts';
 import { createStampbook } from './ui/stampbook.ts';
 import { collectStamps } from './stamps/stamps.ts';
 import { demoStamps } from './stamps/demo.ts';
@@ -227,6 +232,7 @@ const unlock = (): void => {
       ambience.start();
       weatherAudio.start();
       startMusic();
+      void loadBottleSounds();
       if (audio.graph()?.ctx.state === 'running') removeGestures();
     })
     .catch(() => {});
@@ -296,6 +302,46 @@ const stampbook = createStampbook({
   },
 });
 
+// Bottles: a floating bottle every 10-20 min of sailing; the letter overlay is shared (requests reuse it later).
+const bottleSounds: Partial<Record<'clink' | 'cork-pop', AudioBuffer>> = {};
+let bottleLoad: Promise<void> | null = null;
+const loadBottleSounds = (): Promise<void> =>
+  (bottleLoad ??= Promise.all(
+    (['clink', 'cork-pop'] as const).map((name) =>
+      audio
+        .loadBuffer(catalog.audio[name]!.url)
+        .then((b) => void (bottleSounds[name] = b))
+        .catch(() => {}),
+    ),
+  ).then(() => {}));
+const letter = createLetter();
+const finds = createFinds({
+  letter,
+  map,
+  getSeed: () => seed,
+  persist: () => !devSeed,
+  playSong: (theme) => cityAudio.play(theme, 75),
+  stamped: (key) => stampbook.markNew(key),
+});
+const bottles = createBottles(r.scene, {
+  getSeed: () => seed,
+  cityTheme: params.city,
+  known: () => charts.visited,
+  setOrbit: (site, warm) => wildlife?.setOrbit(site, warm),
+  play(sound, lx, y, lz) {
+    const buf = bottleSounds[sound];
+    if (buf) audio.playOneShot(buf, { x: lx, y, z: lz, gain: sound === 'clink' ? 0.9 : 0.8 });
+  },
+  onPickup: (b, debug) => finds.receive(b, debug),
+  forceKind: params.bottle,
+});
+const drawer = createDrawer({
+  getFound: () => loadLog(),
+  read: (f) => finds.read(f),
+  canOpen: () => shell.state === 'playing' || shell.state === 'paused',
+  letterOpen: () => letter.isOpen,
+});
+
 const profile = loadProfile();
 const shell = createShell({
   initialSettings: settings,
@@ -307,6 +353,7 @@ const shell = createShell({
   hasSave: save.world !== null,
   onEscape: () => map.close(),
   onStampbook: () => stampbook.open(),
+  onLetters: () => drawer.open(),
   onStart() {
     unlock();
     begin();
@@ -339,7 +386,8 @@ const IDLE = { throttle: 0, steer: 0 };
 r.gl.domElement.addEventListener('pointerup', () => {
   if (input.dragDist < 6) shell.sceneClick();
 });
-let heldThrottle: number | null = null;
+let heldThrottle: number | null = null,
+  bottleDebug = false;
 let last = performance.now(),
   acc = 0,
   T = 0;
@@ -351,7 +399,7 @@ function frame(now: number): void {
   const playing = shell.state === 'playing';
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
-  input.enabled = playing && !stampbook.isOpen;
+  input.enabled = playing && !stampbook.isOpen && !letter.isOpen && !drawer.isOpen;
   input.cameraEnabled = playing || title; // the title lets you look around the boat
   if (playing && musicStarted) {
     musicT += dt;
@@ -412,6 +460,7 @@ function frame(now: number): void {
       if (changed && !devSeed && !params.chartsDemo) saveCharts(seed, charts);
       charting.reset([...charts.ghost, ...charts.visited], charts.isles);
       resetChartMarks();
+      finds.resetMarks();
       const shown = params.chartsDemo ? [...found, ...charts.visited] : found; // the demo's visited city shows its icon too
       map.setCities(shown.map((id) => cityById(id, seed, params.city)).filter((c): c is AtlasCity => c !== null));
     }
@@ -490,6 +539,15 @@ function frame(now: number): void {
   if (params.camyaw !== null) input.idle = 0;
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
   if (live) wildlife?.update(dt, T, boat, clock.hour, origin, params.quality ?? settings.quality);
+  if (live) {
+    if (params.bottle !== null && started && playing && !bottleDebug) {
+      bottleDebug = true;
+      if (params.bottleOpen) finds.receive(bottles.fresh(boat), true);
+      else bottles.spawnNear(boat, params.bottleDist ?? 150);
+      void loadBottleSounds();
+    }
+    bottles.update(dt, T, boat, ox, oz, sky.env.lampFade, playing);
+  }
   zoo?.update(T, dt, r.camera, boat.x - ox, boat.z - oz, ox, oz);
   sky.dome.position.copy(r.camera.position);
   rain.update(r.camera, weather, wind, world.worldSec, seed);

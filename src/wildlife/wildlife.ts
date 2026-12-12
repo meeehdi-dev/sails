@@ -22,7 +22,7 @@ import {
 import type { ThemeId } from '../world/themes.ts';
 import { createPerched } from './perched.ts';
 import { createFlying } from './flying.ts';
-import { FLOCK_POOL } from './flock.ts';
+import { FLOCK_POOL, type FlockSite } from './flock.ts';
 import { CAPS, createScheduler, makeActive, rollPod, rollSchool, SPECIES, type Species } from './spawn.ts';
 
 export type { WildlifeEvent } from './kit.ts';
@@ -60,6 +60,8 @@ export interface Wildlife {
   update(dt: number, time: number, boat: BoatState, hour: number, origin: Origin2, quality: Quality): void;
   /** Subscribe to events (world coordinates; the event object is reused). Returns an unsubscribe function. */
   onEvent(cb: (e: WildlifeEvent) => void): () => void;
+  /** A point seabirds circle by day (a floating bottle), or null. */
+  setOrbit(site: FlockSite | null, warm?: boolean): void;
   /** Live stats for the debug UI / perf notes. */
   stats(): { actors: number; mixers: number; fishInstances: number; storks: number };
   dispose(): void;
@@ -305,6 +307,10 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
         const i = listeners.indexOf(cb);
         if (i >= 0) listeners.splice(i, 1);
       };
+    },
+    setOrbit(site, warm = false) {
+      flying.setOrbit(site);
+      warmUp = warm && site !== null; // debug: fast-forward once the stork model has loaded
     },
     stats: () => ({
       actors: actors.length,

@@ -1,3 +1,4 @@
+import { BOTTLE_KINDS, type BottleKind } from './bottles/content.ts';
 import { isBoatId } from './boat/catalog.ts';
 import { QUALITIES, type Quality } from './settings.ts';
 import { THEME_IDS, type ThemeId } from './world/themes.ts';
@@ -39,6 +40,11 @@ export interface Params {
   chartsDemo: boolean;
   /** ?stampbook[=<page>]: open the stampbook on start at that 1-based page (dev); with ?debug it shows demo stamps. */
   stampbook: number | null;
+  /** ?debug&bottle[=letter|song|light]: a bottle floats ahead of the boat at once; ?bottledist=<m> (default 150). Never saved. */
+  bottle: BottleKind | 'any' | null;
+  bottleDist: number | null;
+  /** ?debug&bottleopen (with ?bottle): the found letter opens at once, as if picked up (screenshots). */
+  bottleOpen: boolean;
   /** ?city=<themeId>: force every city island to this theme (debug). */
   city: ThemeId | null;
 }
@@ -70,6 +76,9 @@ export function parseParams(search: string): Params {
     lampShadow: q.get('lampshadow') !== '0',
     chartsDemo: q.has('debug') && q.get('charts') === 'demo',
     stampbook: q.has('stampbook') ? Math.max(1, Math.floor(num('stampbook') ?? 0)) - 1 : null,
+    bottle: q.has('debug') && q.has('bottle') ? (BOTTLE_KINDS.find((k) => k === q.get('bottle')) ?? 'any') : null,
+    bottleDist: q.has('debug') ? num('bottledist') : null,
+    bottleOpen: q.has('debug') && q.has('bottleopen'),
     city: THEME_IDS.find((v) => v === q.get('city')) ?? null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
   };

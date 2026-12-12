@@ -26,6 +26,8 @@ export const MENU_ICONS = {
   speed: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M13.41 10.59L16 8M7 12a5 5 0 0 1 5-5',
   // tabler book
   book: 'M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6v13M12 6v13M21 6v13',
+  // tabler mail
+  mail: 'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l9 6l9-6',
   // tabler arrow-left
   back: 'M5 12h14M5 12l6 6M5 12l6-6',
 } as const;

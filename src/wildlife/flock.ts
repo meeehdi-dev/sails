@@ -44,8 +44,10 @@ export const FLOCK_CAPS: Record<Quality, { flocks: number; birds: [number, numbe
   medium: { flocks: 4, birds: [4, 7], escort: [3, 4] },
   high: { flocks: 6, birds: [5, 9], escort: [4, 5] },
 };
-/** Pool capacity: every bird of the biggest tier plus its escort. */
-export const FLOCK_POOL = FLOCK_CAPS.high.flocks * FLOCK_CAPS.high.birds[1] + FLOCK_CAPS.high.escort[1];
+/** Birds in a bottle's ring (its own budget, outside FLOCK_CAPS). */
+export const RING_BIRDS = 7;
+/** Pool capacity: every bird of the biggest tier, its escort and a bottle's ring. */
+export const FLOCK_POOL = FLOCK_CAPS.high.flocks * FLOCK_CAPS.high.birds[1] + FLOCK_CAPS.high.escort[1] + RING_BIRDS;
 
 export type EscortPhase = 'away' | 'join' | 'follow' | 'leave';
 

@@ -38,6 +38,8 @@ export interface ShellOptions {
   onEscape?(): boolean;
   /** Temporary pause-menu button (S13's cabin replaces it). */
   onStampbook?(): void;
+  /** Temporary pause-menu button for the bottle-letter drawer (S13's cabin replaces it). */
+  onLetters?(): void;
   initialSettings: Settings;
   /** Saved display name, or null to show the first-launch name dialog. */
   initialName: string | null;
@@ -262,7 +264,8 @@ export function createShell(opts: ShellOptions): Shell {
   // Icon-only toggle in the bottom-left corner (title, playing, paused).
   const muteHud = button('', 'sh-mute', toggleMute, 'sound');
   const stampsBtn = button('Stampbook', '', () => opts.onStampbook?.(), 'book');
-  pcol.append(el('h2', undefined, 'paused'), resumeBtn, stampsBtn, settingsBtn, pauseCreditsBtn);
+  const lettersBtn = button('Letters', '', () => opts.onLetters?.(), 'mail');
+  pcol.append(el('h2', undefined, 'paused'), resumeBtn, stampsBtn, lettersBtn, settingsBtn, pauseCreditsBtn);
   pause.appendChild(pcol);
 
   // settings
