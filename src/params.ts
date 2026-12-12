@@ -24,6 +24,9 @@ export interface Params {
   boat: string | null;
   /** ?shadows=0|1: force shadows off / on (on even at low quality). */
   shadows: boolean | null;
+  /** ?sunshadow=0 / ?lampshadow=0 (debug): disable the sun/moon shadow pass / the lamp cube, to isolate the other. */
+  sunShadow: boolean;
+  lampShadow: boolean;
 }
 
 export function parseParams(search: string): Params {
@@ -47,6 +50,8 @@ export function parseParams(search: string): Params {
     seed: q.get('seed')?.trim() ? parseSeed(q.get('seed')!) : null,
     boat: isBoatId(q.get('boat')) ? q.get('boat') : null,
     shadows: q.get('shadows') === '0' ? false : q.get('shadows') === '1' ? true : null,
+    sunShadow: q.get('sunshadow') !== '0',
+    lampShadow: q.get('lampshadow') !== '0',
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
   };
 }

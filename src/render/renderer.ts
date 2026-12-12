@@ -12,7 +12,7 @@ export const NEAR = 0.3, FAR = 3000;
 /** Shadow map coverage (metres, a square around the boat) and the depth range of the light camera. */
 const SHADOW_SIZE = 160, SHADOW_DEPTH = 240;
 /** Lamp cube shadow: range of the cube camera (m; casters beyond it are culled) and the lamp strength below which the pass is skipped. */
-const LAMP_RANGE = 26, LAMP_MIN = 0.01;
+const LAMP_RANGE = 40, LAMP_MIN = 0.01;
 const _c = new Vector3(), _r = new Vector3(), _u = new Vector3();
 
 export interface Renderer {
@@ -23,6 +23,9 @@ export interface Renderer {
   underRT: WebGLRenderTarget;
   /** Shadows on/off (the pass is skipped entirely when off). Set from the quality preset / ?shadows= / debug panel. */
   shadows: boolean;
+  /** Debug (?sunshadow=0 / ?lampshadow=0): skip the sun/moon shadow pass / the lamp cube. */
+  sunShadow: boolean;
+  lampShadow: boolean;
   /** Where the shadow map is centred: LOCAL position (x, z) plus the floating origin (world = local + origin). Call before render. */
   setShadowFocus(x: number, z: number, ox: number, oz: number): void;
   /** Three passes: shadow depth (casters only) -> shadowRT, then the scene without ocean -> underRT, full scene -> MSAA rt, then blit to screen. */
@@ -145,19 +148,19 @@ export function createRenderer(container: HTMLElement): Renderer {
   resize();
 
   const api: Renderer = {
-    gl, scene, camera, underRT, shadows: true,
+    gl, scene, camera, underRT, shadows: true, sunShadow: true, lampShadow: true,
     setShadowFocus(x, z, ox, oz) { fx = x; fz = z; fox = ox; foz = oz; },
     setDprCap(cap) { dprCap = cap; resize(); },
     setQuality(q) { quality = q; resize(); },
     render(ocean) {
-      if (api.shadows && G.uShadowStrength.value > 0) {
+      if (api.shadows && api.sunShadow && G.uShadowStrength.value > 0) {
         renderShadow(quality === 'high' ? 2048 : 1024);
         G.uShadowOn.value = 1;
       } else {
         G.uShadowOn.value = 0;
         if (shadowRT && !api.shadows) { shadowRT.dispose(); shadowRT.depthTexture?.dispose(); shadowRT = null; shadowRes = 0; G.uShadowMap.value = null; }
       }
-      const lampOn = api.shadows && quality !== 'low' && Math.max(G.uLampCol.value.r, G.uLampCol.value.g, G.uLampCol.value.b) > LAMP_MIN;
+      const lampOn = api.shadows && api.lampShadow && quality !== 'low' && Math.max(G.uLampCol.value.r, G.uLampCol.value.g, G.uLampCol.value.b) > LAMP_MIN;
       if (lampOn) renderLamp(quality === 'high' ? 512 : 256); else if (lampRT) disposeLamp(); // night/dusk only
       G.uLampShadowOn.value = lampOn ? 1 : 0;
       if (quality !== 'low') {

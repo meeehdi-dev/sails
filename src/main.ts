@@ -53,6 +53,7 @@ const shift: Shift = { x: 0, z: 0 };
 let seed = start.seed;
 
 const r = createRenderer(container);
+r.sunShadow = params.sunShadow; r.lampShadow = params.lampShadow;
 const sky = createSky(r.scene);
 const ocean = createOcean(r.scene, r.underRT);
 const islands = createIslands(r.scene, origin, seed, WORLD_SPAWN);
