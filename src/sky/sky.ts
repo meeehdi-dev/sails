@@ -15,22 +15,22 @@ import { flat, toonMat } from '../render/toon.ts';
 import { SKY_F, SKY_V } from '../shaders/index.ts';
 import { G } from '../uniforms.ts';
 import { hash3, noise3 } from '../world/rng.ts';
+import { type Wind } from '../world/wind.ts';
 import { computeEnvironment, makeEnvironment, smoothstep, type Environment } from './time.ts';
 
 export interface Sky {
   dome: Mesh;
   env: Environment;
-  /** Place the clouds around the boat (world coords; `ox`/`oz` = floating origin, `t` = seconds). */
-  updateClouds(boatX: number, boatZ: number, ox: number, oz: number, t: number): void;
+  /** Place the clouds around the boat (world coords; `ox`/`oz` = floating origin, `wind`/`dt` advance the drift). */
+  updateClouds(boatX: number, boatZ: number, ox: number, oz: number, wind: Wind, dt: number): void;
   /** Apply the hour to lights + uniforms. */
   update(hour: number, moonPhase: number): void;
 }
 
 const CLOUD_TILE = 2000,
   CLOUD_COUNT = 40;
-/** Cloud drift (m/s), roughly along the boat physics' wind. */
-const WIND_X = 2.5 * Math.cos(0.6),
-  WIND_Z = 2.5 * Math.sin(0.6);
+/** Cloud drift speed (m/s) at full wind strength. */
+const CLOUD_SPEED = 3.5;
 const wrap = (v: number, n: number): number => ((v % n) + n) % n;
 const rand = (i: number, k: number): number => hash3(i, k, 0x5eed) / 4294967296;
 
@@ -109,6 +109,8 @@ export function createSky(scene: Scene): Sky {
     clouds.add(m);
   }
 
+  let driftX = 0,
+    driftZ = 0; // integrated wind drift (the wind direction varies, so wind*t would jump)
   const env = makeEnvironment();
   const set = (c: Color, v: readonly [number, number, number]): void => {
     c.setRGB(v[0], v[1], v[2]);
@@ -116,14 +118,16 @@ export function createSky(scene: Scene): Sky {
   return {
     dome,
     env,
-    updateClouds(boatX, boatZ, ox, oz, t) {
+    updateClouds(boatX, boatZ, ox, oz, wind, dt) {
+      driftX += wind.x * wind.strength * CLOUD_SPEED * dt;
+      driftZ += wind.z * wind.strength * CLOUD_SPEED * dt;
       const h = CLOUD_TILE / 2;
       for (let i = 0; i < CLOUD_COUNT; i++) {
         const b = cloudBase[i]!,
           m = clouds.children[i]!;
         // Offset from the boat, wrapped into [-h, h): wrapping relative to the boat keeps it stable across rebases.
-        const dx = wrap(b.x + WIND_X * t - boatX, CLOUD_TILE) - h,
-          dz = wrap(b.z + WIND_Z * t - boatZ, CLOUD_TILE) - h,
+        const dx = wrap(b.x + driftX - boatX, CLOUD_TILE) - h,
+          dz = wrap(b.z + driftZ - boatZ, CLOUD_TILE) - h,
           edge = 1 - smoothstep(Math.max(Math.abs(dx), Math.abs(dz)), h * 0.75, h); // shrink to 0 at the wrap seam
         m.position.x = boatX - ox + dx;
         m.position.z = boatZ - oz + dz;

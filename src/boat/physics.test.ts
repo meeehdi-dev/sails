@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waveHeight } from '../ocean/waves.ts';
-import { HULL_R, createBoat, stepBoat } from './physics.ts';
+import { HULL_R, MAX_SPEED, createBoat, stepBoat } from './physics.ts';
 
 const DT = 1 / 60;
 const run = (
@@ -64,6 +64,22 @@ test('island: a boat driven straight at it never ends up inside, and slides alon
     assert.ok(Math.hypot(side.x, side.z + 100) >= min - 1e-9);
   }
   assert.ok(minD < min + 0.01, 'touched the shore');
-  assert.ok(side.z < -100 + 5, `slid past the island, z=${side.z}`);
+  assert.ok(Math.abs(side.x) > min + 20, `slid past the island, x=${side.x}`);
   assert.ok(side.speed > 1, `kept some speed, ${side.speed}`);
+});
+
+test('wind: following it is faster than sailing against it; upwind is never below cruise', () => {
+  // wind blows toward angle ~0.6 (x/z); forward is (-sin yaw, -cos yaw)
+  const sail = (yaw: number) => {
+    const b = createBoat(0, 0, yaw);
+    b.throttle = 1;
+    b.speed = 5;
+    for (let i = 0; i < 60 * 120; i++) stepBoat(b, { throttle: 0, steer: 0 }, DT, () => 0);
+    return b.speed;
+  };
+  const down = sail(Math.PI / 2 - 0.6 + Math.PI), // heading = wind direction at t~0
+    up = sail(Math.PI / 2 - 0.6);
+  assert.ok(down > up + 0.3, `down ${down} up ${up}`);
+  assert.ok(up > 4.9, `upwind ${up}`);
+  assert.ok(down <= MAX_SPEED + 1e-6);
 });

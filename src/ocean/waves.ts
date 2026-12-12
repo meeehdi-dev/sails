@@ -17,10 +17,22 @@ export const WAVE_AMP_SUM = WAVES.reduce((s, w) => s + w[2], 0);
 export const WA = new Float32Array(WAVE_COUNT * 4);
 /** uWB: per wave (omega, steepness). */
 export const WB = new Float32Array(WAVE_COUNT * 2);
-WAVES.forEach(([a, len, amp, q], i) => {
-  WA.set([Math.cos(a), Math.sin(a), (2 * Math.PI) / len, amp], i * 4);
-  WB.set([Math.sqrt((4.0 * 2 * Math.PI) / len), q], i * 2);
-});
+/** Direction of the dominant (first) wave in the table above. */
+const BASE_HEADING = WAVES[0]![0];
+
+/** Rotate the whole set so the dominant swell runs along `angle` (radians); updates WA/WB in place (shared with the GPU uniforms). */
+export function setWaveHeading(angle: number): void {
+  const rot = angle - BASE_HEADING;
+  WAVES.forEach(([a, len, , q], i) => {
+    WA[i * 4] = Math.cos(a + rot);
+    WA[i * 4 + 1] = Math.sin(a + rot);
+    WA[i * 4 + 2] = (2 * Math.PI) / len;
+    WA[i * 4 + 3] = WAVES[i]![2];
+    WB[i * 2] = Math.sqrt((4.0 * 2 * Math.PI) / len);
+    WB[i * 2 + 1] = q;
+  });
+}
+setWaveHeading(BASE_HEADING);
 
 /** uWP: per-wave phase offset of the floating origin, see wavePhase. */
 export const WP = new Float32Array(WAVE_COUNT);

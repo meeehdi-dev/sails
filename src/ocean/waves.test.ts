@@ -11,6 +11,8 @@ import {
   calmCount,
   gerstner,
   setCalmSources,
+  setWaveHeading,
+  WA,
   makeWaveSample,
   solveRest,
   waveHeight,
@@ -113,4 +115,16 @@ test('calm: keeps the nearest CALM_MAX within range; local == world with shifted
     }
   }
   setCalmSources([], 0, 0, 0, 0);
+});
+
+test('setWaveHeading rotates the dominant swell onto the heading, keeping relative angles', () => {
+  const rel = (i: number) => Math.atan2(WA[i * 4 + 1]!, WA[i * 4]!) - Math.atan2(WA[1]!, WA[0]!);
+  const r0 = [1, 2, 3].map(rel);
+  for (const h of [0, 2.5, -1.2, 5.9]) {
+    setWaveHeading(h);
+    assert.ok(Math.abs(Math.cos(Math.atan2(WA[1]!, WA[0]!) - h) - 1) < 1e-6);
+    [1, 2, 3].forEach((i, j) => assert.ok(Math.abs(Math.cos(rel(i) - r0[j]!) - 1) < 1e-6));
+    assert.ok(Math.abs(waveHeight(10, 20, 3)) <= WAVE_AMP_SUM);
+  }
+  setWaveHeading(0.35);
 });

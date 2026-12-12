@@ -13,13 +13,15 @@ import { createChaseCamera } from './camera.ts';
 import { DEFAULT_PITCH, createInput } from './input.ts';
 import { createOcean } from './ocean/ocean.ts';
 import { packWake, pushWake, createWake } from './ocean/wake.ts';
-import { WP, calmAt, calmCount, setCalmSources, waveHeight, wavePhase } from './ocean/waves.ts';
+import { WP, setWaveHeading, calmAt, calmCount, setCalmSources, waveHeight, wavePhase } from './ocean/waves.ts';
 import { parseParams } from './params.ts';
 import { createRenderer } from './render/renderer.ts';
 import { createZoo } from './render/zoo.ts';
 import { createAutosave, loadSave, writeSave } from './save.ts';
 import type { Settings } from './settings.ts';
 import { createSky } from './sky/sky.ts';
+import { createWindTrails } from './sky/trails.ts';
+import { setWindSeed, windAt, windBase, type Wind } from './world/wind.ts';
 import { createDebugUI } from './ui/debug.ts';
 import { createDiscovery, REARM_DIST } from './world/discovery.ts';
 import { loadDiscovered, markDiscovered } from './discovered.ts';
@@ -72,6 +74,13 @@ const r = createRenderer(container);
 r.sunShadow = params.sunShadow;
 r.lampShadow = params.lampShadow;
 const sky = createSky(r.scene);
+const trails = createWindTrails(r.scene);
+const wind: Wind = { x: 0, z: 0, strength: 0 };
+const seedWind = (): void => {
+  setWindSeed(seed);
+  setWaveHeading(windBase());
+};
+seedWind();
 const ocean = createOcean(r.scene, r.underRT);
 const islands = createIslands(r.scene, origin, seed, WORLD_SPAWN, params.city);
 const model = createBoatModel(r.scene);
@@ -109,6 +118,7 @@ function applySettings(s: Settings): void {
   const q = params.quality ?? s.quality;
   r.setDprCap(s.dprCap);
   r.setQuality(q);
+  trails.setQuality(q);
   r.shadows = params.shadows ?? q !== 'low';
   ocean.setQuality(q);
   islands.setQuality(q);
@@ -124,6 +134,7 @@ bindSession({
   getSnapshot: (): WorldSnapshot => ({ seed, x: boat.x, z: boat.z, yaw: boat.yaw, hour: clock.hour }),
   applySnapshot(s) {
     seed = s.seed;
+    seedWind();
     boat.x = s.x;
     boat.z = s.z;
     boat.yaw = s.yaw;
@@ -314,7 +325,21 @@ function frame(now: number): void {
   model.updateLamp(input.lampOn, T, sky.env.lampFade);
   islands.setNight(sky.env.lampFade);
   ocean.follow(boat.x - ox, boat.z - oz);
-  sky.updateClouds(boat.x, boat.z, ox, oz, T);
+  windAt(boat.t, wind); // same clock as the boat physics
+  sky.updateClouds(boat.x, boat.z, ox, oz, wind, dt);
+  trails.update(
+    dt,
+    wind,
+    boat.x,
+    boat.z,
+    ox,
+    oz,
+    sky.env.lampFade,
+    boat.yaw,
+    r.camera.position.x,
+    r.camera.position.y,
+    r.camera.position.z,
+  );
 
   // camera
   if (params.camyaw !== null) input.idle = 0;
@@ -332,8 +357,8 @@ function frame(now: number): void {
   a.rollVel = boat.rollV;
   a.calm = calmAt(boat.x, boat.z);
   a.quiet = ambience.quiet;
-  a.windStrength = 0.5;
-  a.night = sky.env.lampFade; // true wind isn't exposed by the physics: constant, a small share of the apparent wind
+  a.windStrength = wind.strength; // true wind: only a small share of the apparent wind (see audio/state.ts)
+  a.night = sky.env.lampFade;
   a.x = boat.x - ox;
   a.y = model.group.position.y;
   a.z = boat.z - oz;

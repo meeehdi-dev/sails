@@ -1,3 +1,5 @@
+import { alongWind, windAt, type Wind } from '../world/wind.ts';
+
 // PURE boat simulation. Local forward is -Z. Call stepBoat at a fixed rate.
 export interface BoatState {
   x: number;
@@ -32,7 +34,11 @@ export interface Circle {
 }
 export type HeightFn = (x: number, z: number, t: number) => number;
 
+/** Downwind top speed; also normalises audio/spray/wake. */
 export const MAX_SPEED = 7;
+/** Full-throttle speed with no tailwind. Wind never slows or pushes the boat; following it only adds speed. */
+const CRUISE = 5;
+const wind: Wind = { x: 0, z: 0, strength: 0 };
 /** Hull radius used against island circles. */
 export const HULL_R = 1.2;
 const HP_X = [0, 0, -0.8, 0.8];
@@ -75,13 +81,13 @@ export function stepBoat(
 
   const sy = Math.sin(s.yaw),
     cy = Math.cos(s.yaw);
-  const windA = 0.6 + 0.3 * Math.sin(t * 0.02),
-    wx = Math.cos(windA),
-    wz = Math.sin(windA); // direction the wind blows toward
+  windAt(t, wind);
+  const wx = wind.x,
+    wz = wind.z; // direction the wind blows toward
   const lx = wx * cy - wz * sy; // wind in boat space
   const lz = wx * sy + wz * cy;
-  const along = -sy * wx - cy * wz;
-  const target = s.throttle * MAX_SPEED * clamp(0.65 + 0.35 * along, 0.3, 1);
+  const along = alongWind(s.yaw, wind);
+  const target = s.throttle * (CRUISE + (MAX_SPEED - CRUISE) * Math.max(0, along) * wind.strength);
   s.speed += (target - s.speed) * (1 - Math.exp(-dt * 0.5));
   s.yawRate += (s.steer * 0.7 * (0.3 + 0.7 * Math.min(s.speed / 3, 1)) - s.yawRate) * (1 - Math.exp(-dt * 1.5));
   s.yaw += s.yawRate * dt;
