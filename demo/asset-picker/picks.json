@@ -64,7 +64,24 @@
     "new-town-stinger"
   ],
   "town": {
-    "music": ["town-sakura-ishikari-lore", "town-puerto-bossa-antigua", "town-celtic-galway", "town-qasr-desert-city", "town-neon-chill-wave", "town-kyklades-greko-sketch", "town-motu-tiki-bar-mixer", "town-cogworth-gaslamp-funworks", "town-lagoon-bushwick-tarantella", "town-sahel-kumasi-groove", "town-mossbottom-fairytale-waltz", "town-fjord-viking-march"],
-    "chatter": ["town_chatter/822917", "town_chatter/704777", "town_chatter/752092"]
+    "music": [
+      "town-sakura-ishikari-lore",
+      "town-puerto-bossa-antigua",
+      "town-celtic-fiddles-mcginty",
+      "town-qasr-desert-city",
+      "town-neon-chill-wave",
+      "town-kyklades-somewhere-sunny-ver-2",
+      "town-motu-tiki-bar-mixer",
+      "town-cogworth-fig-leaf-rag",
+      "town-lagoon-bushwick-tarantella",
+      "town-sahel-kumasi-groove",
+      "town-mossbottom-daily-beetle",
+      "town-fjord-one-bard-band"
+    ],
+    "chatter": [
+      "town_chatter/822917",
+      "town_chatter/704777",
+      "town_chatter/752092"
+    ]
   }
 }
