@@ -14,6 +14,8 @@ Chill, endless sailing game for the web. There's no objective; you just sail. It
 - `pnpm build`: typecheck + production build into `dist/`.
 - `pnpm typecheck`: `tsc --noEmit`.
 - `pnpm test`: unit tests (`node --test`, pure modules only: waves, physics, time of day, world gen).
+- `pnpm lint` (oxlint), `pnpm format` / `pnpm format:check` (oxfmt), `pnpm knip` (unused files/exports/deps), `pnpm dupes` (jscpd copy-paste).
+- `pnpm check`: typecheck + lint + format check + knip + dupes + tests. Run it before handing work back. A lefthook pre-commit hook (`lefthook.yml`, installed by `pnpm install`) runs the same checks.
 - New dependencies, lockfile changes, deploys and git writes need explicit user approval.
 
 ## Conventions

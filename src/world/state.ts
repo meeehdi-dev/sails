@@ -13,12 +13,6 @@ export interface WorldSnapshot {
   hour: number;
 }
 
-export interface WorldState {
-  seed: number;
-  /** Fixed per world (not the boat start), so a seed always yields the same islands. */
-  spawn: Point;
-}
-
 export const WORLD_SPAWN: Point = { x: 0, z: 0 };
 
 /** Result of nearestIsland (world coordinates); callers keep one and reuse it. */

@@ -1,0 +1,6 @@
+{
+  "path": ["src", "scripts"],
+  "format": ["typescript", "javascript", "glsl", "css"],
+  "reporters": ["console"],
+  "exitCode": 1
+}

@@ -34,8 +34,6 @@ import type { Origin } from './origin.ts';
 import { setLiveIslands, type IslandInfo } from './query.ts';
 import { WORLD_SPAWN, type Point } from './state.ts';
 
-export { nearestIsland } from './query.ts';
-
 /** Streaming radius around the centre of the boat's cell: skirts reach 9 r (<= 200 m) and the fog ~200 m, so 1.6 cells keep every visible shelf loaded. */
 const STREAM_R = CELL * 1.6;
 

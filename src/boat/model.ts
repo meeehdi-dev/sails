@@ -131,7 +131,7 @@ interface Current {
   mask: Mesh;
   lantern: Lantern;
   inst: Instance;
-  flutter?: Object3D;
+  flutter?: Object3D | undefined;
 }
 
 function buildGlb(e: BoatEntry, inst: Instance): Current {

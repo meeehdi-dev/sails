@@ -1,7 +1,7 @@
 // PURE island decoration (no three): palms, rocks, cliff and dock as a function of (island, seed).
 // Uses its own RNG stream so gen.ts draws (and therefore saved worlds) never change.
 import type { IslandData } from './gen.ts';
-import { GRASS, SAND_TOP, SHORE, groundY, shoreScale } from './shore.ts';
+import { GRASS, SHORE, groundY, shoreScale } from './shore.ts';
 import { hash3, mulberry32 } from './rng.ts';
 
 export interface Prop {
@@ -29,7 +29,7 @@ export interface Decor {
 }
 
 /** Island shape (see shore.ts / islands.ts): sand profile with a plateau at y = SAND_TOP, grass cone radius GRASS * r. */
-export { GRASS, SAND_TOP };
+export { GRASS };
 /** Palm distance range (x r): from the foot of the hill to the upper dry beach. */
 export const PALM_MIN_D = SHORE * 0.5,
   PALM_MAX_D = SHORE * 0.88,

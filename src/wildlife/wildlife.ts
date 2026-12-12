@@ -22,7 +22,7 @@ import {
 import { createPerched } from './perched.ts';
 import { CAPS, createScheduler, makeActive, rollPod, rollSchool, SPECIES, type Species } from './spawn.ts';
 
-export type { EventType, WildlifeEvent } from './kit.ts';
+export type { WildlifeEvent } from './kit.ts';
 
 export interface WildlifeOpts {
   /** Nearest island to a WORLD point (src/world/query.ts); false when none is close. */

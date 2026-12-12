@@ -48,9 +48,9 @@ export interface WiggleOpts {
 }
 export interface ModelOpts {
   /** Outline width in geometry units; omitted/0 = no outline. */
-  outline?: number;
-  flap?: FlapOpts;
-  wiggle?: WiggleOpts;
+  outline?: number | undefined;
+  flap?: FlapOpts | undefined;
+  wiggle?: WiggleOpts | undefined;
   /** Base color override (replaces the glTF material color and ignores vertex colors). */
   color?: number;
   /** Meshes under a node with this name are rendered double-sided and get no outline (flat sheets such as sails). */
@@ -61,7 +61,7 @@ export interface ModelOpts {
 
 export interface Instance {
   root: Object3D;
-  mixer?: AnimationMixer;
+  mixer?: AnimationMixer | undefined;
   /** Play a clip by name (default: the first one). */
   play(clipName?: string): void;
 }
@@ -137,7 +137,7 @@ function outlineGeo(src: BufferGeometry): BufferGeometry {
 }
 
 /** Resolve flap/wiggle values from the options and the mesh's geometry bounds. */
-function resolveFx(geo: BufferGeometry, o: ModelOpts): { flap?: FlapFx; wiggle?: WiggleFx } {
+function resolveFx(geo: BufferGeometry, o: ModelOpts): { flap?: FlapFx | undefined; wiggle?: WiggleFx | undefined } {
   if (!o.flap && !o.wiggle) return {};
   geo.computeBoundingBox();
   const b = geo.boundingBox!;
@@ -171,7 +171,11 @@ function underNode(mesh: Object3D, name: string): boolean {
   return false;
 }
 
-function toonFor(mesh: Mesh, o: ModelOpts, fx: { flap?: FlapFx; wiggle?: WiggleFx }): ShaderMaterial {
+function toonFor(
+  mesh: Mesh,
+  o: ModelOpts,
+  fx: { flap?: FlapFx | undefined; wiggle?: WiggleFx | undefined },
+): ShaderMaterial {
   const vc = o.color === undefined && mesh.geometry.hasAttribute('color');
   const color = o.color ?? srcColor(mesh);
   const side = o.doubleSided || (o.sheet && underNode(mesh, o.sheet)) ? DoubleSide : FrontSide;
@@ -181,7 +185,11 @@ function toonFor(mesh: Mesh, o: ModelOpts, fx: { flap?: FlapFx; wiggle?: WiggleF
   return m;
 }
 
-function outlineFor(width: number, toon: ShaderMaterial, fx: { flap?: FlapFx; wiggle?: WiggleFx }): ShaderMaterial {
+function outlineFor(
+  width: number,
+  toon: ShaderMaterial,
+  fx: { flap?: FlapFx | undefined; wiggle?: WiggleFx | undefined },
+): ShaderMaterial {
   const key = `${width}|${JSON.stringify(fx)}`;
   let m = outCache.get(key);
   if (!m) outCache.set(key, (m = outlineMat(width, toon.uniforms['uFogMul']!, fx.flap, fx.wiggle)));
@@ -294,23 +302,4 @@ export function createInstanced(model: LoadedModel, count: number, opts: ModelOp
       for (const g of owned) g.dispose();
     },
   };
-}
-
-/** Free a loaded template, its cached outline geometry and (all) cached toon/outline materials. */
-export function disposeModel(model: LoadedModel): void {
-  cache.delete(model.url);
-  model.scene.traverse((o) => {
-    if (!(o instanceof Mesh)) return;
-    outGeoCache.get(o.geometry)?.dispose();
-    outGeoCache.delete(o.geometry);
-    o.geometry.dispose();
-  });
-}
-
-/** Drop every cached toon/outline material (call when no instance uses them any more). */
-export function disposeModelMaterials(): void {
-  for (const m of toonCache.values()) m.dispose();
-  for (const m of outCache.values()) m.dispose();
-  toonCache.clear();
-  outCache.clear();
 }

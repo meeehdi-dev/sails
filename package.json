@@ -1,19 +1,22 @@
 {
   "name": "sails",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.33.3",
-  "engines": {
-    "node": ">=22"
-  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node --test 'src/**/*.test.ts'",
-    "assets": "node scripts/assets/build.mjs"
+    "assets": "node scripts/assets/build.mjs",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "knip": "knip",
+    "dupes": "jscpd",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm knip && pnpm dupes && pnpm test",
+    "prepare": "lefthook install"
   },
   "dependencies": {
     "three": "0.187.0"
@@ -21,7 +24,17 @@
   "devDependencies": {
     "@types/node": "26.6.12",
     "@types/three": "0.187.0",
+    "jscpd": "5.4.3",
+    "knip": "6.55.0",
+    "lefthook": "2.3.2",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2",
     "vite": "8.4.2"
-  }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@10.33.3"
 }

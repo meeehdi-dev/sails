@@ -48,8 +48,8 @@ export function markShadow(root: Object3D, lamp = false): void {
 
 export interface ToonOptions {
   vertexColors?: boolean;
-  flap?: FlapFx;
-  wiggle?: WiggleFx;
+  flap?: FlapFx | undefined;
+  wiggle?: WiggleFx | undefined;
   emissive?: number;
   side?: Side;
   fogMul?: number;

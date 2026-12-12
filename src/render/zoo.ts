@@ -47,7 +47,7 @@ function fromCatalog(): Entry[] {
         ? Object.values(raw)
         : [];
   const out: Entry[] = [];
-  for (const e of list as Array<string | Record<string, unknown>>) {
+  for (const e of list as Array<string | Record<string, string | undefined>>) {
     const f = typeof e === 'string' ? e : String(e['file'] ?? e['url'] ?? e['path'] ?? '');
     if (!f) continue;
     const url = f.startsWith('/') || f.startsWith('http') ? f : `/assets/models/${f.replace(/^.*\//, '')}`;

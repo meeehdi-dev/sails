@@ -1,0 +1,16 @@
+pre-commit:
+  parallel: true
+  commands:
+    format:
+      glob: '*.{ts,mjs,js,json,css,html,md}'
+      run: pnpm exec oxfmt --check {staged_files}
+    lint:
+      run: pnpm lint
+    typecheck:
+      run: pnpm typecheck
+    knip:
+      run: pnpm knip
+    dupes:
+      run: pnpm dupes
+    test:
+      run: pnpm test

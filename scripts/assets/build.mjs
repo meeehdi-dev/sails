@@ -368,7 +368,6 @@ async function buildAudio() {
       const name = c.kind === 'slices' ? `${c.name}-${k + 1}` : c.name;
       return { name, out: join(PUB, 'audio', dir, `${name}.m4a`) };
     });
-    const files = outs.map((o) => `audio/${dir}/${o.name}.m4a`);
     let expected = {};
     if (!outs.every((o) => fresh(o.out, hash, src))) {
       const pcm = await decode(src, ch);
