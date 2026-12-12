@@ -1,53 +1,62 @@
 // Discovered cities per world seed, under their own localStorage key (SaveData stays untouched). Never throws.
+import { readSeeded, writeSeeded } from './store.ts';
+
 export const DISCOVERED_KEY = 'sails:discovered';
 
-export type DiscoveredMap = Record<string, string[]>;
+/** `at`, `hour` and `moon` are null for legacy entries ("date unknown"). */
+export interface DiscoveredEntry {
+  id: string;
+  at: number | null;
+  hour: number | null;
+  moon: number | null;
+}
 
-const MAX_SEEDS = 200,
-  MAX_IDS = 2000,
+export interface DiscoverTime {
+  at: number;
+  hour: number;
+  moon: number;
+}
+
+const MAX_IDS = 2000,
   MAX_ID_LEN = 64;
 
-export function sanitizeDiscovered(raw: unknown): DiscoveredMap {
-  const out: DiscoveredMap = Object.create(null) as DiscoveredMap;
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
-  for (const [seed, ids] of Object.entries(raw).slice(-MAX_SEEDS)) {
-    if (!Array.isArray(ids)) continue;
-    const list = new Set<string>();
-    for (const id of ids) {
-      if (typeof id === 'string' && id.length > 0 && id.length <= MAX_ID_LEN) list.add(id);
-      if (list.size >= MAX_IDS) break;
-    }
-    out[seed] = [...list];
+const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const wrap = (v: unknown, m: number): number | null => (fin(v) ? (((Math.round(v * 1000) / 1000) % m) + m) % m : null);
+
+function sanitizeEntry(raw: unknown): DiscoveredEntry | null {
+  const o = typeof raw === 'string' ? { id: raw } : raw;
+  if (typeof o !== 'object' || o === null) return null;
+  const { id, at, hour, moon } = o as Record<string, unknown>;
+  if (typeof id !== 'string' || id.length === 0 || id.length > MAX_ID_LEN) return null;
+  const when = fin(at) && at >= 0 ? at : null;
+  return when === null
+    ? { id, at: null, hour: null, moon: null }
+    : { id, at: when, hour: wrap(hour, 24), moon: wrap(moon, 1) };
+}
+
+/** Accepts legacy string ids and entry objects (mixed); keeps order, drops junk and duplicate ids. */
+export function sanitizeEntries(raw: unknown): DiscoveredEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: DiscoveredEntry[] = [];
+  for (const item of raw) {
+    const e = sanitizeEntry(item);
+    if (!e || seen.has(e.id)) continue;
+    seen.add(e.id);
+    out.push(e);
+    if (out.length >= MAX_IDS) break;
   }
   return out;
 }
 
-function readAll(storage: Storage): DiscoveredMap {
-  try {
-    const text = storage.getItem(DISCOVERED_KEY);
-    return sanitizeDiscovered(text ? JSON.parse(text) : null);
-  } catch {
-    return sanitizeDiscovered(null);
-  }
-}
-
-/** City ids discovered on this seed (a map screen can list them). */
-export function loadDiscovered(seed: number, storage: Storage = localStorage): string[] {
-  return readAll(storage)[String(seed)] ?? [];
+/** Cities discovered on this seed, in discovery order. */
+export function loadDiscovered(seed: number, storage?: Storage | null): DiscoveredEntry[] {
+  return readSeeded(DISCOVERED_KEY, seed, sanitizeEntries, storage);
 }
 
 /** Records and writes immediately; returns false if the write failed. */
-export function markDiscovered(seed: number, id: string, storage: Storage = localStorage): boolean {
-  try {
-    const all = readAll(storage);
-    const key = String(seed);
-    const ids = all[key] ?? [];
-    if (!ids.includes(id) && ids.length < MAX_IDS) ids.push(id);
-    delete all[key]; // re-insert last: the seed cap drops the least recently used
-    all[key] = ids;
-    storage.setItem(DISCOVERED_KEY, JSON.stringify(sanitizeDiscovered(all)));
-    return true;
-  } catch {
-    return false;
-  }
+export function markDiscovered(seed: number, id: string, when: DiscoverTime, storage?: Storage | null): boolean {
+  const list = loadDiscovered(seed, storage);
+  if (!list.some((e) => e.id === id) && list.length < MAX_IDS) list.push({ id, ...when });
+  return writeSeeded(DISCOVERED_KEY, seed, sanitizeEntries(list), storage);
 }

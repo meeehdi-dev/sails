@@ -295,7 +295,7 @@ function frame(now: number): void {
   if (live) {
     if (discoverySeed !== seed) {
       discoverySeed = seed;
-      const found = loadDiscovered(seed);
+      const found = loadDiscovered(seed).map((e) => e.id);
       discovery.reset(found);
       map.setCities(found.map((id) => cityById(id, seed, params.city)).filter((c): c is AtlasCity => c !== null));
     }
@@ -304,7 +304,7 @@ function frame(now: number): void {
     else if (ev) {
       const first = ev.kind === 'discovered';
       if (first) {
-        markDiscovered(seed, ev.id);
+        markDiscovered(seed, ev.id, { at: Date.now(), hour: clock.hour, moon: clock.moon });
         map.addCity({ id: ev.id, name: ev.name, theme: ev.theme, x: nearCity.x, z: nearCity.z });
       }
       shell.announce(first ? 'Island discovered' : null, ev.name, THEMES[ev.theme].label);
