@@ -113,10 +113,15 @@ void main(){
   foam=max(foam,step(th0,0.35)*step(tex,sh*(0.15+0.35*ring))+step(th0,0.06));
   vec3 foamCol=FOAM;
   float wz=0.0;                                                             // wake: 3 core, 2 edge ring, 1 outer
+  float dWarp=(fbm3(nb*0.55+vec2(uTime*0.04,-uTime*0.03))-0.5)*1.4;          // bends the distance field so blobs aren't circles
   for(int i=0;i<32;i++){
     vec4 w=uWake[i];
     if(w.z>0.0){
-      float a=1.0-w.z, rc=0.9+1.5*a, ro=rc*1.8, s=w.z*w.w, d=length(vW.xz-w.xy);
+      float a=1.0-w.z;
+      float g=1.0-pow(1.0-clamp(a*10.0,0.0,1.0),3.0);                     // birth: ease-out over the first 10% of life (~0.8 s)
+      float wide=0.55+0.9*w.w;                                             // w.w = speed/max: slow = narrow lane, full speed = wide
+      float rc=(0.9+1.5*a)*(0.35+0.65*g)*wide, ro=rc*1.8, s=w.z*min(w.w*2.33,1.0)*(0.25+0.75*g);  // strength saturates at 3 m/s; grows from thin lace into a filled blob
+      float d=max(length(vW.xz-w.xy)+dWarp*(0.4+0.6*g),0.0);
       if(d<ro+0.2){
         float e=d/ro;                                              // 0 at the trail point, 1 at the outer edge
         if(d<rc && tex<s*(0.9-0.5*a)) wz=max(wz,3.0);             // core dissolves into lace with age

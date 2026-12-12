@@ -1,4 +1,6 @@
-// PURE ring buffer of wake points + packing into the uWake uniform (x, z, life 1->0, strength).
+// PURE ring buffer of wake points + packing into the uWake uniform (x, z, life 1->0, speed / MAX_SPEED).
+import { MAX_SPEED } from '../boat/physics.ts';
+
 export const WAKE_N = 32;
 export const WAKE_LIFE = 8;
 
@@ -23,7 +25,7 @@ export function createWake(): Wake {
 export function pushWake(w: Wake, bx: number, bz: number, yaw: number, speed: number, t: number): void {
   const ex = bx + Math.sin(yaw) * 1.4, ez = bz + Math.cos(yaw) * 1.4;
   if (speed > 0.3 && Math.hypot(ex - w.lastX, ez - w.lastZ) > Math.max(0.8, speed * 0.25)) {
-    w.x[w.head] = ex; w.z[w.head] = ez; w.t[w.head] = t; w.s[w.head] = Math.min(speed / 3, 1);
+    w.x[w.head] = ex; w.z[w.head] = ez; w.t[w.head] = t; w.s[w.head] = Math.min(speed / MAX_SPEED, 1);
     w.head = (w.head + 1) % WAKE_N;
     w.lastX = ex; w.lastZ = ez;
   }
