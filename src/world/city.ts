@@ -2,6 +2,7 @@
 // Own RNG stream, so gen.ts / decor.ts draws never change. Called once when an island is built.
 import { inDock, decorate, type Decor } from './decor.ts';
 import type { IslandData } from './gen.ts';
+import { LIGHTHOUSE_R, lighthouseOf } from './lighthouse.ts';
 import { hash3, mulberry32 } from './rng.ts';
 import { SHORE, groundY } from './shore.ts';
 import { themeOf, type LandmarkKind, type RoofKind, type Theme, type ThemeId } from './themes.ts';
@@ -75,6 +76,7 @@ export function cityOf(island: IslandData, seed: number, decor?: Decor, force: T
   const { x: cx, z: cz, r } = island;
   const R = SHORE * r;
   const y0 = groundY(cx, cz, r, cx, cz);
+  const lh = lighthouseOf(island, seed, decor);
   const landmark: Landmark = {
     kind: theme.kit.landmark,
     x: cx,
@@ -113,6 +115,7 @@ export function cityOf(island: IslandData, seed: number, decor?: Decor, force: T
         windows = storeys * (2 + Math.floor(rng() * 3));
       if (y < MIN_Y || Math.hypot(x - cx, z - cz) < MOUND_FOOT + half) continue;
       if (inDock(decor.dock, x, z, half + 2)) continue;
+      if (lh && Math.hypot(lh.x - x, lh.z - z) < LIGHTHOUSE_R + half + 2) continue;
       if (decor.palms.some((p) => Math.hypot(p.x - x, p.z - z) < half + 2)) continue;
       if (decor.cliff && Math.hypot(decor.cliff.x - x, decor.cliff.z - z) < half + 9 * decor.cliff.scale) continue;
       if (buildings.some((b) => Math.hypot(b.x - x, b.z - z) < (Math.hypot(b.w, b.d) + Math.hypot(w, d)) / 2 + 0.5))

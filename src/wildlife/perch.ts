@@ -2,6 +2,7 @@
 import { cityOf } from '../world/city.ts';
 import { GRASS, decorate, inDock } from '../world/decor.ts';
 import type { IslandData } from '../world/gen.ts';
+import { LIGHTHOUSE_R, lighthouseOf } from '../world/lighthouse.ts';
 import { hash3, mulberry32 } from '../world/rng.ts';
 import { SHORE, shoreY } from '../world/shore.ts';
 import type { ThemeId } from '../world/themes.ts';
@@ -34,6 +35,7 @@ export function perchSites(island: IslandData, seed: number, force: ThemeId | nu
   const rr = (a: number, b: number): number => a + rng() * (b - a);
   const decor = decorate(island, seed, force),
     buildings = cityOf(island, seed, decor, force)?.buildings ?? [];
+  const lh = lighthouseOf(island, seed, decor);
   // low quality drops every other palm (islands.ts): only the even ones always exist
   const palms = decor.palms.filter((_, i) => i % 2 === 0);
   const n = 2 + Math.floor(rng() * (1 + Math.min(6, r / 3)));
@@ -66,6 +68,7 @@ export function perchSites(island: IslandData, seed: number, force: ThemeId | nu
         x = cx + Math.cos(a) * rho * r,
         z = cz + Math.sin(a) * rho * r;
       if (y < MIN_DRY || inDock(decor.dock, x, z, 1.5)) continue;
+      if (lh && Math.hypot(lh.x - x, lh.z - z) < LIGHTHOUSE_R + 1) continue;
       if (buildings.some((b) => Math.hypot(b.x - x, b.z - z) < Math.hypot(b.w, b.d) / 2 + 1)) continue;
       out.push({ x, y, z, yaw, model, onPalm: false, phase });
       break;

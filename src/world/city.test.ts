@@ -6,6 +6,7 @@ import { THEMES, THEME_IDS } from './themes.ts';
 import { decorate, inDock } from './decor.ts';
 import { islandsInCell, type IslandData } from './gen.ts';
 import { SHORE } from './shore.ts';
+import { lighthouseOf } from './lighthouse.ts';
 
 const cities = (seed: number, n: number): IslandData[] => {
   const out: IslandData[] = [];
@@ -96,4 +97,13 @@ test('nearestCity finds the closest city island without allocating a result', as
   assert.equal(out.id, 'a');
   assert.equal(nearestCity(0, 0, out, 10), false);
   setLiveIslands([]);
+});
+
+test('buildings keep clear of the lighthouse; ids and names are unchanged by it', () => {
+  for (const i of cities(4, 30)) {
+    const c = cityOf(i, 4)!,
+      lh = lighthouseOf(i, 4)!;
+    assert.equal(c.id, i.id);
+    for (const b of c.buildings) assert.ok(Math.hypot(b.x - lh.x, b.z - lh.z) - Math.hypot(b.w, b.d) / 2 >= lh.radius);
+  }
 });
