@@ -206,12 +206,10 @@ const shell = createShell({
   },
   onPause() {
     autosave.flush();
-    audio.suspend();
-    cityAudio.suspend();
+    audio.setPaused(true);
   },
   onResume() {
-    audio.resume();
-    cityAudio.resume();
+    audio.setPaused(false);
   },
   onSettingsChange(s) {
     settings = s;
@@ -236,9 +234,10 @@ function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   T += dt;
-  // Menus/title keep rendering (the sea is the backdrop) but the sim, clock and input are frozen.
+  // The world stays alive in the pause menus (multiplayer later): only player input is gated. The title freezes the clock and pins the boat.
   const playing = shell.state === 'playing';
   const title = shell.atTitle || shell.state === 'loading';
+  const live = !title;
   input.enabled = playing;
   input.cameraEnabled = playing || title; // the title lets you look around the boat
   if (playing && musicStarted) {
@@ -248,33 +247,28 @@ function frame(now: number): void {
       runMusic(music.update(musicT, clock.hour, ambience.quiet, cityAudio.near));
     }
   }
-  if (playing && clock.auto) clock.hour = (clock.hour + (dt * 24) / DAY_SECONDS) % 24;
+  if (live && clock.auto) clock.hour = (clock.hour + (dt * 24) / DAY_SECONDS) % 24;
 
   // input → fixed-step sim (world coordinates)
   input.poll();
-  if (playing || title) {
-    // on the title the boat floats and drifts without player input
-    acc += dt;
-    const ctl = playing ? input : IDLE;
-    const hx = boat.x,
-      hz = boat.z,
-      hy = boat.yaw;
-    for (let i = 0; i < MAX_STEPS && acc >= STEP; i++, acc -= STEP)
-      stepBoat(boat, ctl, STEP, waveHeight, islands.circles);
-    if (!playing) {
-      boat.x = hx;
-      boat.z = hz;
-      boat.yaw = hy;
-      boat.speed = 0;
-      boat.yawRate = 0;
-    } // bob in place: heave/pitch/roll still run
-    if (acc > STEP) acc = 0; // dropped frames: don't spiral
-  } else {
-    boat.t = T;
-    acc = 0;
-  } // keep the sim clock in step with the animated waves
+  // paused: sails on at the set throttle without input; title: bobs in place
+  acc += dt;
+  const ctl = playing ? input : IDLE;
+  const hx = boat.x,
+    hz = boat.z,
+    hy = boat.yaw;
+  for (let i = 0; i < MAX_STEPS && acc >= STEP; i++, acc -= STEP)
+    stepBoat(boat, ctl, STEP, waveHeight, islands.circles);
+  if (title) {
+    boat.x = hx;
+    boat.z = hz;
+    boat.yaw = hy;
+    boat.speed = 0;
+    boat.yawRate = 0;
+  } // bob in place: heave/pitch/roll still run
+  if (acc > STEP) acc = 0; // dropped frames: don't spiral
   islands.update(boat.x, boat.z); // no-op unless the boat changed cell
-  if (playing) {
+  if (live) {
     if (discoverySeed !== seed) {
       discoverySeed = seed;
       const found = loadDiscovered(seed);
@@ -319,7 +313,7 @@ function frame(now: number): void {
   // camera
   if (params.camyaw !== null) input.idle = 0;
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
-  if (playing) wildlife?.update(dt, T, boat, clock.hour, origin, params.quality ?? settings.quality);
+  if (live) wildlife?.update(dt, T, boat, clock.hour, origin, params.quality ?? settings.quality);
   zoo?.update(T, dt, r.camera, boat.x - ox, boat.z - oz, ox, oz);
   sky.dome.position.copy(r.camera.position);
 
@@ -339,11 +333,9 @@ function frame(now: number): void {
   a.z = boat.z - oz;
   a.fx = -Math.sin(boat.yaw);
   a.fz = -Math.cos(boat.yaw);
-  if (playing || title) {
-    audio.update(a, dt);
-    ambience.update(dt, boat, sky.env.lampFade, ox, oz);
-    cityAudio.update(dt, boat.x, boat.z, ox, oz, sky.env.lampFade);
-  } // before unlock both no-op
+  audio.update(a, dt);
+  ambience.update(dt, boat, sky.env.lampFade, ox, oz);
+  cityAudio.update(dt, boat.x, boat.z, ox, oz, sky.env.lampFade);
   const cp = r.camera.position;
   r.camera.getWorldDirection(fwd);
   audio.setListener(cp.x, cp.y, cp.z, fwd.x, fwd.y, fwd.z, r.camera.up.x, r.camera.up.y, r.camera.up.z);

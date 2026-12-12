@@ -37,8 +37,6 @@ function panner(ctx: AudioContext): PannerNode {
 
 export interface CityAudio {
   update(dt: number, wx: number, wz: number, ox: number, oz: number, night: number): void;
-  suspend(): void;
-  resume(): void;
   /** Within HUSH_RANGE of a city: the game music hushes. */
   readonly near: boolean;
 }
@@ -48,7 +46,6 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
   let acc = 0;
   let isNear = false;
   let evening = false;
-  let wantSuspended = false;
   // music
   let el: HTMLAudioElement | null = null,
     mGain: GainNode | null = null,
@@ -144,7 +141,7 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
       mSwap = -1;
       mGain!.gain.setTargetAtTime(cityMusicGain(near.dist), t, TC);
       setPos(mPan!, near.x - ox, near.z - oz, t);
-    } else if (wantM !== '' && !wantSuspended) {
+    } else if (wantM !== '') {
       const e = ensureMusic(ctx, gr.music);
       e.src = wantM;
       mUrl = wantM;
@@ -180,14 +177,6 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
       if (acc < TICK) return;
       tick(acc, wx, wz, ox, oz);
       acc = 0;
-    },
-    suspend() {
-      wantSuspended = true;
-      el?.pause();
-    },
-    resume() {
-      wantSuspended = false;
-      if (el && mUrl !== '') el.play().catch(() => {});
     },
   };
 }
