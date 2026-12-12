@@ -21,6 +21,8 @@ import {
 } from './kit.ts';
 import type { ThemeId } from '../world/themes.ts';
 import { createPerched } from './perched.ts';
+import { createFlying } from './flying.ts';
+import { FLOCK_POOL } from './flock.ts';
 import { CAPS, createScheduler, makeActive, rollPod, rollSchool, SPECIES, type Species } from './spawn.ts';
 
 export type { WildlifeEvent } from './kit.ts';
@@ -39,6 +41,8 @@ export interface WildlifeOpts {
   getSeed: () => number;
   /** Debug `?city=` theme override (decides which islands have palms). */
   cityTheme?: ThemeId | null;
+  /** Debug (`?wildlife=flock`): start the stork escort visit right away. */
+  forceEscort?: boolean;
 }
 
 export interface BoatState {
@@ -57,7 +61,7 @@ export interface Wildlife {
   /** Subscribe to events (world coordinates; the event object is reused). Returns an unsubscribe function. */
   onEvent(cb: (e: WildlifeEvent) => void): () => void;
   /** Live stats for the debug UI / perf notes. */
-  stats(): { actors: number; mixers: number; fishInstances: number };
+  stats(): { actors: number; mixers: number; fishInstances: number; storks: number };
   dispose(): void;
 }
 
@@ -94,8 +98,11 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
     islandsNear(x, z, radius, opts.getSeed(), out, WORLD_SPAWN);
   };
   const perched = createPerched(gullPools, seedIslands, opts.getSeed, opts.cityTheme ?? null);
+  const flyPool: Pool[] = [];
+  const flying = createFlying(flyPool, seedIslands, opts.getSeed);
   let alive = true,
-    forced = opts.force ?? null;
+    forced = opts.force ?? null,
+    warmUp = false;
 
   const ctx: Ctx = {
     dt: 0,
@@ -165,6 +172,18 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
     if (stork) {
       res.stork = stork;
       ready.stork = true;
+      const morphClip = stork.animations.find((a) => a.name === 'storkFly_B');
+      if (morphClip) {
+        const set = createInstanced(stork, FLOCK_POOL, { outline: 0.03, morphClip });
+        markShadow(set.root, true);
+        scene.add(set.root);
+        pools.push(set);
+        flyPool.push(createPool(set));
+        if (opts.forceEscort) {
+          flying.forceEscort();
+          warmUp = true;
+        }
+      }
     }
     if (manta) {
       res.manta = manta;
@@ -225,6 +244,7 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
     }
     for (const p of res.fish) p.commit();
     for (const p of gullPools) p.commit();
+    for (const p of flyPool) p.commit();
     spray.update(c.dt, c.ox, c.oz);
   }
 
@@ -264,7 +284,19 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
         if (sp) spawn(sp, false, quality);
       }
 
+      if (warmUp && flyPool.length > 0) {
+        // debug escort: fast-forward so it has arrived by the first still screenshot
+        warmUp = false;
+        for (let k = 0; k < opts.warm * 10; k++) {
+          c.dt = 0.1;
+          c.T += 0.1;
+          flying.update(c, quality);
+        }
+        c.dt = Math.min(dt, 0.1);
+        c.T = time;
+      }
       perched.update(c);
+      flying.update(c, quality);
       step();
     },
     onEvent(cb) {
@@ -278,10 +310,12 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
       actors: actors.length,
       mixers: animated(),
       fishInstances: res.fish.reduce((n, p) => n + p.set.count, 0),
+      storks: flying.count(),
     }),
     dispose() {
       alive = false;
       perched.dispose();
+      flying.dispose();
       for (const a of actors) a.dispose();
       actors.length = 0;
       for (const p of pools) p.dispose();

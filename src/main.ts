@@ -152,6 +152,7 @@ function begin(): void {
       getSeed: () => seed,
       cityTheme: params.city,
       force: parseSpecies(wq.get('wildlife')),
+      forceEscort: wq.get('wildlife') === 'flock',
       rate: Number(wq.get('wildlifeRate')) || 1,
       warm: Number(wq.get('warm') ?? 8),
     });

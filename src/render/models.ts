@@ -4,14 +4,18 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  DataTexture,
   DoubleSide,
+  FloatType,
   FrontSide,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
+  Matrix3,
   Matrix4,
   Mesh,
   Object3D,
+  RedFormat,
   ShaderMaterial,
   SkinnedMesh,
   Vector3,
@@ -57,6 +61,12 @@ export interface ModelOpts {
   sheet?: string;
   /** Render every mesh double-sided (boats whose sails are part of the hull mesh). */
   doubleSided?: boolean;
+  /**
+   * Per-instance morph animation: the clip's `.morphTargetInfluences` track is sampled per instance into one shared
+   * morph texture (both toon and outline). For such sets, `set(i, m, phase)`'s `phase` is the animation fraction
+   * (0..1, wrapped), not the FLAP/WIGGLE phase. Meshes need relative morph targets.
+   */
+  morphClip?: AnimationClip;
 }
 
 export interface Instance {
@@ -251,6 +261,8 @@ export function disposeInstance(inst: Instance): void {
 }
 
 const _m = new Matrix4();
+const _lin = new Matrix4();
+const _nm = new Matrix3();
 
 /** One InstancedMesh (+ instanced outline) per mesh of a static model; template node transforms are baked in. */
 export function createInstanced(model: LoadedModel, count: number, opts: ModelOpts = {}): InstancedSet {
@@ -263,13 +275,30 @@ export function createInstanced(model: LoadedModel, count: number, opts: ModelOp
   model.scene.traverse((o) => {
     if (o instanceof Mesh && !(o instanceof SkinnedMesh)) sources.push(o);
   });
+  const track = opts.morphClip?.tracks.find((t) => t.name.endsWith('.morphTargetInfluences'));
+  if (opts.morphClip && !track)
+    throw new Error(`morphClip '${opts.morphClip.name}' has no morphTargetInfluences track`);
+  const keys = track ? track.times.length : 0;
+  const stride = track ? track.getValueSize() + 1 : 0; // base influence + one per target
+  const morphTex = track
+    ? new DataTexture(new Float32Array(stride * count), stride, count, RedFormat, FloatType)
+    : undefined;
+  const morphData = morphTex?.image.data as Float32Array | undefined;
   const fxOn = !!(opts.flap || opts.wiggle);
   for (const src of sources) {
     const geo = src.geometry.clone().applyMatrix4(_m.copy(src.matrixWorld));
+    if (opts.morphClip) {
+      // applyMatrix4 skips morph attributes. Deltas are relative: linear part only, normal matrix for normals.
+      _lin.copy(src.matrixWorld).setPosition(0, 0, 0);
+      _nm.getNormalMatrix(src.matrixWorld);
+      for (const a of geo.morphAttributes['position'] ?? []) a.applyMatrix4(_lin);
+      for (const a of geo.morphAttributes['normal'] ?? []) a.applyNormalMatrix(_nm);
+    }
     owned.push(geo);
     const fx = resolveFx(geo, opts);
     const toon = toonFor(src, opts, fx);
     const im = new InstancedMesh(geo, toon, count);
+    if (morphTex) im.morphTexture = morphTex;
     ims.push(im);
     if (fxOn) geo.setAttribute('aPhase', phaseAttr);
     if (opts.outline) {
@@ -278,6 +307,7 @@ export function createInstanced(model: LoadedModel, count: number, opts: ModelOp
       owned.push(og);
       const om = new InstancedMesh(og, outlineFor(opts.outline, toon, fx), count);
       om.instanceMatrix = im.instanceMatrix; // one matrix buffer for both
+      if (morphTex) om.morphTexture = morphTex;
       ims.push(om);
     }
   }
@@ -291,15 +321,40 @@ export function createInstanced(model: LoadedModel, count: number, opts: ModelOp
     set(i, m, ph = 0) {
       for (const im of ims) im.setMatrixAt(i, m); // outline shares the buffer: second write is identical
       phase[i] = ph;
+      if (track && morphData) {
+        // Phase is a CYCLE over the clip's keys (last key blends into the first), sampled with a Catmull-Rom spline
+        // instead of the clip's linear interpolation: no flipbook stalls at keys, no pop at the wrap.
+        const vs = stride - 1,
+          vals = track.values,
+          u = (ph - Math.floor(ph)) * keys,
+          n = Math.min(keys - 1, Math.floor(u)),
+          t = u - n,
+          t2 = t * t,
+          t3 = t2 * t,
+          a = ((n + keys - 1) % keys) * vs,
+          b = n * vs,
+          c = ((n + 1) % keys) * vs,
+          d = ((n + 2) % keys) * vs,
+          wa = 0.5 * (-t3 + 2 * t2 - t),
+          wb = 0.5 * (3 * t3 - 5 * t2 + 2),
+          wc = 0.5 * (-3 * t3 + 4 * t2 + t),
+          wd = 0.5 * (t3 - t2),
+          o = i * stride;
+        morphData[o] = 1; // relative targets: base influence stays 1
+        for (let k = 0; k < vs; k++)
+          morphData[o + 1 + k] = wa * vals[a + k]! + wb * vals[b + k]! + wc * vals[c + k]! + wd * vals[d + k]!;
+      }
     },
     commit() {
       for (const im of ims) im.instanceMatrix.needsUpdate = true;
       phaseAttr.needsUpdate = true;
+      if (morphTex) morphTex.needsUpdate = true;
     },
     dispose() {
       root.removeFromParent();
       for (const im of ims) im.dispose();
       for (const g of owned) g.dispose();
+      morphTex?.dispose();
     },
   };
 }
