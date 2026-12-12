@@ -174,6 +174,7 @@ export function createBoat(scene: Scene): BoatModel {
   let cur = buildClassic();
   group.add(cur.holder);
   let id = DEFAULT_BOAT, wanted = DEFAULT_BOAT;
+  let flutterPh = 0, lastT = 0; // integrated phase: sin(t * w(speed)) would jump by t*dw whenever the speed changes
 
   function swap(next: Current, nextId: string): void {
     const old = cur;
@@ -194,11 +195,13 @@ export function createBoat(scene: Scene): BoatModel {
       group.updateMatrixWorld(true);
       if (cur.sailPivot) cur.sailPivot.rotation.y = s.sailPhi;
       if (cur.flutter) {
-        const a = 0.015 + 0.04 * Math.abs(s.belly), w = 2 + s.speed * 0.3;
-        cur.flutter.rotation.y = a * Math.sin(s.t * w);
-        cur.flutter.rotation.z = a * 0.5 * Math.sin(s.t * w * 1.3 + 1);
+        const a = 0.015 + 0.04 * Math.abs(s.belly);
+        flutterPh += Math.min(Math.max(s.t - lastT, 0), 0.1) * (2 + s.speed * 0.3);
+        cur.flutter.rotation.y = a * Math.sin(flutterPh);
+        cur.flutter.rotation.z = a * 0.5 * Math.sin(flutterPh * 1.3 + 1);
       }
       G.uBelly.value = cur.sailPivot ? s.belly : 0;
+      lastT = s.t;
     },
     async setBoat(next) {
       wanted = isBoatId(next) ? next : DEFAULT_BOAT;
