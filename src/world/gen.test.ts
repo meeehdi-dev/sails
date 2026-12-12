@@ -1,7 +1,16 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CELL, EDGE_MARGIN, SAND, SPAWN_CLEAR, islandsInCell, islandsNear, type IslandData } from './gen.ts';
+import {
+  CELL,
+  CITY_MARGIN,
+  EDGE_MARGIN,
+  SAND,
+  SPAWN_CLEAR,
+  islandsInCell,
+  islandsNear,
+  type IslandData,
+} from './gen.ts';
 
 const SPAWN = { x: 0, z: 0 };
 const scan = (seed: number, n: number, f: (cx: number, cz: number, l: IslandData[]) => void): void => {
@@ -26,9 +35,12 @@ test('about 35-45% of cells have an island; values are in range', () => {
     cells++;
     if (l.length) with1++;
     for (const i of l) {
-      assert.ok(i.r >= 5 && i.r <= 22 && i.h > 3);
-      assert.ok(i.x >= cx * CELL + EDGE_MARGIN && i.x <= (cx + 1) * CELL - EDGE_MARGIN);
-      assert.ok(i.z >= cz * CELL + EDGE_MARGIN && i.z <= (cz + 1) * CELL - EDGE_MARGIN);
+      const m = i.city ? CITY_MARGIN : EDGE_MARGIN;
+      if (i.city) assert.ok(i.r >= 21 && i.r <= 33 && l[0] === i);
+      else assert.ok(i.r >= 5 && i.r <= 22 && i.h > 3);
+      assert.ok(i.id.startsWith(`${cx},${cz},`));
+      assert.ok(i.x >= cx * CELL + m && i.x <= (cx + 1) * CELL - m);
+      assert.ok(i.z >= cz * CELL + m && i.z <= (cz + 1) * CELL - m);
     }
   });
   const f = with1 / cells;
@@ -78,4 +90,38 @@ test('islandsNear finds exactly the islands in range', () => {
   const want = all.filter((i) => Math.hypot(i.x - 1234, i.z + 777) <= 500 + SAND * i.r);
   assert.equal(out.length, want.length);
   assert.ok(out.length > 0);
+});
+
+test('about 20-25% of islands are cities', () => {
+  let n = 0,
+    c = 0;
+  scan(5, 60, (_x, _z, l) => {
+    for (const i of l) {
+      n++;
+      if (i.city) c++;
+    }
+  });
+  assert.ok(c / n > 0.18 && c / n < 0.27, `${c}/${n}`);
+});
+
+test('islands of non-city cells are bit-identical to the pre-city generator (satellites of city cells are re-placed)', () => {
+  const far = { x: -1e6, z: -1e6 };
+  const a = islandsInCell(4, 0, 1, far).map((i) => [i.x, i.z, i.r, i.h]);
+  assert.deepEqual(a, [
+    [2392.4939476959407, 425.98101782239974, 21, 14],
+    [2348.8362503913304, 344.590392540546, 8, 6],
+    [2292.7042575020046, 428.28878102337563, 8, 6],
+  ]);
+  const l = islandsInCell(1, 0, 1, far);
+  assert.deepEqual(
+    l.map((i) => [i.x, i.z, i.r, i.h]),
+    [
+      [796.9035437628627, 408.3067197352648, 12, 9],
+      [767.2100205835956, 304.28615251250056, 8, 6],
+    ],
+  );
+  assert.deepEqual(
+    l.map((i) => i.id),
+    ['1,0,0', '1,0,1'],
+  );
 });

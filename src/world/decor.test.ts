@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GRASS, PALM_MAX_D, PALM_SPACING, decorate, inDock } from './decor.ts';
+import { themeOf, THEMES } from './themes.ts';
 import { islandsInCell, type IslandData } from './gen.ts';
 import { GROUND, MAX_RHO, SAND_TOP, SHORE, groundY, shoreScale, shoreY } from './shore.ts';
 import { nearestIsland, setLiveIslands } from './query.ts';
@@ -89,4 +90,18 @@ test('shoreline wobble stays within 11% and groundY is continuous with shoreY', 
   for (let a = 0; a < 6.3; a += 0.1) assert.ok(Math.abs(shoreScale(10, 20, a) - 1) <= 0.11);
   assert.ok(Math.abs(groundY(0, 0, 10, 0, 0) - SAND_TOP) < 1e-9);
   assert.ok(Math.abs(groundY(0, 0, 10, 10 * SHORE * 1.6, 0) - shoreY(1.6 * SHORE)) < 3);
+});
+
+test('city islands always have a dock; palm-less themes drop their palms', () => {
+  const cities = islands.filter((i) => i.city);
+  assert.ok(cities.length > 0);
+  for (const i of cities) {
+    const d = decorate(i, 4);
+    assert.ok(d.dock);
+    if (!THEMES[themeOf(i, 4).id].palms) assert.equal(d.palms.length, 0);
+  }
+  assert.ok(
+    cities.some((i) => decorate(i, 4).palms.length > 0),
+    'palm themes keep palms',
+  );
 });

@@ -3,6 +3,7 @@
 import { Matrix4 } from 'three';
 import type { IslandData } from '../world/gen.ts';
 import { SHORE } from '../world/shore.ts';
+import type { ThemeId } from '../world/themes.ts';
 import { TAU, clamp, poseMatrix, rand, smooth, wrapPi, type Ctx, type Pool } from './kit.ts';
 import { DESPAWN_RANGE, GULL_RANGE, perchSites } from './perch.ts';
 import { isDay } from './spawn.ts';
@@ -46,6 +47,7 @@ export function createPerched(
   pools: Pool[],
   islandsNear: (x: number, z: number, radius: number, out: IslandData[]) => void,
   getSeed: () => number,
+  force: ThemeId | null = null,
 ): Perched {
   const flocks = new Map<string, Flock>();
   const found: IslandData[] = [];
@@ -60,7 +62,7 @@ export function createPerched(
 
   function add(d: IslandData, grow: number): Flock {
     const birds: Bird[] = [];
-    for (const s of perchSites(d, seed)) {
+    for (const s of perchSites(d, seed, force)) {
       const pool = Math.min(s.model, pools.length - 1),
         slot = pools[pool]!.alloc();
       if (slot < 0) continue;

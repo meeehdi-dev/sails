@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { cityOf } from '../world/city.ts';
 import { islandsInCell } from '../world/gen.ts';
 import { SHORE, shoreY } from '../world/shore.ts';
 import { PALM_CROWN, perchSites } from './perch.ts';
@@ -35,4 +36,17 @@ test('perch placement is deterministic, 2-8 per island, on dry sand or a palm cr
 test('a different seed gives different birds', () => {
   const i = islands(1)[0]!;
   assert.notDeepEqual(perchSites(i, 1), perchSites(i, 2));
+});
+
+test('beach perches on city islands stay clear of buildings; the ?city= override reaches the palms', () => {
+  let cities = 0;
+  for (const isl of islands(1).filter((i) => i.city)) {
+    cities++;
+    for (const force of [null, 'puerto' as const, 'sakura' as const]) {
+      const bs = cityOf(isl, 1, undefined, force)!.buildings;
+      for (const s of perchSites(isl, 1, force))
+        if (!s.onPalm) for (const b of bs) assert.ok(Math.hypot(b.x - s.x, b.z - s.z) >= Math.hypot(b.w, b.d) / 2 + 1);
+    }
+  }
+  assert.ok(cities > 0);
 });

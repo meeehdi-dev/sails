@@ -64,7 +64,7 @@ r.sunShadow = params.sunShadow;
 r.lampShadow = params.lampShadow;
 const sky = createSky(r.scene);
 const ocean = createOcean(r.scene, r.underRT);
-const islands = createIslands(r.scene, origin, seed, WORLD_SPAWN);
+const islands = createIslands(r.scene, origin, seed, WORLD_SPAWN, params.city);
 const model = createBoatModel(r.scene);
 const boat = createBoat(start.x, start.z, start.yaw);
 const wake = createWake();
@@ -138,6 +138,7 @@ function begin(): void {
     wildlife = createWildlife(r.scene, {
       nearestIsland,
       getSeed: () => seed,
+      cityTheme: params.city,
       force: parseSpecies(wq.get('wildlife')),
       rate: Number(wq.get('wildlifeRate')) || 1,
       warm: Number(wq.get('warm') ?? 8),
@@ -278,6 +279,7 @@ function frame(now: number): void {
   // environment
   sky.update(clock.hour);
   model.updateLamp(input.lampOn, T, sky.env.lampFade);
+  islands.setNight(sky.env.lampFade);
   ocean.follow(boat.x - ox, boat.z - oz);
   sky.clouds.position.set(boat.x - ox, 0, boat.z - oz); // no parallax: it would pop at rebases
   sky.clouds.rotation.y = T * 0.004;

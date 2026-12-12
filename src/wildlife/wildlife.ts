@@ -19,6 +19,7 @@ import {
   type Spray,
   type WildlifeEvent,
 } from './kit.ts';
+import type { ThemeId } from '../world/themes.ts';
 import { createPerched } from './perched.ts';
 import { CAPS, createScheduler, makeActive, rollPod, rollSchool, SPECIES, type Species } from './spawn.ts';
 
@@ -36,6 +37,8 @@ export interface WildlifeOpts {
   rng?: () => number;
   /** World seed (the resting gulls are a function of island + seed). */
   getSeed: () => number;
+  /** Debug `?city=` theme override (decides which islands have palms). */
+  cityTheme?: ThemeId | null;
 }
 
 export interface BoatState {
@@ -90,7 +93,7 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
   const seedIslands = (x: number, z: number, radius: number, out: IslandData[]): void => {
     islandsNear(x, z, radius, opts.getSeed(), out, WORLD_SPAWN);
   };
-  const perched = createPerched(gullPools, seedIslands, opts.getSeed);
+  const perched = createPerched(gullPools, seedIslands, opts.getSeed, opts.cityTheme ?? null);
   let alive = true,
     forced = opts.force ?? null;
 

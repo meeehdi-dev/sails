@@ -3,6 +3,7 @@
 import type { IslandData } from './gen.ts';
 import { GRASS, SHORE, groundY, shoreScale } from './shore.ts';
 import { hash3, mulberry32 } from './rng.ts';
+import { themeOf, type ThemeId } from './themes.ts';
 
 export interface Prop {
   x: number;
@@ -53,18 +54,19 @@ export function inDock(d: Dock | null, x: number, z: number, pad = 0): boolean {
   return Math.abs(along) <= DOCK_LEN / 2 + pad && Math.abs(across) <= DOCK_HALF_W + pad;
 }
 
-export function decorate(island: IslandData, seed: number): Decor {
+export function decorate(island: IslandData, seed: number, force: ThemeId | null = null): Decor {
   const { x: cx, z: cz, r } = island;
   const rng = mulberry32(hash3(hash3(Math.round(cx * 4), Math.round(cz * 4), SALT), seed | 0, SALT));
   const rr = (a: number, b: number): number => a + rng() * (b - a);
   const at = (d: number, a: number): { x: number; z: number } => ({ x: cx + Math.cos(a) * d, z: cz + Math.sin(a) * d });
 
   const big = r >= 10;
-  const hasTrees = rng() < (big ? 0.55 : 0.25);
+  // city islands always get a dock; themes without palms drop them (the draw still happens: same order)
+  const hasTrees = rng() < (big ? 0.55 : 0.25) && !(island.city && !themeOf(island, seed, force).palms);
   const cliffA = rr(0, Math.PI * 2),
     dockA = cliffA + Math.PI * rr(0.5, 1.5);
   const hasCliff = r >= 16 && rng() < 0.3;
-  const hasDock = r >= 12 && rng() < 0.12;
+  const hasDock = r >= 12 && (rng() < 0.12 || island.city);
 
   let cliff: Prop | null = null;
   if (hasCliff) {

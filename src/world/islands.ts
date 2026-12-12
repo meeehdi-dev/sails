@@ -1,6 +1,7 @@
 import {
   BufferGeometry,
   ConeGeometry,
+  CylinderGeometry,
   Float32BufferAttribute,
   Group,
   Matrix4,
@@ -15,7 +16,10 @@ import { catalog } from '../assets/catalog.ts';
 import { createInstanced, loadModel, type InstancedSet, type LoadedModel } from '../render/models.ts';
 import { LAMP_LAYER, SHADOW_LAYER, addOutlined, flat, markShadow, toonMat } from '../render/toon.ts';
 import type { Quality } from '../settings.ts';
+import { LANDMARK_R, MOUND_FOOT, cityOf } from './city.ts';
 import { DOCK_LEN, decorate, type Decor } from './decor.ts';
+import { MOUND_H, createTownKit, type Town } from './town.ts';
+import type { ThemeId } from './themes.ts';
 import {
   GRASS,
   GROUND,
@@ -31,16 +35,18 @@ import {
 } from './shore.ts';
 import { CELL, islandsNear, type IslandData } from './gen.ts';
 import type { Origin } from './origin.ts';
-import { setLiveIslands, type IslandInfo } from './query.ts';
+import { setLiveIslands, type CityInfo, type IslandInfo } from './query.ts';
 import { WORLD_SPAWN, type Point } from './state.ts';
 
-/** Streaming radius around the centre of the boat's cell: skirts reach 9 r (<= 200 m) and the fog ~200 m, so 1.6 cells keep every visible shelf loaded. */
+/** Streaming radius around the centre of the boat's cell: skirts reach ~9 r (<= 200 m for plain islands, ~300 m for a city r = 33; the fog hides most of that, ~150 m visibility), so 1.6 cells keep every visible shelf loaded. */
 const STREAM_R = CELL * 1.6;
 
 interface Live {
   data: IslandData;
   group: Group;
   decor: Decor;
+  town: Town | null;
+  cityInfo: CityInfo | null;
 }
 
 const PROPS = ['palm-a', 'palm-b', 'rock-a', 'rock-b', 'cliff', 'dock'] as const;
@@ -68,6 +74,8 @@ export interface Islands {
   update(x: number, z: number, force?: boolean): void;
   /** low: no prop outlines and half the palms. */
   setQuality(q: Quality): void;
+  /** 0 = day, 1 = night: lights up the town windows. */
+  setNight(f: number): void;
   /** Move every island by the origin (call after the origin changed). */
   reposition(): void;
   /** Change the seed / spawn and rebuild. */
@@ -111,7 +119,14 @@ function shoreGeometry(x: number, z: number, r: number): BufferGeometry {
   return f;
 }
 
-export function createIslands(scene: Scene, origin: Origin, seed: number, spawn: Point = WORLD_SPAWN): Islands {
+export function createIslands(
+  scene: Scene,
+  origin: Origin,
+  seed: number,
+  spawn: Point = WORLD_SPAWN,
+  forceTheme: ThemeId | null = null,
+): Islands {
+  const kit = createTownKit();
   // Shared by every island; never disposed per island.
   // one sand material: per-face grey multiplier (dry / wet) in vertex colors; caustics only act below the waterline
   const sand = toonMat(0xe8d49a, { caus: 1, vertexColors: true }),
@@ -133,12 +148,24 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
   let cellX = NaN,
     cellZ = NaN;
 
-  function build({ x, z, r, h, peak2 }: IslandData): Group {
+  function build({ x, z, r, h, peak2, city }: IslandData, town: Town | null): Group {
     const g = new Group();
     g.add(new Mesh(shoreGeometry(x, z, r), sand));
     const hh = hillH(h);
-    addOutlined(g, new ConeGeometry(r * GRASS, hh, 7).translate(0, SAND_TOP - 0.2 + hh / 2, 0), grass, 0.4);
-    if (peak2)
+    // city islands: only a low mound under the landmark, so the town stays in view
+    if (city)
+      addOutlined(
+        g,
+        new CylinderGeometry(LANDMARK_R, MOUND_FOOT, MOUND_H + 0.2, 16).translate(
+          0,
+          SAND_TOP - 0.2 + (MOUND_H + 0.2) / 2,
+          0,
+        ),
+        grass,
+        0.3,
+      );
+    else addOutlined(g, new ConeGeometry(r * GRASS, hh, 7).translate(0, SAND_TOP - 0.2 + hh / 2, 0), grass, 0.4);
+    if (peak2 && !city)
       addOutlined(
         g,
         new ConeGeometry(r * SHORE * 0.3, hh * 0.7, 6).translate(
@@ -149,6 +176,7 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
         grass2,
         0.4,
       );
+    if (town) g.add(town.group);
     g.position.set(x - origin.x, 0, z - origin.z);
     markShadow(g);
     const ground = g.children[0]!;
@@ -165,7 +193,7 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
       if (!(o instanceof Mesh)) return;
       (o.geometry as BufferGeometry).dispose();
       const m = o.material as ShaderMaterial;
-      if (!shared.has(m)) m.dispose(); // outline materials are per mesh
+      if (!shared.has(m) && !kit.materials.has(m)) m.dispose(); // outline materials are per mesh
     });
   }
 
@@ -180,7 +208,19 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
         remove(l);
         live.delete(k);
       }
-    for (const [k, d] of want) if (!live.has(k)) live.set(k, { data: d, group: build(d), decor: decorate(d, seed) });
+    for (const [k, d] of want)
+      if (!live.has(k)) {
+        const decor = decorate(d, seed, forceTheme),
+          city = cityOf(d, seed, decor, forceTheme),
+          town = city ? kit.create(city, d.x, d.z, quality !== 'low') : null;
+        live.set(k, {
+          data: d,
+          group: build(d, town),
+          decor,
+          town,
+          cityInfo: city && { id: city.id, name: city.name, theme: city.theme },
+        });
+      }
     let n = 0;
     for (const { data } of live.values()) {
       const c = circles[n] ?? (circles[n] = { x: 0, z: 0, r: 0 });
@@ -205,7 +245,7 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
     }
     circles.length = n;
     infos.length = 0;
-    for (const { data, decor } of live.values()) {
+    for (const { data, decor, cityInfo } of live.values()) {
       let tx = data.x,
         tz = data.z;
       if (decor.palms.length) {
@@ -217,7 +257,9 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
         tx /= decor.palms.length;
         tz /= decor.palms.length;
       }
-      infos.push({ x: data.x, z: data.z, r: data.r, hasTrees: decor.hasTrees, treesX: tx, treesZ: tz });
+      const info: IslandInfo = { x: data.x, z: data.z, r: data.r, hasTrees: decor.hasTrees, treesX: tx, treesZ: tz };
+      if (cityInfo) info.city = cityInfo;
+      infos.push(info);
     }
     setLiveIslands(infos);
     rebuildDecor();
@@ -297,8 +339,10 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
     setQuality(q) {
       if (q === quality) return;
       quality = q;
+      for (const { town } of live.values()) if (town) kit.setOutline(town, q !== 'low');
       rebuildDecor();
     },
+    setNight: (f) => kit.setNight(f),
     reposition() {
       decorRoot.position.set(anchorX - origin.x, 0, anchorZ - origin.z);
       for (const { data, group } of live.values()) group.position.set(data.x - origin.x, 0, data.z - origin.z);
@@ -312,6 +356,7 @@ export function createIslands(scene: Scene, origin: Origin, seed: number, spawn:
       clear();
       scene.remove(decorRoot);
       for (const m of shared) m.dispose();
+      kit.dispose();
     },
   };
 }
