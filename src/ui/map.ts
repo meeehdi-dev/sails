@@ -1,6 +1,6 @@
 /** Minimap (bottom-left circle) that opens into a full pannable/zoomable map. Pure-DOM + 2D canvas. */
 import './map.css';
-import { ICONS } from './map-icons.ts';
+import { CHARTS, CHART_PATHS, ICONS } from './map-icons.ts';
 import { MENU_ICONS } from './shell-icons.ts';
 import type { ThemeId } from '../world/themes.ts';
 import { headingAngle, lerpView, toScreen, toWorld, zoomAt, type MapView, type Pt } from './mapview.ts';
@@ -13,7 +13,43 @@ export interface MapCity {
   z: number;
 }
 
+/** A chart mark; `r` (m) is the radius of a search circle or silhouette. */
+export interface MapMark {
+  id: string;
+  x: number;
+  z: number;
+  r?: number;
+}
+export type MapLayer = 'first' | 'visited' | 'others' | 'ghost' | 'silhouette' | 'search' | 'reveal';
+
+interface LegendEntry {
+  layer: MapLayer;
+  label: string;
+  svg: string;
+}
+const svg = (inner: string): string =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+const LEGEND: readonly LegendEntry[] = [
+  { layer: 'first', label: 'First to discover', svg: svg(`<path d="${CHART_PATHS.star}"/>`) },
+  { layer: 'visited', label: 'Visited', svg: svg('<circle cx="12" cy="12" r="5" fill="currentColor"/>') },
+  { layer: 'others', label: 'Found by others', svg: svg('<circle cx="12" cy="12" r="6" stroke-dasharray="3 3.5"/>') },
+  { layer: 'ghost', label: 'Light sighted', svg: svg(`<path d="${CHART_PATHS.lighthouse}" opacity=".55"/>`) },
+  {
+    layer: 'silhouette',
+    label: 'Island passed',
+    svg: svg('<path d="M4 16c3-7 5-9 8-9s6 4 8 9z" fill="currentColor" fill-opacity=".3"/>'),
+  },
+  { layer: 'search', label: 'Search area', svg: svg('<circle cx="12" cy="12" r="8" stroke-dasharray="2 4"/>') },
+  {
+    layer: 'reveal',
+    label: 'Revealed',
+    svg: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" opacity=".5"/>'),
+  },
+];
+
 export interface SailsMap {
+  /** Replaces one layer's marks. `first` and `others` stay empty until the shared map exists. */
+  setMarks(layer: MapLayer, list: readonly MapMark[]): void;
   setCities(list: readonly MapCity[]): void;
   addCity(c: MapCity): void;
   /** Starts closing; returns true if the map was open. */
@@ -37,6 +73,10 @@ const LAMP = '#ffbe6b';
 const ICON_MINI = 18; // px on the minimap
 const ICON_FULL = 26; // px on the full map
 
+const DASH_ISLE = [4, 5];
+const DASH_SEARCH = [2, 7];
+const DASH_NONE: number[] = [];
+
 const ease = (t: number): number => 1 - (1 - t) * (1 - t) * (1 - t);
 
 export function createMap(): SailsMap {
@@ -56,10 +96,22 @@ export function createMap(): SailsMap {
   closeBtn.type = 'button';
   closeBtn.className = 'mp-close';
   closeBtn.textContent = 'Close map';
-  root.append(canvas, hit, speedEl, closeBtn);
+  const legend = document.createElement('ul');
+  legend.className = 'mp-legend';
+  legend.setAttribute('aria-label', 'Map legend');
+  root.append(canvas, hit, speedEl, closeBtn, legend);
   document.body.appendChild(root);
   const ctx = canvas.getContext('2d')!;
 
+  const marks: Record<MapLayer, readonly MapMark[]> = {
+    first: [],
+    visited: [],
+    others: [],
+    ghost: [],
+    silhouette: [],
+    search: [],
+    reveal: [],
+  };
   const cities: MapCity[] = [];
   const byId = new Map<string | number, number>();
 
@@ -186,6 +238,121 @@ export function createMap(): SailsMap {
   let boatX = 0;
   let boatZ = 0;
 
+  const onScreen = (m: Pt, pad: number): boolean => m.x > -pad && m.y > -pad && m.x < W + pad && m.y < H + pad;
+
+  // Dashed ring at (m.x, m.y); `r` px.
+  function ring(m: Pt, r: number, dash: number[]): void {
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash(DASH_NONE);
+  }
+
+  // Area marks and ghosts sit under the city icons.
+  function drawUnder(v: MapView, k: number): void {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineWidth = 1.5;
+    let list = marks.search;
+    ctx.strokeStyle = LAMP;
+    ctx.fillStyle = 'rgba(255,190,107,.06)';
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i]!;
+      toScreen(v, o.x, o.z, pt);
+      const r = Math.max(6, (o.r ?? 300) * v.scale);
+      if (!onScreen(pt, r)) continue;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ring(pt, r, DASH_SEARCH);
+    }
+    list = marks.silhouette;
+    ctx.fillStyle = 'rgba(233,241,243,.3)';
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i]!;
+      toScreen(v, o.x, o.z, pt);
+      const r = Math.max(4, (o.r ?? 20) * v.scale);
+      if (!onScreen(pt, r)) continue;
+      // a hill: flat waterline, one soft bump, same shape as the legend
+      ctx.globalAlpha = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(pt.x - r, pt.y + r * 0.35);
+      ctx.bezierCurveTo(pt.x - r * 0.6, pt.y - r * 0.2, pt.x - r * 0.3, pt.y - r * 0.8, pt.x, pt.y - r * 0.8);
+      ctx.bezierCurveTo(pt.x + r * 0.35, pt.y - r * 0.8, pt.x + r * 0.55, pt.y - r * 0.2, pt.x + r, pt.y + r * 0.35);
+      ctx.closePath();
+      ctx.fill();
+    }
+    list = marks.ghost;
+    for (let i = 0; i < list.length; i++) {
+      toScreen(v, list[i]!.x, list[i]!.z, pt);
+      if (!onScreen(pt, 16)) continue;
+      ctx.setTransform(dpr * k, 0, 0, dpr * k, (pt.x - 12 * k) * dpr, (pt.y - 12 * k) * dpr);
+      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = FOAM;
+      ctx.lineWidth = 2;
+      ctx.stroke(CHARTS.lighthouse);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = 1;
+    // reveal: a soft pulsing ring that settles
+    list = marks.reveal;
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 700);
+    ctx.strokeStyle = LAMP;
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i]!;
+      toScreen(v, o.x, o.z, pt);
+      const r = Math.max(10, (o.r ?? 120) * v.scale);
+      if (!onScreen(pt, r)) continue;
+      ctx.globalAlpha = 0.35 + 0.35 * pulse;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = LAMP;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Badges on top of the city icons: visited dot, first-discoverer star, found-by-others ring.
+  function drawOver(v: MapView, k: number): void {
+    const off = 12 * k;
+    ctx.lineWidth = 1.5;
+    let list = marks.visited;
+    ctx.fillStyle = LAMP;
+    for (let i = 0; i < list.length; i++) {
+      toScreen(v, list[i]!.x, list[i]!.z, pt);
+      if (!onScreen(pt, 24)) continue;
+      ctx.beginPath();
+      ctx.arc(pt.x + off, pt.y - off, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    list = marks.others;
+    ctx.strokeStyle = FOAM;
+    for (let i = 0; i < list.length; i++) {
+      toScreen(v, list[i]!.x, list[i]!.z, pt);
+      if (!onScreen(pt, 24)) continue;
+      pt2.x = pt.x + off;
+      pt2.y = pt.y - off;
+      ring(pt2, 3.6, DASH_ISLE);
+    }
+    list = marks.first;
+    for (let i = 0; i < list.length; i++) {
+      toScreen(v, list[i]!.x, list[i]!.z, pt);
+      if (!onScreen(pt, 24)) continue;
+      const s = k * 0.7 * dpr;
+      ctx.setTransform(s, 0, 0, s, (pt.x + off - 8 * k) * dpr, (pt.y - off - 8 * k) * dpr);
+      ctx.fillStyle = LAMP;
+      ctx.fill(CHARTS.star);
+      ctx.strokeStyle = HALO;
+      ctx.stroke(CHARTS.star);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
   function draw(yaw: number, e: number): void {
     const closed = progress === 0;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -228,11 +395,13 @@ export function createMap(): SailsMap {
       ctx.stroke();
     }
 
-    // cities
     ctx.globalAlpha = 1;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     const k = (ICON_MINI + (ICON_FULL - ICON_MINI) * e) / 24;
+    drawUnder(v, k);
+
+    // cities
     for (let i = 0; i < cities.length; i++) {
       const c = cities[i]!;
       toScreen(v, c.x, c.z, pt);
@@ -246,6 +415,7 @@ export function createMap(): SailsMap {
       ctx.stroke(ICONS[c.theme]);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawOver(v, k);
     if (e > 0.05) {
       ctx.globalAlpha = e * e;
       ctx.font = '300 13px Jost, "Avenir Next", system-ui, sans-serif';
@@ -276,7 +446,24 @@ export function createMap(): SailsMap {
     ctx.restore();
   }
 
+  function buildLegend(): void {
+    legend.replaceChildren();
+    for (const l of LEGEND) {
+      if (marks[l.layer].length === 0) continue;
+      const li = document.createElement('li');
+      li.className = `mp-l-${l.layer}`;
+      li.innerHTML = `${l.svg}<span>${l.label}</span>`;
+      legend.appendChild(li);
+    }
+    legend.hidden = legend.childElementCount === 0;
+  }
+  buildLegend();
+
   return {
+    setMarks(layer, list) {
+      marks[layer] = list;
+      buildLegend();
+    },
     setCities(list) {
       cities.length = 0;
       byId.clear();

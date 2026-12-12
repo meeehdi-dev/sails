@@ -39,7 +39,10 @@ import { setWindSeed, windAt, windWeather, windBase, type Wind } from './world/w
 import { createDebugUI } from './ui/debug.ts';
 import { createDiscovery, REARM_DIST } from './world/discovery.ts';
 import { loadDiscovered, markDiscovered } from './discovered.ts';
-import { createMap } from './ui/map.ts';
+import { createMap, type MapMark } from './ui/map.ts';
+import { chartGhost, chartIsle, chartVisited, demoCharts, loadCharts, saveCharts, type Charts } from './charts.ts';
+import { createCharting, islandById } from './world/charting.ts';
+import { SHORE } from './world/shore.ts';
 import { loadProfile, saveProfile } from './profile.ts';
 import { createShell } from './ui/shell.ts';
 import { cityById, type AtlasCity } from './world/atlas.ts';
@@ -236,6 +239,35 @@ const discovery = createDiscovery();
 const nearCity = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 let discoverySeed = -1;
 const map = createMap();
+const charting = createCharting();
+let charts: Charts = { ghost: [], visited: [], isles: [] };
+const CHARTING_DT = 0.25; // charting checks run at ~4 Hz
+let chartingT = 0;
+// Mark arrays live here and are handed to the map by reference; an event appends or removes one entry.
+const chartMarks = { visited: [] as MapMark[], ghost: [] as MapMark[], silhouette: [] as MapMark[] };
+const markOf = (id: string, silhouette: boolean): MapMark | null => {
+  const i = islandById(id, seed);
+  if (!i) return null;
+  return silhouette ? { id, x: i.x, z: i.z, r: i.r * SHORE } : { id, x: i.x, z: i.z };
+};
+const marksOf = (ids: readonly string[], silhouette = false): MapMark[] =>
+  ids.map((id) => markOf(id, silhouette)).filter((m): m is MapMark => m !== null);
+function resetChartMarks(): void {
+  chartMarks.visited = marksOf(charts.visited);
+  chartMarks.ghost = marksOf(charts.ghost);
+  chartMarks.silhouette = marksOf(charts.isles, true);
+  for (const l of ['visited', 'ghost', 'silhouette'] as const) map.setMarks(l, chartMarks[l]);
+}
+function addChartMark(layer: 'visited' | 'ghost' | 'silhouette', id: string): void {
+  const m = markOf(id, layer === 'silhouette');
+  if (m) chartMarks[layer].push(m);
+  map.setMarks(layer, chartMarks[layer]); // same array: refreshes the legend
+}
+function dropGhostMark(id: string): void {
+  const i = chartMarks.ghost.findIndex((m) => m.id === id);
+  if (i >= 0) chartMarks.ghost.splice(i, 1);
+  map.setMarks('ghost', chartMarks.ghost);
+}
 
 const profile = loadProfile();
 const shell = createShell({
@@ -346,7 +378,14 @@ function frame(now: number): void {
       discoverySeed = seed;
       const found = loadDiscovered(seed).map((e) => e.id);
       discovery.reset(found);
-      map.setCities(found.map((id) => cityById(id, seed, params.city)).filter((c): c is AtlasCity => c !== null));
+      charts = params.chartsDemo ? demoCharts(seed, boat.x, boat.z) : loadCharts(seed);
+      let changed = false;
+      for (const id of found) changed = chartVisited(charts, id) || changed;
+      if (changed && !devSeed && !params.chartsDemo) saveCharts(seed, charts);
+      charting.reset([...charts.ghost, ...charts.visited], charts.isles);
+      resetChartMarks();
+      const shown = params.chartsDemo ? [...found, ...charts.visited] : found; // the demo's visited city shows its icon too
+      map.setCities(shown.map((id) => cityById(id, seed, params.city)).filter((c): c is AtlasCity => c !== null));
     }
     const ev = discovery.update(nearestCity(boat.x, boat.z, nearCity, REARM_DIST) ? nearCity : null);
     if (ev?.kind === 'left') shell.announce(null, 'Open sea');
@@ -355,9 +394,28 @@ function frame(now: number): void {
       if (first) {
         if (!devSeed) markDiscovered(seed, ev.id, { at: Date.now(), hour: clock.hour, moon: clock.moon });
         map.addCity({ id: ev.id, name: ev.name, theme: ev.theme, x: nearCity.x, z: nearCity.z });
+        const wasGhost = charts.ghost.includes(ev.id);
+        if (chartVisited(charts, ev.id)) {
+          if (!devSeed && !params.chartsDemo) saveCharts(seed, charts);
+          if (wasGhost) dropGhostMark(ev.id);
+          addChartMark('visited', ev.id);
+        }
       }
       shell.announce(first ? 'Island discovered' : null, ev.name, THEMES[ev.theme].label);
     }
+  }
+
+  chartingT += dt;
+  if (live && playing && chartingT >= CHARTING_DT) {
+    chartingT = 0;
+    let changed = false;
+    for (const c of charting.update(boat.x, boat.z, world.worldSec, sky.env.lampFade, seed, params.city)) {
+      if (c.kind === 'sighted' ? chartGhost(charts, c.id) : !c.city && chartIsle(charts, c.id)) {
+        changed = true;
+        addChartMark(c.kind === 'sighted' ? 'ghost' : 'silhouette', c.id);
+      }
+    }
+    if (changed && !devSeed && !params.chartsDemo) saveCharts(seed, charts);
   }
 
   // floating origin: everything below is local = world - origin

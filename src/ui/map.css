@@ -116,3 +116,41 @@
 body:has(.mp.open) .sh-hints {
   opacity: 0 !important;
 }
+/* Legend: a quiet key at the lower left of the full map, same ink/foam as the rest. */
+.mp-legend {
+  position: absolute;
+  left: clamp(16px, 3vw, 40px);
+  bottom: clamp(14px, 3vh, 32px);
+  display: none;
+  margin: 0;
+  padding: 12px 18px 12px 14px;
+  list-style: none;
+  border-left: 1px solid var(--line);
+  background: linear-gradient(90deg, rgba(14, 26, 43, 0.7), rgba(14, 26, 43, 0));
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  color: var(--mist);
+  pointer-events: none;
+}
+.mp.open .mp-legend:not([hidden]) {
+  display: block;
+}
+.mp-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  padding: 2px 0;
+}
+.mp-legend svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--foam);
+}
+.mp-l-first svg,
+.mp-l-visited svg,
+.mp-l-others svg,
+.mp-l-search svg,
+.mp-l-reveal svg {
+  color: var(--lamp);
+}

@@ -35,6 +35,8 @@ export interface Params {
   /** ?sunshadow=0 / ?lampshadow=0 (debug): disable the sun/moon shadow pass / the lamp cube, to isolate the other. */
   sunShadow: boolean;
   lampShadow: boolean;
+  /** ?debug&charts=demo: show demo chart marks (never saved). */
+  chartsDemo: boolean;
   /** ?city=<themeId>: force every city island to this theme (debug). */
   city: ThemeId | null;
 }
@@ -64,6 +66,7 @@ export function parseParams(search: string): Params {
     shadows: q.get('shadows') === '0' ? false : q.get('shadows') === '1' ? true : null,
     sunShadow: q.get('sunshadow') !== '0',
     lampShadow: q.get('lampshadow') !== '0',
+    chartsDemo: q.has('debug') && q.get('charts') === 'demo',
     city: THEME_IDS.find((v) => v === q.get('city')) ?? null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
   };
