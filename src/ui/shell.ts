@@ -18,7 +18,7 @@
  *   // the sim should run only while shell.state === 'playing'.
  *
  * The shell never calls writeSave itself; persistence is the integrator's job. It only handles Esc/Enter/Space
- * (Enter/Space only on the title screen, never on a focused control) and never preventDefaults other keys.
+ * (Enter/Space only on the title screen, never on a focused control) plus M (mute toggle) and never preventDefaults other keys.
  */
 import { BOATS, boatEntry } from '../boat/catalog.ts';
 import { credits, type Credit } from '../assets/catalog.ts';
@@ -53,7 +53,7 @@ export interface Shell {
   destroy(): void;
 }
 
-const HINT_TEXT = 'W/S throttle · A/D steer · drag to look · scroll to zoom · L lamp · Tab map · Esc pause';
+const HINT_TEXT = 'W/S throttle · A/D steer · drag to look · scroll to zoom · L lamp · M mute · Tab map · Esc pause';
 const HINT_MS = 8000;
 
 const KIND_TITLES: readonly [Credit['kind'], string][] = [
@@ -208,10 +208,9 @@ export function createShell(opts: ShellOptions): Shell {
     renderMute();
     emit();
   };
-  const muteBtn = button('', '', toggleMute, 'sound');
-  // In-game icon-only toggle next to the minimap (shown only while playing).
+  // Icon-only toggle in the bottom-left corner (title, playing, paused).
   const muteHud = button('', 'sh-mute', toggleMute, 'sound');
-  pcol.append(el('h2', undefined, 'paused'), resumeBtn, settingsBtn, muteBtn, pauseCreditsBtn);
+  pcol.append(el('h2', undefined, 'paused'), resumeBtn, settingsBtn, pauseCreditsBtn);
   pause.appendChild(pcol);
 
   // settings
@@ -408,8 +407,6 @@ export function createShell(opts: ShellOptions): Shell {
     });
   }
   function renderMute(): void {
-    setLabel(muteBtn, settings.muted ? 'Unmute' : 'Mute');
-    setIcon(muteBtn, settings.muted ? 'muted' : 'sound');
     setIcon(muteHud, settings.muted ? 'muted' : 'sound');
     muteHud.setAttribute('aria-label', settings.muted ? 'Unmute' : 'Mute');
     muteHud.setAttribute('aria-pressed', String(settings.muted));
@@ -418,7 +415,7 @@ export function createShell(opts: ShellOptions): Shell {
   function go(next: ShellState, focusOverride?: HTMLElement): void {
     state = next;
     if (next !== 'playing') hideBanner();
-    muteHud.classList.toggle('on', next === 'playing');
+    muteHud.classList.toggle('on', next === 'playing' || next === 'title' || next === 'paused');
     loading.classList.toggle('on', next === 'loading');
     title.classList.toggle('on', next === 'title');
     pause.classList.toggle('on', next === 'paused');
@@ -466,6 +463,10 @@ export function createShell(opts: ShellOptions): Shell {
 
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat) return;
+    if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey && state !== 'loading') {
+      toggleMute();
+      return;
+    }
     if (e.code === 'Escape') {
       if (state === 'playing') {
         if (!opts.onEscape?.()) doPause();
