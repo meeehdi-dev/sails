@@ -23,7 +23,7 @@ export interface Sky {
   /** Place the clouds around the boat (world coords; `ox`/`oz` = floating origin, `t` = seconds). */
   updateClouds(boatX: number, boatZ: number, ox: number, oz: number, t: number): void;
   /** Apply the hour to lights + uniforms. */
-  update(hour: number): void;
+  update(hour: number, moonPhase: number): void;
 }
 
 const CLOUD_TILE = 2000,
@@ -131,8 +131,9 @@ export function createSky(scene: Scene): Sky {
         m.visible = edge > 0;
       }
     },
-    update(hour) {
-      computeEnvironment(hour, env);
+    update(hour, moonPhase) {
+      computeEnvironment(hour, env, moonPhase);
+      G.uMoonPhase.value = moonPhase;
       G.uSunDir.value.set(env.sunDir[0], env.sunDir[1], env.sunDir[2]);
       G.uMoonDir.value.set(env.moonDir[0], env.moonDir[1], env.moonDir[2]);
       set(G.uSunCol.value, env.sunCol);

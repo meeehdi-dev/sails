@@ -9,6 +9,8 @@ export interface Params {
   /** Skip the title screen and start sailing (dev / screenshots). */
   autostart: boolean;
   hour: number | null;
+  /** ?moon=<0..1>: starting lunar phase (0 new, 0.5 full; debug / screenshots). */
+  moon: number | null;
   x: number | null;
   z: number | null;
   yaw: number | null;
@@ -44,6 +46,7 @@ export function parseParams(search: string): Params {
     debug: q.has('debug'),
     autostart: q.has('autostart'),
     hour: num('hour'),
+    moon: num('moon'),
     x: num('x'),
     z: num('z'),
     yaw: num('yaw'),

@@ -43,6 +43,7 @@ const container = document.getElementById('app');
 if (!container) throw new Error('#app missing');
 
 const params = parseParams(location.search);
+const LUNAR_DAYS = 8; // the moon cycles through its phases every 8 game days
 const DAY_SECONDS = 240; // auto-cycle: a full day in 4 minutes
 const STEP = 1 / 60,
   MAX_STEPS = 5;
@@ -83,7 +84,7 @@ const input = createInput(r.gl.domElement, params.pitch ?? DEFAULT_PITCH);
 if (params.dist !== null) input.camDist = params.dist; // ?dist=<m>: orbit distance
 input.orbitYaw = params.camyaw ?? 0; // ?camyaw=<rad>: fixed orbit for screenshots
 const cam = createChaseCamera(r.camera, start.yaw);
-const clock = { hour: start.hour, auto: params.hour === null };
+const clock = { hour: start.hour, moon: params.moon ?? 0.5, auto: params.hour === null };
 const ui = createDebugUI(params.debug, clock, input, r);
 const audio = createAudio();
 const audioState = makeAudioState();
@@ -246,7 +247,10 @@ function frame(now: number): void {
       runMusic(music.update(musicT, clock.hour, ambience.quiet, cityAudio.near));
     }
   }
-  if (live && clock.auto) clock.hour = (clock.hour + (dt * 24) / DAY_SECONDS) % 24;
+  if (live && clock.auto) {
+    clock.hour = (clock.hour + (dt * 24) / DAY_SECONDS) % 24;
+    clock.moon = (clock.moon + dt / (DAY_SECONDS * LUNAR_DAYS)) % 1;
+  }
 
   // input → fixed-step sim (world coordinates)
   input.poll();
@@ -306,7 +310,7 @@ function frame(now: number): void {
   bowSpray.update(dt, boat, dropLvl, ox, oz);
 
   // environment
-  sky.update(clock.hour);
+  sky.update(clock.hour, clock.moon);
   model.updateLamp(input.lampOn, T, sky.env.lampFade);
   islands.setNight(sky.env.lampFade);
   ocean.follow(boat.x - ox, boat.z - oz);

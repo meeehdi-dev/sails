@@ -22,6 +22,18 @@ const flat = (e: Environment): number[] => [
   e.lampFade,
 ];
 
+test('moon phase: full is brighter than new', () => {
+  const at2 = (p: number): Environment => {
+    const e = makeEnvironment();
+    computeEnvironment(0, e, p);
+    return e;
+  };
+  assert.ok(at2(0.5).moonIntensity > at2(0).moonIntensity);
+  assert.ok(at2(0).moonIntensity > 0);
+  assert.ok(Math.abs(at2(0.5).moonIllum - 1) < 1e-9);
+  assert.ok(Math.abs(at2(0).moonIllum) < 1e-9);
+});
+
 test('sun is up at noon and down at midnight', () => {
   assert.ok(at(12).sunDir[1] > 0);
   assert.ok(at(0).sunDir[1] < 0);

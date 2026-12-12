@@ -9,6 +9,9 @@ export interface Environment {
   moonCol: Vec3;
   sunIntensity: number;
   moonIntensity: number;
+  /** 0..1 lunar phase (0 new, 0.5 full) and the lit fraction it gives (0..1). */
+  moonPhase: number;
+  moonIllum: number;
   zenith: Vec3;
   /** Horizon color, also the fog color. */
   fog: Vec3;
@@ -32,6 +35,8 @@ export function makeEnvironment(): Environment {
     moonCol: [0, 0, 0],
     sunIntensity: 0,
     moonIntensity: 0,
+    moonPhase: 0.5,
+    moonIllum: 1,
     zenith: [0, 0, 0],
     fog: [0, 0, 0],
     ambient: [0, 0, 0],
@@ -83,8 +88,8 @@ function norm(out: Vec3, x: number, y: number, z: number): void {
   out[2] = z / l;
 }
 
-/** Fill `out` for the given hour (wraps at 24). */
-export function computeEnvironment(hour: number, out: Environment): void {
+/** Fill `out` for the given hour (wraps at 24) and moon phase (0 new, 0.5 full). */
+export function computeEnvironment(hour: number, out: Environment, moonPhase = 0.5): void {
   const h = ((hour % 24) + 24) % 24;
   const a = ((h - 6) / 24) * Math.PI * 2;
   norm(out.sunDir, Math.cos(a), Math.sin(a), -0.45);
@@ -92,7 +97,9 @@ export function computeEnvironment(hour: number, out: Environment): void {
   const e = out.sunDir[1];
   const t = smoothstep(e, 0, 0.35);
   out.sunIntensity = 0.95 * smoothstep(e, -0.08, 0.15);
-  out.moonIntensity = 0.75 * smoothstep(out.moonDir[1], -0.08, 0.15);
+  out.moonPhase = moonPhase;
+  out.moonIllum = (1 - Math.cos(moonPhase * Math.PI * 2)) / 2;
+  out.moonIntensity = 0.75 * (0.15 + 0.85 * out.moonIllum) * smoothstep(out.moonDir[1], -0.08, 0.15);
   for (let k = 0; k < 3; k++) {
     out.sunCol[k] = (ORANGE[k]! + (WARM[k]! - ORANGE[k]!) * t) * out.sunIntensity;
   }

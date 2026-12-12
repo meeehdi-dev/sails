@@ -11,6 +11,8 @@ export interface SharedUniforms {
   uSunDir: U<Vector3>;
   uSunCol: U<Color>;
   uMoonDir: U<Vector3>;
+  /** Lunar phase 0..1 (0 new, 0.5 full). */
+  uMoonPhase: U<number>;
   uMoonCol: U<Color>;
   uAmbient: U<Color>;
   uZenith: U<Color>;
@@ -56,6 +58,7 @@ export const G: SharedUniforms = {
   uSunDir: { value: new Vector3(0, 1, 0) },
   uSunCol: { value: new Color() },
   uMoonDir: { value: new Vector3(0, -1, 0) },
+  uMoonPhase: { value: 0.5 },
   uMoonCol: { value: new Color() },
   uAmbient: { value: new Color() },
   uZenith: { value: new Color() },
