@@ -1,7 +1,7 @@
 #include <color_pars_vertex>
 #include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
-uniform float uSail; varying vec3 vN; varying vec3 vW;
+varying vec3 vN; varying vec3 vW;
 void main(){
   #include <morphinstance_vertex>
   #include <color_vertex>
@@ -13,8 +13,7 @@ void main(){
   #include <begin_vertex>
   #include <morphtarget_vertex>
   #include <skinning_vertex>
-  vec3 p=transformed; if(uSail>0.5) p=sailWarp(p);
-  p=fxWarp(p);
+  vec3 p=fxWarp(transformed);
   vec4 w=vec4(p,1.0);
 #ifdef USE_INSTANCING
   mat3 im=mat3(instanceMatrix);

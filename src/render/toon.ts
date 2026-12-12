@@ -1,4 +1,4 @@
-import { BackSide, BufferGeometry, Color, DoubleSide, FrontSide, Mesh, ShaderMaterial, Vector2, Vector4, type Object3D, type Side } from 'three';
+import { BackSide, BufferGeometry, Color, FrontSide, Mesh, ShaderMaterial, Vector2, Vector4, type Object3D, type Side } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OUT_F, OUT_V, TOON_F, TOON_V } from '../shaders/index.ts';
 import { G } from '../uniforms.ts';
@@ -29,7 +29,6 @@ export interface ToonOptions {
   wiggle?: WiggleFx;
   emissive?: number;
   side?: Side;
-  sail?: number;
   fogMul?: number;
   caus?: number;
 }
@@ -49,13 +48,13 @@ export function fxParts(flap?: FlapFx, wiggle?: WiggleFx): { defines: Record<str
   return { defines, uniforms };
 }
 
-export function toonMat(color: number, { emissive = 0, side = FrontSide, sail = 0, fogMul = 1, caus = 0, vertexColors = false, flap, wiggle }: ToonOptions = {}): ShaderMaterial {
+export function toonMat(color: number, { emissive = 0, side = FrontSide, fogMul = 1, caus = 0, vertexColors = false, flap, wiggle }: ToonOptions = {}): ShaderMaterial {
   const fx = fxParts(flap, wiggle);
   return new ShaderMaterial({
     defines: fx.defines, vertexColors,
     uniforms: {
       ...G, ...fx.uniforms, uColor: { value: new Color(color) }, uEmissive: { value: new Color(emissive) },
-      uSail: { value: sail }, uFogMul: { value: fogMul }, uCaus: { value: caus },
+      uFogMul: { value: fogMul }, uCaus: { value: caus },
     },
     vertexShader: TOON_V, fragmentShader: TOON_F, side,
   });
@@ -73,28 +72,25 @@ export function outlineMat(width: number, fogMul: { value: number }, flap?: Flap
   const fx = fxParts(flap, wiggle);
   return new ShaderMaterial({
     defines: fx.defines,
-    uniforms: { ...G, ...fx.uniforms, uWidth: { value: width }, uSail: { value: 0 }, uMode: { value: 0 }, uFogMul: fogMul },
+    uniforms: { ...G, ...fx.uniforms, uWidth: { value: width }, uFogMul: fogMul },
     vertexShader: OUT_V, fragmentShader: OUT_F, side: BackSide,
   });
 }
 
-export function addOutlined(parent: Object3D, geo: BufferGeometry, mat: ShaderMaterial, width: number, sail = false): Mesh {
-  const mesh = new Mesh(sail ? geo : flat(geo), mat);
+export function addOutlined(parent: Object3D, geo: BufferGeometry, mat: ShaderMaterial, width: number): Mesh {
+  const mesh = new Mesh(flat(geo), mat);
   parent.add(mesh);
   let og = mesh.geometry.clone();
-  if (!sail) {
-    og.deleteAttribute('normal');
-    og.deleteAttribute('uv');
-    og = mergeVertices(og, 1e-3);
-    og.computeVertexNormals();
-  }
+  og.deleteAttribute('normal');
+  og.deleteAttribute('uv');
+  og = mergeVertices(og, 1e-3);
+  og.computeVertexNormals();
   const om = new ShaderMaterial({
     uniforms: {
-      ...G, uWidth: { value: width }, uSail: { value: sail ? 1 : 0 }, uMode: { value: sail ? 1 : 0 },
+      ...G, uWidth: { value: width },
       uFogMul: mat.uniforms['uFogMul']!,
     },
-    vertexShader: OUT_V, fragmentShader: OUT_F, side: sail ? DoubleSide : BackSide,
-    polygonOffset: sail, polygonOffsetFactor: 4, polygonOffsetUnits: 4,
+    vertexShader: OUT_V, fragmentShader: OUT_F, side: BackSide,
   });
   const outline = new Mesh(og, om);
   outline.frustumCulled = false;

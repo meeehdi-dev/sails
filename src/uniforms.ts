@@ -19,7 +19,6 @@ export interface SharedUniforms {
   uLampPos: U<Vector3>;
   uLampCol: U<Color>;
   uRes: U<Vector2>;
-  uBelly: U<number>;
   uStars: U<number>;
   uTransp: U<number>;
   uScatter: U<number>;
@@ -56,7 +55,7 @@ export const G: SharedUniforms = {
   uMoonDir: { value: new Vector3(0, -1, 0) }, uMoonCol: { value: new Color() },
   uAmbient: { value: new Color() }, uZenith: { value: new Color() }, uFogColor: { value: new Color() }, uFogDens: { value: 0.011 },
   uLampPos: { value: new Vector3() }, uLampCol: { value: new Color() },
-  uRes: { value: new Vector2(1, 1) }, uBelly: { value: 0 }, uStars: { value: 0 },
+  uRes: { value: new Vector2(1, 1) }, uStars: { value: 0 },
   uTransp: { value: 1 }, uScatter: { value: 1 }, uSparkle: { value: 1 }, uCausOn: { value: 1 },
   uCrest: { value: 1 }, uFacets: { value: 0.6 }, uRefr: { value: 0.5 },
   uShadowMap: { value: null }, uShadowMatrix: { value: new Matrix4() }, uShadowDir: { value: new Vector3(0, 1, 0) },
