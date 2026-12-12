@@ -3,8 +3,6 @@ uniform float uUnder; uniform float uTransp,uScatter,uSparkle,uCrest,uFacets,uRe
 varying vec3 vW; varying vec2 vB; varying float vH; varying float vJ; varying vec3 vNs; varying float vCalm;
 const vec3 DEEP=vec3(0.05,0.24,0.42), SHAL=vec3(0.16,0.62,0.68), CLEAR=vec3(0.42,0.88,0.80), FOAM=vec3(0.95,0.98,1.0), TEAL=vec3(0.55,0.92,0.88);
 float eyeZ(float d){ float z=d*2.0-1.0; return 2.0*uNF.x*uNF.y/((uNF.y+uNF.x)-z*(uNF.y-uNF.x)); }
-// lace mask in 0..1: domain-warped voronoi cell edges (0 on edges) + fbm breakup. Foam shows where tex < amount,
-// so low amounts give thin lace lines and high amounts fill the cells, leaving holes.
 // one 4-point star per 0.5 m cell (power of two, so the integer cell offset co is exact) at a random offset; arm length clamped to 1.5..4 px; short random blink
 float glitter(vec2 b,float px,float dens){  // b: LOCAL coords (precision), co: cell offset of the origin
   if(dens<=0.0) return 0.0;
@@ -14,10 +12,12 @@ float glitter(vec2 b,float px,float dens){  // b: LOCAL coords (precision), co: 
   float on=step(fract(uTime*0.6+hash(c+1.3)),0.2+0.45*dens);                    // denser path = longer on-time
   return star*on*step(hash(c),dens);
 }
+// foam mask in 0..1: foam shows where tex < amount. Warped fbm clumps + round bubbles (voronoi F1, low at cell centres),
+// so low amounts give scattered rounded specks and high amounts fill in, leaving round holes; no thin cell-edge lines.
 float foamTex(vec2 p){
-  vec2 w=p*1.9+(vec2(fbm3(p*0.4+uTime*0.03),fbm3(p*0.4+5.2-uTime*0.03))-0.5)*2.4;
-  vec2 v=voro(w,uTime*0.4);
-  return clamp((v.y-v.x)*1.5,0.0,1.0)*0.75+fbm3(p*1.6+uTime*0.05)*0.25;
+  vec2 w=p+(vec2(fbm3(p*0.4+uTime*0.03),fbm3(p*0.4+5.2-uTime*0.03))-0.5)*1.6;
+  float bub=voro(w*2.6,uTime*0.4).x;                                             // 0 at a bubble centre, ~0.7 at the edges
+  return clamp(fbm3(w*1.3+uTime*0.05)*0.65+bub*0.5-0.05,0.0,1.0);
 }
 void main(){
   vec2 nb=vB+uNoiseOff;                                                           // noise coordinates, continuous across rebases
@@ -113,23 +113,30 @@ void main(){
   float notHull=step(3.0,length(vW.xz-uBoatC));                            // no shore foam outlining the boat's hull
   foam=max(foam,(step(th0,0.35)*step(tex,sh*(0.15+0.35*ring))+step(th0,0.06))*notHull);
   vec3 foamCol=FOAM;
-  float wz=0.0;                                                             // wake: 3 core, 2 edge ring, 1 outer
-  float dWarp=(fbm3(nb*0.55+vec2(uTime*0.04,-uTime*0.03))-0.5)*1.4;          // bends the distance field so blobs aren't circles
-  for(int i=0;i<32;i++){
-    vec4 w=uWake[i];
-    if(w.z>0.0){
-      float a=1.0-w.z;
-      float g=1.0-pow(1.0-clamp(a*10.0,0.0,1.0),3.0);                     // birth: ease-out over the first 10% of life (~0.8 s)
-      float wide=0.55+0.9*w.w;                                             // w.w = speed/max: slow = narrow lane, full speed = wide
-      float rc=(0.9+1.5*a)*(0.35+0.65*g)*wide, ro=rc*1.8, s=w.z*min(w.w*2.33,1.0)*(0.25+0.75*g);  // strength saturates at 3 m/s; grows from thin lace into a filled blob
-      float d=max(length(vW.xz-w.xy)+dWarp*(0.4+0.6*g),0.0);
-      if(d<ro+0.2){
-        float e=d/ro;                                              // 0 at the trail point, 1 at the outer edge
-        if(d<rc && tex<s*(0.9-0.5*a)) wz=max(wz,3.0);             // core dissolves into lace with age
-        else if(abs(d-ro)<0.25 && tex<s*0.5) wz=max(wz,2.0);
-        else if(d<ro && tex<s*0.35*(1.0-e*0.5)) wz=max(wz,1.0);
-      }
-    }
+  // wake: uWake is a polyline (oldest first, live bow point last). Each segment is a ribbon whose half-width grows with age,
+  // so the foam starts as a thin line at the stem and spreads into a V. Bright arms on the V's edges, churned stern lane in
+  // the middle, sparse teal lace between. wz: 3 lane/arm core, 2 arm fringe, 1 teal lace.
+  // The pixel takes the segment where it is relatively closest (min d/half-width): one smooth envelope, no per-segment caps.
+  float wz=0.0, e=9.0, a=1.0, sp=0.0;
+  for(int i=0;i<31;i++){
+    vec4 p0=uWake[i], p1=uWake[i+1];
+    if(p0.z<=0.0||p1.z<=0.0) continue;
+    vec2 ab=p1.xy-p0.xy; float L2=dot(ab,ab);
+    if(L2>16.0) continue;                                                  // gap (stopped, teleported): don't bridge it
+    float h=clamp(dot(vW.xz-p0.xy,ab)/max(L2,1e-4),0.0,1.0);
+    float ai=1.0-mix(p0.z,p1.z,h), si=mix(p0.w,p1.w,h);                   // age 0 (bow) -> 1, speed / max
+    float hw=(0.25+2.0*sqrt(ai)+1.6*ai)*(0.5+0.6*si);                       // half-width: hull-wide by the stern, ~4.5 m at the end
+    float ei=length(vW.xz-mix(p0.xy,p1.xy,h))/hw;
+    if(ei<e){ e=ei; a=ai; sp=si; }
+  }
+  if(e<1.3){
+    e=max(e+(fbm3(nb*0.55+vec2(uTime*0.04,-uTime*0.03))-0.5)*(0.15+0.25*a),0.0);  // wobble the edges; 0 on the track, 1 on the V's edge
+    float s=min(sp*2.33,1.0)*(1.0-a);                                      // strength saturates at 3 m/s, fades with age
+    float arm=1.0-smoothstep(0.08,0.22+0.15*a,abs(e-0.85));                 // the two bright edges of the V
+    float lane=(1.0-smoothstep(0.15,0.4,e))*smoothstep(0.02,0.08,a);        // churned water behind the stern
+    if(tex<s*max(arm*(0.72-0.25*a),lane*(0.58-0.3*a))) wz=3.0;
+    else if(tex<s*arm*0.85) wz=2.0;
+    else if(e<1.0 && tex<s*0.38*(1.0-e*0.4)) wz=1.0;
   }
   if(wz>0.0){ foam=1.0; foamCol=wz==1.0?TEAL:FOAM; }
   // foam is lit without the facing term so back-lit crests stay white instead of going muddy
