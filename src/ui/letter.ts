@@ -23,6 +23,10 @@ export interface LetterContent {
   sign?: string | null;
   /** A small plain-text line under the letter ("A new stamp for your book"). */
   note?: string | null;
+  /** A picture between the title and the text (the catch card's fish). */
+  art?: HTMLElement | null;
+  /** Label of the always-present close button; null leaves it out (Esc still closes). Default "Close". */
+  closeLabel?: string | null;
   actions?: readonly LetterAction[];
 }
 export interface Letter {
@@ -63,7 +67,9 @@ export function createLetter(): Letter {
     sheet.setAttribute('aria-labelledby', 'lt-title');
     const body = el('div', 'lt-body');
     for (const l of c.lines) body.appendChild(el('p', undefined, l));
-    sheet.append(title, body);
+    sheet.appendChild(title);
+    if (c.art) sheet.appendChild(c.art);
+    sheet.appendChild(body);
     if (c.sign) sheet.appendChild(el('p', 'lt-sign', c.sign));
     if (c.note) {
       const n = el('p', 'lt-note', c.note);
@@ -72,7 +78,8 @@ export function createLetter(): Letter {
     }
     const actions = el('div', 'lt-actions');
     const list: readonly LetterAction[] = c.actions ?? [];
-    for (const a of [...list, { label: 'Close', run: () => {} }]) {
+    const closer = c.closeLabel === undefined ? 'Close' : c.closeLabel;
+    for (const a of closer === null ? list : [...list, { label: closer, run: () => {} }]) {
       const b = el('button', a.primary ? 'lt-btn main' : 'lt-btn', a.label);
       b.type = 'button';
       b.addEventListener('click', () => {

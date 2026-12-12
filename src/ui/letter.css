@@ -228,3 +228,13 @@
 .lt-active[hidden] {
   display: none;
 }
+.lt-art {
+  margin: -0.4rem 0 0.2rem;
+}
+.lt-art svg {
+  display: block;
+  width: auto;
+  height: min(30vh, 9.5rem);
+  max-width: 100%;
+  margin: 0 auto;
+}

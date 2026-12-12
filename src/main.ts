@@ -60,9 +60,14 @@ import { createBottles } from './bottles/bottles.ts';
 import { createDrawer } from './bottles/drawer.ts';
 import { createFinds } from './bottles/finds.ts';
 import { loadLog } from './bottles/log.ts';
+import { loadFish } from './fishing/log.ts';
 import { DOCK_LEAVE } from './requests/dock.ts';
 import { createCargo } from './requests/cargo.ts';
 import { createRequests } from './requests/requests-ui.ts';
+import { createFishing, FISH_SOUNDS, type FishSound, type Landed } from './fishing/fishing.ts';
+import { recordCatch } from './fishing/log.ts';
+import { catchSentence } from './fishing/text.ts';
+import { createCatchCard } from './ui/catchcard.ts';
 import { createPrompt } from './ui/prompt.ts';
 import { createLetter } from './ui/letter.ts';
 import { createStampbook } from './ui/stampbook.ts';
@@ -268,6 +273,7 @@ const unlock = (): void => {
       weatherAudio.start();
       startMusic();
       void loadBottleSounds();
+      void loadFishSounds();
       if (audio.graph()?.ctx.state === 'running') removeGestures();
     })
     .catch(() => {});
@@ -393,6 +399,65 @@ const bottles = createBottles(r.scene, {
   onPickup: (b, debug) => finds.receive(b, debug),
   forceKind: params.bottle,
 });
+// Fishing: F casts when the boat is nearly still; a catch opens the card (keep / release).
+const fishSounds: Partial<Record<FishSound, AudioBuffer>> = {};
+let fishLoad: Promise<void> | null = null;
+const loadFishSounds = (): Promise<void> =>
+  (fishLoad ??= Promise.all(
+    FISH_SOUNDS.map((name) =>
+      audio
+        .loadBuffer(catalog.audio[name]!.url)
+        .then((b) => void (fishSounds[name] = b))
+        .catch(() => {}),
+    ),
+  ).then(() => {}));
+const catchCard = createCatchCard(letter);
+const fishPersist = (): boolean => !devSeed && !params.fish && params.catchId === null;
+function showCatch(l: Landed): void {
+  const sentence = catchSentence(l.place, l.hour, l.weather);
+  const first = !loadFish().some((e) => e.id === l.species.id);
+  catchCard.show(
+    {
+      species: l.species,
+      cm: l.cm,
+      sentence,
+      note: first ? 'A new kind for your log.' : 'Keep it for the log, or let it go.',
+    },
+    (keep) => {
+      if (keep) {
+        if (fishPersist())
+          recordCatch({ id: l.species.id, cm: l.cm, at: Date.now(), hour: l.hour, place: l.place, weather: l.weather });
+      } else {
+        const buf = fishSounds['splash-small-2'];
+        if (buf) audio.playOneShot(buf, { gain: 0.7 });
+      }
+      fishing.finish();
+    },
+  );
+}
+const fishing = createFishing({
+  scene: r.scene,
+  boat: model.group,
+  boatId: () => settings.boat,
+  play(sound, x, y, z, gain) {
+    const buf = fishSounds[sound];
+    if (buf) audio.playOneShot(buf, { x, y, z, gain });
+  },
+  enabled: () =>
+    shell.state === 'playing' &&
+    !letter.isOpen &&
+    !drawer.isOpen &&
+    !stampbook.isOpen &&
+    !map.isOpen &&
+    !catchCard.isOpen,
+  assist: () => settings.biteAssist,
+  clock,
+  weather,
+  note(text) {
+    if (text) shell.announce(null, text);
+  },
+  onLanded: showCatch,
+});
 const cargo = createCargo(model.slots);
 const prompt = createPrompt({
   enabled: () => shell.state === 'playing' && !letter.isOpen && !drawer.isOpen && !stampbook.isOpen && !map.isOpen,
@@ -485,10 +550,14 @@ const mod = (v: number, m: number): number => ((v % m) + m) % m;
 const IDLE = { throttle: 0, steer: 0 };
 // On the title, a plain click on the sea starts sailing; a drag only moves the camera.
 r.gl.domElement.addEventListener('pointerup', () => {
-  if (input.dragDist < 6) shell.sceneClick();
+  if (input.dragDist < 6) {
+    shell.sceneClick();
+    if (fishing.biting) fishing.press(); // a tap lands the fish
+  }
 });
 let heldThrottle: number | null = null,
-  bottleDebug = false;
+  bottleDebug = false,
+  fishDebug = false;
 let last = performance.now(),
   acc = 0,
   T = 0;
@@ -665,6 +734,13 @@ function frame(now: number): void {
       void loadBottleSounds();
     }
     bottles.update(dt, T, boat, ox, oz, sky.env.lampFade, playing);
+  }
+  fishing.update(dt, T, boat, input, ox, oz);
+  if (live && started && playing && fishDebug === false && (params.fish || params.catchId !== null)) {
+    fishDebug = true;
+    void loadFishSounds();
+    if (params.catchId !== null) showCatch(fishing.debugLand(params.catchId));
+    else if (params.fish) fishing.debug(params.fish, boat);
   }
   zoo?.update(T, dt, r.camera, boat.x - ox, boat.z - oz, ox, oz);
   sky.dome.position.copy(r.camera.position);

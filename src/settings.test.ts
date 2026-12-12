@@ -46,3 +46,8 @@ test('boat: known ids kept, unknown falls back to the default', () => {
   assert.equal(sanitizeSettings({ boat: 'poly-3' }).boat, 'poly-3');
   for (const j of ['nope', 5, null, undefined]) assert.equal(sanitizeSettings({ boat: j }).boat, DEFAULT_BOAT);
 });
+test('biteAssist: known values kept, unknown falls back to normal', () => {
+  assert.equal(sanitizeSettings({ biteAssist: 'auto' }).biteAssist, 'auto');
+  assert.equal(sanitizeSettings({ biteAssist: 'long' }).biteAssist, 'long');
+  for (const j of ['slow', 3, null, undefined]) assert.equal(sanitizeSettings({ biteAssist: j }).biteAssist, 'normal');
+});

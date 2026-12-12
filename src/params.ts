@@ -57,6 +57,10 @@ export interface Params {
   secret: SecretKind | null;
   /** ?debug&cabin: start sailing and open the cabin (pause menu) at once (screenshots). */
   cabin: boolean;
+  /** ?debug&fish=cast|bite: cast at once (bite: a bite is waiting, held until you press). Never saved. */
+  fish: 'cast' | 'bite' | null;
+  /** ?debug&catch=<species id>: the catch card opens at once for this species (or a random one). Never saved. */
+  catchId: string | null;
   /** ?city=<themeId>: force every city island to this theme (debug). */
   city: ThemeId | null;
 }
@@ -101,6 +105,8 @@ export function parseParams(search: string): Params {
       : [],
     secret: q.has('debug') ? (SECRET_KINDS.find((k) => k === q.get('secret')) ?? null) : null,
     cabin: q.has('debug') && q.has('cabin'),
+    fish: q.has('debug') ? (q.get('fish') === 'bite' ? 'bite' : q.get('fish') === 'cast' ? 'cast' : null) : null,
+    catchId: q.has('debug') && q.has('catch') ? (q.get('catch') ?? '') : null,
     city: THEME_IDS.find((v) => v === q.get('city')) ?? null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
   };
