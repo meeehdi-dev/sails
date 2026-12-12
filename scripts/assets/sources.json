@@ -1,5 +1,5 @@
 {
-  "_doc": "Per-model config for normalize.py. flip = extra Z rotation (deg) so the front points to Blender +Y (-Z in glTF); pca = auto-align the longest horizontal axis first. size (m) is measured on sizeAxis (maxHoriz|max|x|y|z, after rotation). waterline in meters above the lowest point (boats). lampAnchor = [x, y, z] in Blender axes (y fwd, z up).",
+  "_doc": "Per-model config for normalize.py. flip = extra Z rotation (deg) so the front points to Blender +Y (-Z in glTF); pca = auto-align the longest horizontal axis first. size (m) is measured on sizeAxis (maxHoriz|max|x|y|z, after rotation). waterline in meters above the lowest point (boats). lampAnchor = [x, y, z] in Blender axes (y fwd, z up). sailMaterials split faces into the Sail node (only those with every vertex at z >= sailMinZ); recolor = [{from, to, maxZ}] swaps a material on faces with every vertex at z <= maxZ. Both z values are in source units (before flip/scale).",
   "models": {
     "boat-quaternius": {
       "id": "BgSZXwmm7k",
@@ -39,7 +39,9 @@
       "sizeAxis": "maxHoriz",
       "origin": "waterline",
       "waterline": 0.2,
-      "sailMaterials": ["FFFFFF", "F44336"]
+      "sailMaterials": ["FFFFFF", "F44336"],
+      "sailMinZ": 1.55,
+      "recolor": [{ "from": "FFFFFF", "to": "795548", "maxZ": 1.0 }]
     },
     "boat-poly-3": {
       "id": "7AOnch2wREC",

@@ -163,16 +163,37 @@ def join(objs, name):
     return objs[0]
 
 
-def split_faces(obj, sail_mats):
-    """Separate faces using any material in sail_mats into a new object; returns it or None."""
+def face_z(me, p, f):
+    return f(me.vertices[v].co.z for v in p.vertices)
+
+
+def recolor(obj, rules):
+    """Move faces of material `from` with every vertex at z <= maxZ (source units) to material `to`."""
+    slot = {s.material.name: i for i, s in enumerate(obj.material_slots) if s.material}
+    me = obj.data
+    for r in rules:
+        a, b = slot[r['from']], slot[r['to']]
+        for p in me.polygons:
+            if p.material_index == a and face_z(me, p, max) <= r['maxZ']:
+                p.material_index = b
+
+
+def split_faces(obj, sail_mats, min_z):
+    """Separate faces using any material in sail_mats (every vertex at z >= min_z) into a new object; returns it or None."""
     idx = {i for i, s in enumerate(obj.material_slots) if s.material and s.material.name in sail_mats}
-    if not idx:
+    me = obj.data
+    sel = [p.material_index in idx and face_z(me, p, min) >= min_z for p in me.polygons]
+    if not any(sel):
         return None
-    for p in obj.data.polygons:
-        p.select = p.material_index in idx
-    if all(p.select for p in obj.data.polygons):
+    if all(sel):
         return obj  # whole object is sail
     select_only([obj])
+    # clear the vertex/edge selection left by the importer, else separate takes every selected vertex (the whole mesh)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_mode(type='FACE')
+    bpy.ops.mesh.select_all(action='DESELECT')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    me.polygons.foreach_set('select', sel)
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.separate(type='SELECTED')
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -218,8 +239,9 @@ def build(cfg):
         sail_objs = cfg.get('sailObjects', [])
         sails = [o for o in meshes if o.name in sail_objs]
         body = join([o for o in meshes if o not in sails], 'Hull' if cfg['kind'] == 'boat' else cfg['name'])
+        recolor(body, cfg.get('recolor', []))
         if sail_mats:  # split sail faces out of the hull while the material slots still exist
-            s = split_faces(body, sail_mats)
+            s = split_faces(body, sail_mats, cfg.get('sailMinZ', -1e9))
             if s is not None and s is not body:
                 sails.append(s)
         sail = join(sails, 'Sail') if sails else None

@@ -43,7 +43,7 @@ export const BOATS: readonly BoatEntry[] = [
     name: 'Ember',
     model: 'boat-jeremy',
     y: 0,
-    gunwale: 0.6,
+    gunwale: 0.4,
     outline: 0.05,
     sail: true,
     lamp: [-0.5, 1.5],
