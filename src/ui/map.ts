@@ -1,6 +1,7 @@
 /** Minimap (bottom-left circle) that opens into a full pannable/zoomable map. Pure-DOM + 2D canvas. */
 import './map.css';
 import { ICONS } from './map-icons.ts';
+import { MENU_ICONS } from './shell-icons.ts';
 import type { ThemeId } from '../world/themes.ts';
 import { headingAngle, lerpView, toScreen, toWorld, zoomAt, type MapView, type Pt } from './mapview.ts';
 
@@ -49,6 +50,8 @@ export function createMap(): SailsMap {
   hit.setAttribute('aria-label', 'Open map');
   const speedEl = document.createElement('span');
   speedEl.className = 'mp-speed';
+  speedEl.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${MENU_ICONS.speed}"/></svg><span></span>`;
+  const speedText = speedEl.lastElementChild!;
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'mp-close';
@@ -317,7 +320,7 @@ export function createMap(): SailsMap {
       const kn = Math.round(speedMs * 19.4); // tenths of a knot (speed × 1.94, as in debug.ts)
       if (kn !== lastSpeed) {
         lastSpeed = kn;
-        speedEl.textContent = `${(kn / 10).toFixed(1)} kn`;
+        speedText.textContent = `${(kn / 10).toFixed(1)} kn`;
       }
 
       const animating = progress !== target;

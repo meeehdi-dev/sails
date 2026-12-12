@@ -203,16 +203,14 @@ export function createShell(opts: ShellOptions): Shell {
   const resumeBtn = button('Resume', 'main', () => resume(), 'play');
   const settingsBtn = button('Settings', '', () => openSettings('paused'), 'settings');
   const pauseCreditsBtn = button('Credits', '', () => openCredits('paused'), 'credits');
-  const muteBtn = button(
-    '',
-    '',
-    () => {
-      settings.muted = !settings.muted;
-      renderMute();
-      emit();
-    },
-    'sound',
-  );
+  const toggleMute = (): void => {
+    settings.muted = !settings.muted;
+    renderMute();
+    emit();
+  };
+  const muteBtn = button('', '', toggleMute, 'sound');
+  // In-game icon-only toggle next to the minimap (shown only while playing).
+  const muteHud = button('', 'sh-mute', toggleMute, 'sound');
   pcol.append(el('h2', undefined, 'paused'), resumeBtn, settingsBtn, muteBtn, pauseCreditsBtn);
   pause.appendChild(pcol);
 
@@ -380,7 +378,7 @@ export function createShell(opts: ShellOptions): Shell {
     bName = el('p', 'sh-banner-name'),
     bSub = el('p', 'sh-banner-sub');
   banner.append(bKicker, bName, bSub);
-  root.append(hints, banner);
+  root.append(hints, banner, muteHud);
   document.body.appendChild(root);
 
   function hideBanner(): void {
@@ -412,11 +410,15 @@ export function createShell(opts: ShellOptions): Shell {
   function renderMute(): void {
     setLabel(muteBtn, settings.muted ? 'Unmute' : 'Mute');
     setIcon(muteBtn, settings.muted ? 'muted' : 'sound');
+    setIcon(muteHud, settings.muted ? 'muted' : 'sound');
+    muteHud.setAttribute('aria-label', settings.muted ? 'Unmute' : 'Mute');
+    muteHud.setAttribute('aria-pressed', String(settings.muted));
   }
 
   function go(next: ShellState, focusOverride?: HTMLElement): void {
     state = next;
     if (next !== 'playing') hideBanner();
+    muteHud.classList.toggle('on', next === 'playing');
     loading.classList.toggle('on', next === 'loading');
     title.classList.toggle('on', next === 'title');
     pause.classList.toggle('on', next === 'paused');

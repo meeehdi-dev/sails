@@ -64,10 +64,24 @@
   position: absolute;
   left: calc(clamp(16px, 3vw, 40px) + 220px + 12px);
   bottom: clamp(14px, 3vh, 32px);
-  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  font-size: 22px;
   letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 8px rgba(14, 26, 43, 0.9);
   opacity: 0.85;
+}
+.mp-speed svg {
+  width: 0.9em;
+  height: 0.9em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 6px rgba(14, 26, 43, 0.9));
 }
 .mp.open .mp-speed {
   display: none;
