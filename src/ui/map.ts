@@ -108,9 +108,10 @@ export function createMap(): SailsMap {
   layout();
   window.addEventListener('resize', layout);
 
-  // Soft-edged circle: solid to 72% of r, fading to transparent at r.
-  function setMask(r: number, x: number, y: number): void {
-    const m = `radial-gradient(circle at ${x}px ${y}px, #000 ${r * 0.72}px, transparent ${r}px)`;
+  // Soft-edged circle: solid to 72% of r on the minimap, the fade band shrinking to 0 as e -> 1 so the
+  // full-screen state (r reaches the corners) matches clearMask() with no snap.
+  function setMask(r: number, x: number, y: number, e: number): void {
+    const m = `radial-gradient(circle at ${x}px ${y}px, #000 ${r * (0.72 + 0.28 * e)}px, transparent ${r}px)`;
     canvas.style.maskImage = m;
     canvas.style.setProperty('-webkit-mask-image', m);
   }
@@ -343,7 +344,7 @@ export function createMap(): SailsMap {
 
       if (animating || clipDirty) {
         if (progress === 1) clearMask();
-        else setMask(R + (maxR - R) * e, cur.cx, cur.cy);
+        else setMask(R + (maxR - R) * e, cur.cx, cur.cy, e);
         clipDirty = false;
       }
       if (progress === 0 && !wasClosed) ctx.clearRect(0, 0, canvas.width, canvas.height);
