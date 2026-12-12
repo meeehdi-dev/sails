@@ -223,6 +223,14 @@ test('weatherGains: rain total is bounded, grows with rain, canvas leads near th
   assert.ok(g(1, 0.5, 0).glass < g(1, 0.5, 0).canvas, 'glass stays a subtle touch');
 });
 
+test('weatherGains: under the cabin roof the sail goes quiet and the wood leads', () => {
+  const out = (roof: number) => weatherGains(wx({ rain: 1, near: 1, night: 1, roof }), makeWeatherGains());
+  const a = out(0),
+    b = out(1);
+  assert.ok(b.canvas < a.canvas / 4 && b.deck > b.canvas && b.glass > a.glass);
+  assert.ok(Math.abs(b.canvas + b.deck + b.glass - (a.canvas + a.deck + a.glass)) < 1e-9, 'same total');
+});
+
 test('weatherGains: quiet dips rain; drips only after the rain, following wet', () => {
   const a = weatherGains(wx({ rain: 1 }), makeWeatherGains()),
     q = weatherGains(wx({ rain: 1, quiet: true }), makeWeatherGains());

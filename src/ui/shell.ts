@@ -24,6 +24,7 @@ import { BOATS, boatEntry } from '../boat/catalog.ts';
 import { credits, type Credit } from '../assets/catalog.ts';
 import { NAME_MAX, validateName } from '../shared/names.ts';
 import { DPR_CAPS, QUALITIES, sanitizeSettings, type Settings } from '../settings.ts';
+import type { CabinItems } from '../cabin/items.ts';
 import { MENU_ICONS, type MenuIcon } from './shell-icons.ts';
 import './shell.css';
 
@@ -36,10 +37,8 @@ export interface ShellOptions {
   onSettingsChange(settings: Settings): void;
   /** Checked first when playing; return true to consume Esc (no pause). */
   onEscape?(): boolean;
-  /** Temporary pause-menu button (S13's cabin replaces it). */
-  onStampbook?(): void;
-  /** Temporary pause-menu button for the bottle-letter drawer (S13's cabin replaces it). */
-  onLetters?(): void;
+  /** The cabin's item registry: the pause menu is a plain list mirroring it (the 3D cabin is the pointer view of the same list). */
+  items: CabinItems;
   initialSettings: Settings;
   /** Saved display name, or null to show the first-launch name dialog. */
   initialName: string | null;
@@ -57,6 +56,15 @@ export interface Shell {
   readonly state: ShellState;
   /** True on the title and on screens opened from it (options, credits): the boat keeps floating, ambience keeps playing. */
   readonly atTitle: boolean;
+  /** The pause menu is up (the cabin shows): paused, or settings / credits opened from it. */
+  readonly inCabin: boolean;
+  /** Dev (`?debug&cabin`): open the pause menu. */
+  pause(): void;
+  /** Back to sailing (from the pause menu). */
+  resume(): void;
+  /** Settings / credits from the pause menu (the cabin's radio and frame). */
+  openSettings(): void;
+  openCredits(): void;
   /** Top-centre banner, only while playing (dropped otherwise); replaces the current one. Kicker null = name only. */
   announce(kicker: string | null, name: string, sub?: string): void;
   destroy(): void;
@@ -253,9 +261,6 @@ export function createShell(opts: ShellOptions): Shell {
   // pause
   const pause = mkLayer('sh-pause', 'Paused');
   const pcol = el('div', 'sh-col');
-  const resumeBtn = button('Resume', 'main', () => resume(), 'play');
-  const settingsBtn = button('Settings', '', () => openSettings('paused'), 'settings');
-  const pauseCreditsBtn = button('Credits', '', () => openCredits('paused'), 'credits');
   const toggleMute = (): void => {
     settings.muted = !settings.muted;
     renderMute();
@@ -263,9 +268,39 @@ export function createShell(opts: ShellOptions): Shell {
   };
   // Icon-only toggle in the bottom-left corner (title, playing, paused).
   const muteHud = button('', 'sh-mute', toggleMute, 'sound');
-  const stampsBtn = button('Stampbook', '', () => opts.onStampbook?.(), 'book');
-  const lettersBtn = button('Letters', '', () => opts.onLetters?.(), 'mail');
-  pcol.append(el('h2', undefined, 'paused'), resumeBtn, stampsBtn, lettersBtn, settingsBtn, pauseCreditsBtn);
+  // The cabin menu as a list: one button per registry item, in registry order (keyboard and screen readers use this).
+  pause.classList.add('sh-cabin');
+  const menu = el('ul', 'sh-menu');
+  menu.setAttribute('aria-label', 'Cabin');
+  const menuBtns = new Map<string, HTMLButtonElement>();
+  const hover = (id: string | null) => (): void => opts.items.hover(id);
+  function renderMenu(): void {
+    menu.textContent = '';
+    menuBtns.clear();
+    for (const it of opts.items.list()) {
+      const b = button(
+        it.soon ? `${it.label} (soon)` : it.label,
+        it.id === 'porthole' ? 'main' : '',
+        () => opts.items.open(it.id),
+        it.icon,
+      );
+      if (it.soon) b.setAttribute('aria-disabled', 'true');
+      b.addEventListener('mouseenter', hover(it.id));
+      b.addEventListener('focus', hover(it.id));
+      b.addEventListener('mouseleave', hover(null));
+      b.addEventListener('blur', hover(null));
+      menuBtns.set(it.id, b);
+      const li = el('li');
+      li.appendChild(b);
+      menu.appendChild(li);
+    }
+  }
+  renderMenu();
+  opts.items.onChange(renderMenu);
+  opts.items.onHover((id) => {
+    for (const [k, b] of menuBtns) b.classList.toggle('hot', k === id);
+  });
+  pcol.append(el('h2', undefined, 'cabin'), menu);
   pause.appendChild(pcol);
 
   // settings
@@ -398,7 +433,7 @@ export function createShell(opts: ShellOptions): Shell {
     settingsName.value = playerName ?? '';
     settingsNameErr.textContent = '';
     settingsName.removeAttribute('aria-invalid');
-    go(settingsFrom, settingsFrom === 'title' ? optionsBtn : settingsBtn);
+    go(settingsFrom, settingsFrom === 'title' ? optionsBtn : menuBtns.get('settings'));
   }
 
   // credits (opened from title or pause; Esc / Back returns there)
@@ -444,7 +479,7 @@ export function createShell(opts: ShellOptions): Shell {
   }
   function closeCredits(): void {
     if (state !== 'credits') return;
-    go(creditsFrom, creditsFrom === 'title' ? creditsBtn : pauseCreditsBtn);
+    go(creditsFrom, creditsFrom === 'title' ? creditsBtn : menuBtns.get('credits'));
   }
 
   // hints + banner
@@ -492,8 +527,13 @@ export function createShell(opts: ShellOptions): Shell {
     muteHud.setAttribute('aria-pressed', String(settings.muted));
   }
 
+  const inCabin = (): boolean =>
+    state === 'paused' ||
+    (state === 'settings' && settingsFrom === 'paused') ||
+    (state === 'credits' && creditsFrom === 'paused');
   function go(next: ShellState, focusOverride?: HTMLElement): void {
     state = next;
+    root.classList.toggle('sh-indoors', inCabin());
     if (next !== 'playing') hideBanner();
     muteHud.classList.toggle('on', next === 'playing' || next === 'title' || next === 'paused');
     loading.classList.toggle('on', next === 'loading');
@@ -508,7 +548,7 @@ export function createShell(opts: ShellOptions): Shell {
         : next === 'title'
           ? startBtn
           : next === 'paused'
-            ? resumeBtn
+            ? (menuBtns.get('porthole') ?? null)
             : next === 'settings'
               ? backBtn
               : next === 'credits'
@@ -601,6 +641,17 @@ export function createShell(opts: ShellOptions): Shell {
     get state() {
       return state;
     },
+    get inCabin() {
+      return (
+        state === 'paused' ||
+        (state === 'settings' && settingsFrom === 'paused') ||
+        (state === 'credits' && creditsFrom === 'paused')
+      );
+    },
+    pause: doPause,
+    resume,
+    openSettings: () => openSettings('paused'),
+    openCredits: () => openCredits('paused'),
     get atTitle() {
       return (
         state === 'name' ||

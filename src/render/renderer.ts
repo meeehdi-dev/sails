@@ -23,7 +23,7 @@ import { MASK_LAYER } from '../boat/model.ts';
 import { POST_F, POST_V } from '../shaders/index.ts';
 import type { Quality } from '../settings.ts';
 import { G } from '../uniforms.ts';
-import { LAMP_LAYER, SHADOW_LAYER } from './toon.ts';
+import { CABIN_LAYER, LAMP_LAYER, SHADOW_LAYER } from './toon.ts';
 
 export const NEAR = 0.3,
   FAR = 3000;
@@ -50,6 +50,10 @@ export interface Renderer {
   lampShadow: boolean;
   /** Where the shadow map is centred: LOCAL position (x, z) plus the floating origin (world = local + origin). Call before render. */
   setShadowFocus(x: number, z: number, ox: number, oz: number): void;
+  /** The cabin's camera (layer CABIN_LAYER only; the cabin lives at the scene origin, apart from the world as seen by `camera`). */
+  cabinCam: PerspectiveCamera;
+  /** Draw the cabin (pause menu interior) over the finished world, with a fresh depth buffer. */
+  cabin: boolean;
   /** Three passes: shadow depth (casters only) -> shadowRT, then the scene without ocean -> underRT, full scene -> MSAA rt, then blit to screen. */
   render(ocean: Mesh): void;
   /** Cap on devicePixelRatio (re-runs resize). */
@@ -64,6 +68,8 @@ export function createRenderer(container: HTMLElement): Renderer {
   container.appendChild(gl.domElement);
   const scene = new Scene();
   const camera = new PerspectiveCamera(60, 1, NEAR, FAR);
+  const cabinCam = new PerspectiveCamera(55, 1, 0.05, 40);
+  cabinCam.layers.set(CABIN_LAYER);
 
   const opts = { minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: true } as const;
   const rt = new WebGLRenderTarget(16, 16, { ...opts, samples: 4, stencilBuffer: true }); // stencil: the boat water mask;
@@ -202,6 +208,11 @@ export function createRenderer(container: HTMLElement): Renderer {
     gl.setSize(W, H);
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
+    cabinCam.aspect = camera.aspect;
+    // On wide screens the room sits right of centre, leaving the left for the list menu.
+    if (camera.aspect > 1.2) cabinCam.setViewOffset(W, H, -W * 0.1, 0, W, H);
+    else cabinCam.clearViewOffset();
+    cabinCam.updateProjectionMatrix();
     const ih = Math.round(H * dpr),
       iw = Math.round(W * dpr);
     rt.setSize(iw, ih);
@@ -221,6 +232,8 @@ export function createRenderer(container: HTMLElement): Renderer {
     shadows: true,
     sunShadow: true,
     lampShadow: true,
+    cabinCam,
+    cabin: false,
     setShadowFocus(x, z, ox, oz) {
       fx = x;
       fz = z;
@@ -267,6 +280,12 @@ export function createRenderer(container: HTMLElement): Renderer {
       camera.layers.enable(MASK_LAYER);
       gl.setRenderTarget(rt);
       gl.render(scene, camera);
+      if (api.cabin) {
+        // Same scene, own layer and camera: drawn over the world, keeping its colour but not its depth.
+        gl.autoClearColor = false;
+        gl.render(scene, cabinCam);
+        gl.autoClearColor = true;
+      }
       gl.setRenderTarget(null);
       gl.render(postScene, postCam);
     },

@@ -64,8 +64,9 @@ const curve = (v: number): number => {
   return c * c;
 };
 const TC = 0.05;
-const MUFFLE_HZ = 500,
-  MUFFLE_GAIN = 0.5,
+// Indoors (the cabin): softened, not shut away, so the rain on the roof stays audible.
+const MUFFLE_HZ = 900,
+  MUFFLE_GAIN = 0.6,
   OPEN_HZ = 20000,
   PAUSE_FADE = 1.5,
   RESUME_FADE = 2.5;

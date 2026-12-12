@@ -563,3 +563,59 @@ body:has(.mp.open) .sh-mute {
 .sh-namedlg .sh-col {
   width: min(420px, 100%);
 }
+
+/* Pause = the cabin: the list is the accessible mirror of the cabin's objects; the room itself is drawn on the canvas behind it. */
+.sh-pause.sh-cabin {
+  background: none;
+  backdrop-filter: none;
+  justify-content: flex-end;
+  padding-bottom: clamp(24px, 6vh, 64px);
+}
+.sh-cabin .sh-col {
+  margin-left: 0;
+  gap: 8px;
+}
+.sh-cabin .sh-col h2 {
+  font-size: 22px;
+  color: #f7ecd2;
+  margin: 0 0 2px;
+  text-shadow: 0 1px 10px rgba(26, 12, 4, 0.9);
+}
+.sh-menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.sh-menu .sh-btn {
+  font-size: 19px;
+  color: #f1e3c4;
+  text-shadow: 0 1px 8px rgba(26, 12, 4, 0.95);
+  border-bottom-color: rgba(247, 236, 210, 0.18);
+}
+.sh-menu .sh-btn.main {
+  font-size: 24px;
+}
+.sh-menu .sh-btn.hot,
+.sh-menu .sh-btn:focus-visible {
+  border-bottom-color: var(--lamp);
+  color: #fff;
+}
+.sh-menu .sh-btn[aria-disabled='true'] {
+  color: rgba(241, 227, 196, 0.5);
+}
+/* The cabin layer lets the pointer through to the 3D room; only its list takes it (like the title). */
+.sh-pause.sh-cabin.on {
+  pointer-events: none;
+}
+.sh-pause.sh-cabin.on .sh-col {
+  pointer-events: auto;
+}
+/* Settings and credits opened from the cabin sit over a dimmed room (the name dialog and the title's options stay navy). */
+.sh-indoors .sh-pause:not(.sh-cabin),
+.sh-indoors .sh-credits {
+  background: rgba(26, 12, 4, 0.66);
+}

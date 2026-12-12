@@ -54,6 +54,8 @@ import { createCharting, islandById } from './world/charting.ts';
 import { SHORE } from './world/shore.ts';
 import { loadProfile, saveProfile } from './profile.ts';
 import { createShell } from './ui/shell.ts';
+import { createCabin } from './cabin/cabin.ts';
+import { createCabinItems } from './cabin/items.ts';
 import { createBottles } from './bottles/bottles.ts';
 import { createDrawer } from './bottles/drawer.ts';
 import { createFinds } from './bottles/finds.ts';
@@ -421,7 +423,9 @@ const drawer = createDrawer({
 });
 
 const profile = loadProfile();
+const cabinItems = createCabinItems();
 const shell = createShell({
+  items: cabinItems,
   initialSettings: settings,
   initialName: profile.name,
   onNameChange(name) {
@@ -430,8 +434,6 @@ const shell = createShell({
   },
   hasSave: save.world !== null,
   onEscape: () => map.close(),
-  onStampbook: () => stampbook.open(),
-  onLetters: () => drawer.open(),
   onStart() {
     unlock();
     begin();
@@ -454,6 +456,27 @@ const shell = createShell({
     });
   },
 });
+
+// The pause menu is the cabin: its objects are registry items, and the DOM list in the shell mirrors the same registry.
+const cabin = createCabin(
+  r,
+  cabinItems,
+  {
+    porthole: () => shell.resume(),
+    stampbook: () => stampbook.open(),
+    letters: () => drawer.open(),
+    chart: () => {
+      shell.resume();
+      map.open();
+    },
+    settings: () => shell.openSettings(),
+    credits: () => shell.openCredits(),
+    aquarium: () => {}, // S15
+    plant: () => {}, // S16
+  },
+  params.cabin,
+); // ?debug&cabin settles at once (headless screenshots run at ~2 fps)
+if (params.cabin) document.getElementById('ui')?.style.setProperty('display', 'none');
 
 const zooParam = new URLSearchParams(location.search).get('zoo');
 const zoo = zooParam === null ? null : createZoo(r.scene, zooParam); // ?zoo[=url#size=4,...]: model showcase
@@ -620,6 +643,9 @@ function frame(now: number): void {
   // camera
   if (params.camyaw !== null) input.idle = 0;
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
+  cabin.update(dt, shell.inCabin, T, boat.roll);
+  cabin.blendCamera(r.camera, model.group, boat.roll);
+  r.cabin = cabin.k > 0;
   if (live)
     requests.update(
       boat.x,
@@ -676,6 +702,7 @@ function frame(now: number): void {
     boat.x - ox,
     boat.z - oz,
     beacons.horn,
+    cabin.roof,
   );
   r.camera.getWorldDirection(fwd);
   audio.setListener(cp.x, cp.y, cp.z, fwd.x, fwd.y, fwd.z, r.camera.up.x, r.camera.up.y, r.camera.up.z);
@@ -690,7 +717,8 @@ frame(performance.now()); // first frame before the loading screen goes away
 r.gl.setAnimationLoop(frame);
 // Only the selected boat's GLB is awaited before the title; setBoat never rejects.
 void boatLoad.then(() => {
-  if (params.autostart || (params.debug && params.stampbook !== null)) shell.begin();
+  if (params.autostart || params.cabin || (params.debug && params.stampbook !== null)) shell.begin();
   else shell.ready();
+  if (params.cabin) shell.pause();
   if (params.debug && params.stampbook !== null) stampbook.open(params.stampbook);
 });

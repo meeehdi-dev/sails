@@ -63,6 +63,8 @@ export interface SailsMap {
   setMarks(layer: MapLayer, list: readonly MapMark[]): void;
   setCities(list: readonly MapCity[]): void;
   addCity(c: MapCity): void;
+  /** Opens the full map (animated) as soon as the game is playing; call right after resuming. */
+  open(): void;
   /** Starts closing; returns true if the map was open. */
   close(): boolean;
   /** True while the full map is open or opening. */
@@ -149,6 +151,7 @@ export function createMap(): SailsMap {
   let lastTs = 0;
   let playing = false;
   let pendingOpen = new URLSearchParams(location.search).has('map');
+  let openAnimated = false;
   let lastSpeed = -1;
   let wasClosed = false;
   let clipDirty = true;
@@ -518,6 +521,9 @@ export function createMap(): SailsMap {
     get isOpen() {
       return target === 1;
     },
+    open() {
+      openAnimated = true;
+    },
     close() {
       const was = target === 1;
       setTarget(0);
@@ -543,6 +549,10 @@ export function createMap(): SailsMap {
         progress = 1;
         root.classList.add('open');
         clipDirty = true;
+      }
+      if (openAnimated) {
+        openAnimated = false;
+        setTarget(1);
       }
       boatX = x;
       boatZ = z;

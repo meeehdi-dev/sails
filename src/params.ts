@@ -55,6 +55,8 @@ export interface Params {
   cargo: Cargo[];
   /** ?debug&secret=cove|wreck|arch: start beside the nearest hidden spot of that kind (never saved). */
   secret: SecretKind | null;
+  /** ?debug&cabin: start sailing and open the cabin (pause menu) at once (screenshots). */
+  cabin: boolean;
   /** ?city=<themeId>: force every city island to this theme (debug). */
   city: ThemeId | null;
 }
@@ -98,6 +100,7 @@ export function parseParams(search: string): Params {
           .slice(0, 3)
       : [],
     secret: q.has('debug') ? (SECRET_KINDS.find((k) => k === q.get('secret')) ?? null) : null,
+    cabin: q.has('debug') && q.has('cabin'),
     city: THEME_IDS.find((v) => v === q.get('city')) ?? null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
   };

@@ -37,6 +37,9 @@ export const SHADOW_LAYER = 2;
 /** Layer of the lamp (point light) shadow casters: the boat (minus the lantern), and scenery near it (palms, rocks, dock, gulls, hills); the cube's far plane culls the rest. */
 export const LAMP_LAYER = 3;
 
+/** Layer of the cabin (pause menu interior): drawn in the main pass only, never in the shadow, lamp or under passes. */
+export const CABIN_LAYER = 4;
+
 /** Make every toon mesh under `root` (not its outlines or masks) cast shadows; `lamp` also makes them cast into the lamp's cube shadow. */
 export function markShadow(root: Object3D, lamp = false): void {
   root.traverse((o) => {

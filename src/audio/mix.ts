@@ -257,6 +257,8 @@ export interface WeatherMixIn {
   /** 0..1: the camera is close to the boat's sail (1) or far away (0). */
   near: number;
   quiet: boolean;
+  /** 0..1: indoors under the cabin roof (the pause menu): no sail, wood overhead, the glass a little louder. */
+  roof?: number;
 }
 export interface WeatherGains {
   canvas: number;
@@ -281,8 +283,9 @@ export function weatherGains(w: WeatherMixIn, out: WeatherGains): WeatherGains {
     wet = clamp(w.wet, 0, 1);
   const q = w.quiet ? RAIN_QUIET : 1,
     r = Math.sqrt(rain) * MAX_RAIN_GAIN * q;
-  const glass = 0.12 + 0.2 * night,
-    canvas = 0.25 + 0.4 * near,
+  const roof = clamp(w.roof ?? 0, 0, 1);
+  const glass = 0.12 + 0.2 * night + 0.12 * roof,
+    canvas = (0.25 + 0.4 * near) * (1 - roof) + 0.04 * roof,
     deck = 1 - canvas - glass;
   out.canvas = r * canvas;
   out.deck = r * deck;

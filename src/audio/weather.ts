@@ -93,6 +93,8 @@ export interface WeatherAudio {
     bx: number,
     bz: number,
     horn: HornSource,
+    /** 0..1: inside the cabin (the pause menu). */
+    roof?: number,
   ): void;
 }
 
@@ -246,7 +248,7 @@ export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.
     start() {
       g = audio.graph();
     },
-    update(dt, worldSec, seed, w, night, quiet, cx, cz, bx, bz, horn) {
+    update(dt, worldSec, seed, w, night, quiet, cx, cz, bx, bz, horn, roof = 0) {
       if (!g || g.ctx.state !== 'running') return;
       // flash edge -> thunder after a light-speed-like delay (the flash is computed exactly as the sky does)
       flashAt(worldSec, seed, w.thunder, fl);
@@ -312,6 +314,7 @@ export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.
       mixIn.wet = w.wet;
       mixIn.night = night;
       mixIn.quiet = quiet;
+      mixIn.roof = roof;
       mixIn.near = sailNear(Math.hypot(cx - bx, cz - bz));
       weatherGains(mixIn, gains);
       const t = g.ctx.currentTime;
