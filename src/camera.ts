@@ -41,7 +41,7 @@ export function createChaseCamera(camera: PerspectiveCamera, yaw: number): Chase
       if (!init) target.copy(tmp);
       else target.lerp(tmp, 1 - Math.exp(-dt * 3.5));
       if (!input.dragging && (input.idle += dt) > 3) {
-        input.orbitYaw *= Math.exp(-dt * 0.8);
+        input.orbitYaw = wrap(input.orbitYaw) * Math.exp(-dt * 0.8); // shortest way back, not unwinding full turns
         input.orbitPitch += (DEFAULT_PITCH - input.orbitPitch) * (1 - Math.exp(-dt * 0.8));
       }
       input.orbitPitch = clamp(input.orbitPitch, 0.05, 1.3);
