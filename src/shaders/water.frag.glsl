@@ -1,4 +1,4 @@
-uniform vec4 uWake[32]; uniform vec2 uOceanC,uRes,uNF,uNoiseOff; uniform sampler2D tUnder,tDepth;  // uNoiseOff: origin mod 16384 (see noise.glsl)
+uniform vec4 uWake[32]; uniform vec2 uOceanC,uBoatC,uRes,uNF,uNoiseOff; uniform sampler2D tUnder,tDepth;  // uNoiseOff: origin mod 16384 (see noise.glsl)
 uniform float uUnder; uniform float uTransp,uScatter,uSparkle,uCrest,uFacets,uRefr;
 varying vec3 vW; varying vec2 vB; varying float vH; varying float vJ; varying vec3 vNs; varying float vCalm;
 const vec3 DEEP=vec3(0.05,0.24,0.42), SHAL=vec3(0.16,0.62,0.68), CLEAR=vec3(0.42,0.88,0.80), FOAM=vec3(0.95,0.98,1.0), TEAL=vec3(0.55,0.92,0.88);
@@ -110,7 +110,8 @@ void main(){
   // shoreline / hull intersection: a thin solid lip plus one sparse lace ring that rolls in; kept narrow so gentle shelves don't turn white
   float sh=clamp(1.0-th0/0.35,0.0,1.0);
   float ring=step(0.75,sin(th0*14.0-uTime*1.2));
-  foam=max(foam,step(th0,0.35)*step(tex,sh*(0.15+0.35*ring))+step(th0,0.06));
+  float notHull=step(3.0,length(vW.xz-uBoatC));                            // no shore foam outlining the boat's hull
+  foam=max(foam,(step(th0,0.35)*step(tex,sh*(0.15+0.35*ring))+step(th0,0.06))*notHull);
   vec3 foamCol=FOAM;
   float wz=0.0;                                                             // wake: 3 core, 2 edge ring, 1 outer
   float dWarp=(fbm3(nb*0.55+vec2(uTime*0.04,-uTime*0.03))-0.5)*1.4;          // bends the distance field so blobs aren't circles

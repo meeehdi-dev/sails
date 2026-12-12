@@ -34,7 +34,8 @@ export interface Ocean {
 
 export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
   const wake = new Float32Array(WAKE_N * 4);
-  const oceanC = new Vector2();
+  const oceanC = new Vector2(),
+    boatC = new Vector2();
   const uUnder = { value: 1 };
   const uCalmN = { value: 0 };
   let segments = SEGMENTS,
@@ -51,6 +52,7 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
         uCalmN,
         uWake: { value: wake },
         uOceanC: { value: oceanC },
+        uBoatC: { value: boatC },
         tUnder: { value: underRT.texture },
         tDepth: { value: underRT.depthTexture },
         uNF: { value: new Vector2(NEAR, FAR) },
@@ -93,6 +95,7 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
       uCalmN.value = n;
     },
     follow(x, z) {
+      boatC.set(x, z);
       mesh.position.set(Math.round(x / step) * step, 0, Math.round(z / step) * step);
       oceanC.set(mesh.position.x, mesh.position.z);
       seabed.position.set(mesh.position.x, 0, mesh.position.z);

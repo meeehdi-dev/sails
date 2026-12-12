@@ -61,6 +61,8 @@ const OUTLINE: Record<PropName, number> = {
   dock: 0.06,
 };
 const ROCK_SCALE = 0.7;
+/** The dock GLB's deck top is ~1.88 m above its origin: sink it so the deck sits ~35 cm above calm water. */
+const DOCK_Y = -1.53;
 const _m = new Matrix4(),
   _q = new Quaternion(),
   _p = new Vector3(),
@@ -289,7 +291,7 @@ export function createIslands(
       });
       for (const p of decor.rocks) push(p.variant ? 'rock-b' : 'rock-a', p.x, p.y, p.z, p.yaw, p.scale * ROCK_SCALE);
       if (decor.cliff) push('cliff', decor.cliff.x, 0.2, decor.cliff.z, decor.cliff.yaw, decor.cliff.scale);
-      if (decor.dock) push('dock', decor.dock.x, 0.3, decor.dock.z, decor.dock.yaw, 1);
+      if (decor.dock) push('dock', decor.dock.x, DOCK_Y, decor.dock.z, decor.dock.yaw, 1);
     }
     for (const n of PROPS) {
       const l = lists.get(n)!,
