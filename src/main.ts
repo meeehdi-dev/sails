@@ -30,6 +30,7 @@ import { createRenderer } from './render/renderer.ts';
 import { createZoo } from './render/zoo.ts';
 import { createAutosave, loadSave, writeSave } from './save.ts';
 import type { Settings } from './settings.ts';
+import { createRain } from './sky/rain.ts';
 import { createSky } from './sky/sky.ts';
 import { createWindTrails } from './sky/trails.ts';
 import { setWindSeed, windAt, windWeather, windBase, type Wind } from './world/wind.ts';
@@ -92,6 +93,7 @@ r.sunShadow = params.sunShadow;
 r.lampShadow = params.lampShadow;
 const sky = createSky(r.scene);
 const trails = createWindTrails(r.scene);
+const rain = createRain(r.scene);
 const wind: Wind = { x: 0, z: 0, strength: 0 };
 const seedWind = (): void => {
   setWindSeed(seed);
@@ -141,6 +143,7 @@ function applySettings(s: Settings): void {
   r.setDprCap(s.dprCap);
   r.setQuality(q);
   trails.setQuality(q);
+  rain.setQuality(q);
   r.shadows = params.shadows ?? q !== 'low';
   ocean.setQuality(q);
   islands.setQuality(q);
@@ -395,6 +398,7 @@ function frame(now: number): void {
   if (live) wildlife?.update(dt, T, boat, clock.hour, origin, params.quality ?? settings.quality);
   zoo?.update(T, dt, r.camera, boat.x - ox, boat.z - oz, ox, oz);
   sky.dome.position.copy(r.camera.position);
+  rain.update(r.camera, weather, wind, world.worldSec, seed);
 
   // audio: LOCAL coordinates for both listener and sources
   const a = audioState;

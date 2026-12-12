@@ -1,5 +1,5 @@
 // Fragment-stage helpers: toon bands, lamp pool, fog.
-uniform vec3 uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbient,uZenith,uFogColor,uLampPos,uLampCol; uniform float uTime,uFogDens;
+uniform vec3 uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbient,uZenith,uFogColor,uLampPos,uLampCol; uniform float uTime,uFogDens,uRain,uWet;
 float tb(float x){ return 0.55*step(0.02,x)+0.45*step(0.5,x); }
 // Lamp pool: smooth window to 0 at LAMP_R, soft core (no hotspot under the bulb), soft-wrapped N.L. lampWin is also used by the water's scatter band.
 const float LAMP_R=38.0;

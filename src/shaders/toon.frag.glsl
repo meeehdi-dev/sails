@@ -20,5 +20,16 @@ void main(){
 #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)
   base*=vColor.rgb;
 #endif
-  gl_FragColor=vec4(applyFog(base*lit+uEmissive,vW,uFogMul),1.0);
+  vec3 col=base*lit+uEmissive;
+  // wet sheen: upward faces (decks, sand) above the sea darken a little and mirror the sky in toon bands, plus a sun/moon glint band.
+  // y < 40 covers the islands (~28 m) and keeps it off the clouds (60+ m) (same material).
+  if(uWet>0.01 && n.y>0.7 && vW.y>0.05 && vW.y<40.0){
+    vec3 V=normalize(cameraPosition-vW), R=reflect(-V,n);
+    float fr=pow(1.0-max(dot(n,V),0.0),3.0), k=uWet*smoothstep(0.7,0.9,n.y);
+    vec3 skyc=mix(uFogColor,uZenith,step(0.12,R.y)*0.5+step(0.45,R.y)*0.5);
+    col*=1.0-0.15*k;
+    col=mix(col,skyc*0.9,(step(0.15,fr)+step(0.4,fr)+step(0.7,fr))/3.0*0.4*k);
+    col+=(uSunCol*sh.x*step(0.965,dot(R,uSunDir))+uMoonCol*sh.y*step(0.965,dot(R,uMoonDir)))*0.6*k;
+  }
+  gl_FragColor=vec4(applyFog(col,vW,uFogMul),1.0);
 }

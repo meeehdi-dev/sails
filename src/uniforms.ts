@@ -29,6 +29,13 @@ export interface SharedUniforms {
   uCrest: U<number>;
   uFacets: U<number>;
   uRefr: U<number>;
+  /** 0..1 precipitation (rain + half drizzle): streaks, water ripples. */
+  uRain: U<number>;
+  /** 0..1 wet surfaces (deck sheen). */
+  uWet: U<number>;
+  /** Distant lightning: horizon glow level 0..1 and its azimuth (rad, atan(x, z)). */
+  uFlash: U<number>;
+  uFlashAz: U<number>;
   /** Directional shadow (see render/renderer.ts): depth map of the casters seen from the shadow light. */
   uShadowMap: U<Texture | null>;
   /** local (world) -> shadow clip space. */
@@ -75,6 +82,10 @@ export const G: SharedUniforms = {
   uCrest: { value: 1 },
   uFacets: { value: 0.6 },
   uRefr: { value: 0.5 },
+  uRain: { value: 0 },
+  uWet: { value: 0 },
+  uFlash: { value: 0 },
+  uFlashAz: { value: 0 },
   uShadowMap: { value: null },
   uShadowMatrix: { value: new Matrix4() },
   uShadowDir: { value: new Vector3(0, 1, 0) },

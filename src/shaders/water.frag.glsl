@@ -12,6 +12,20 @@ float glitter(vec2 b,float px,float dens){  // b: LOCAL coords (precision), co: 
   float on=step(fract(uTime*0.6+hash(c+1.3)),0.2+0.45*dens);                    // denser path = longer on-time
   return star*on*step(hash(c),dens);
 }
+// Rain ripples: one ring per cell (two grids) at a random spot, expanding and fading; hard-edged like the foam. p: noise coords.
+// uTime*0.55 is an integer per 3600 s, so the cycle doesn't jump when uTime wraps.
+float ripples(vec2 p,float px){
+  float s=0.0;
+  for(int L=0;L<2;L++){
+    float cell=L==0?1.3:2.1;
+    vec2 g=p/cell, c=floor(g)+float(L)*23.0, f=fract(g);
+    float on=step(hash(c),uRain*0.3);
+    float t=fract(uTime*0.55+hash(c+3.1));
+    float d=length(f-(0.3+0.4*h22(c+7.7)))*cell, r=t*0.3*cell, w=max(0.02,px)*(1.0-0.4*t);
+    s=max(s,on*step(t,0.8)*max(step(abs(d-r),w),step(abs(d-r*0.55),w*0.8)*step(0.2,t)));
+  }
+  return s;
+}
 // foam mask in 0..1: foam shows where tex < amount. Warped fbm clumps + round bubbles (voronoi F1, low at cell centres),
 // so low amounts give scattered rounded specks and high amounts fill in, leaving round holes; no thin cell-edge lines.
 float foamTex(vec2 p){
@@ -141,6 +155,12 @@ void main(){
   if(wz>0.0){ foam=1.0; foamCol=wz==1.0?TEAL:FOAM; }
   // foam is lit without the facing term so back-lit crests stay white instead of going muddy
   col=mix(col,foamCol*(uAmbient+uSunCol*0.85+uMoonCol*0.7+lamp)*0.85,foam);
+
+  // rain ripples (not on low quality, which has no under pass)
+  if(uRain>0.01 && uUnder>0.5){
+    float rd=length(cameraPosition-vW);
+    col=mix(col,FOAM*(uAmbient+uSunCol*0.5+uMoonCol*0.4)*0.85,ripples(nb,pxw)*0.42*(1.0-smoothstep(25.0,60.0,rd)));
+  }
 
   // fog + hide the plane edge
   float f=1.0-exp(-pow(length(cameraPosition-vW)*uFogDens,2.0));

@@ -1,4 +1,4 @@
-uniform vec3 uZenith,uFogColor,uSunDir,uMoonDir; uniform float uStars,uTime,uMoonPhase; varying vec3 vDir;
+uniform vec3 uZenith,uFogColor,uSunDir,uMoonDir; uniform float uStars,uTime,uMoonPhase,uFlash,uFlashAz; varying vec3 vDir;
 float h3(vec3 p){ p=fract(p*0.3183099+vec3(0.1,0.2,0.3)); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 void main(){
   vec3 d=normalize(vDir); float y=d.y;
@@ -26,5 +26,10 @@ void main(){
   float th=6.2831853*uMoonPhase;
   float lit=smoothstep(-0.04,0.04,dot(n,vec3(sin(th),0.0,-cos(th))));
   c=mix(c,mix(mix(c,mc,0.08),mc,lit),up*disc);
+  // distant lightning: a faint cold glow hugging the horizon around one bearing
+  if(uFlash>0.0){
+    float da=abs(mod(atan(d.x,d.z)-uFlashAz+3.14159265,6.2831853)-3.14159265);
+    c+=vec3(0.7,0.8,1.0)*uFlash*exp(-da*da*2.5)*exp(-max(y,0.0)*8.0)*smoothstep(-0.05,0.0,y);
+  }
   gl_FragColor=vec4(c,1.0);
 }
