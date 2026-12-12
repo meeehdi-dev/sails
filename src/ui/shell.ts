@@ -57,13 +57,19 @@ export interface Shell {
 const HINT_TEXT = 'W/S throttle · A/D steer · drag to look · scroll to zoom · L lamp · Esc pause';
 const HINT_MS = 8000;
 
-const KIND_TITLES: readonly [Credit['kind'], string][] = [['music', 'Music'], ['model', 'Models'], ['sound', 'Sounds']];
+const KIND_TITLES: readonly [Credit['kind'], string][] = [
+  ['music', 'Music'],
+  ['model', 'Models'],
+  ['sound', 'Sounds'],
+];
 
 /** The long pipeline notes in credits.json, boiled down to what a player would care about. */
 function briefChanges(c: Credit): string[] {
   const m = c.modified.toLowerCase();
   const out: string[] = [];
-  const add = (re: RegExp, word: string): void => { if (re.test(m)) out.push(word); };
+  const add = (re: RegExp, word: string): void => {
+    if (re.test(m)) out.push(word);
+  };
   add(/trimmed/, 'trimmed');
   add(/slices/, 'cut into slices');
   add(/loop/, 'looped');
@@ -86,8 +92,11 @@ function creditGroups(): { title: string; items: { c: Credit; changes: string[] 
       if (prev) prev.changes = [...new Set([...prev.changes, ...changes])];
       else bySource.set(c.sourceUrl, { c, changes });
     }
-    const items = [...bySource.values()].sort((a, b) =>
-      a.c.author.localeCompare(b.c.author, 'en', { sensitivity: 'base' }) || a.c.title.localeCompare(b.c.title, 'en', { sensitivity: 'base' }));
+    const items = [...bySource.values()].sort(
+      (a, b) =>
+        a.c.author.localeCompare(b.c.author, 'en', { sensitivity: 'base' }) ||
+        a.c.title.localeCompare(b.c.title, 'en', { sensitivity: 'base' }),
+    );
     return { title, items };
   }).filter((g) => g.items.length > 0);
 }
@@ -108,7 +117,10 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 function button(label: string, cls: string, onClick: () => void): HTMLButtonElement {
   const b = el('button', `sh-btn ${cls}`, label);
   b.type = 'button';
-  b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onClick();
+  });
   return b;
 }
 
@@ -122,7 +134,10 @@ export function createShell(opts: ShellOptions): Shell {
   const root = el('div', 'sh');
   const mkLayer = (cls: string, label?: string): HTMLElement => {
     const l = el('div', `sh-layer ${cls}`);
-    if (label) { l.setAttribute('role', 'dialog'); l.setAttribute('aria-label', label); }
+    if (label) {
+      l.setAttribute('role', 'dialog');
+      l.setAttribute('aria-label', label);
+    }
     root.appendChild(l);
     return l;
   };
@@ -181,17 +196,41 @@ export function createShell(opts: ShellOptions): Shell {
   const scol = el('div', 'sh-col');
   scol.appendChild(el('h2', undefined, 'settings'));
   const emit = (): void => opts.onSettingsChange(sanitizeSettings(settings));
-  const boatSeg = (): HTMLElement => seg('boat', 'Boat', BOATS.map((b) => b.id), BOATS.map((b) => b.name), settings.boat, (v) => { settings.boat = v; renderBoat(); });
+  const boatSeg = (): HTMLElement =>
+    seg(
+      'boat',
+      'Boat',
+      BOATS.map((b) => b.id),
+      BOATS.map((b) => b.name),
+      settings.boat,
+      (v) => {
+        settings.boat = v;
+        renderBoat();
+      },
+    );
 
-  const seg = (name: string, label: string, values: readonly (string | number)[], names: string[], cur: string | number, set: (v: string) => void): HTMLElement => {
+  const seg = (
+    name: string,
+    label: string,
+    values: readonly (string | number)[],
+    names: string[],
+    cur: string | number,
+    set: (v: string) => void,
+  ): HTMLElement => {
     const f = el('fieldset', 'sh-field');
     f.appendChild(el('legend', undefined, label));
     const g = el('div', 'sh-seg');
     values.forEach((v, i) => {
       const l = el('label');
       const r = el('input');
-      r.type = 'radio'; r.name = name; r.value = String(v); r.checked = v === cur;
-      r.addEventListener('change', () => { set(r.value); emit(); });
+      r.type = 'radio';
+      r.name = name;
+      r.value = String(v);
+      r.checked = v === cur;
+      r.addEventListener('change', () => {
+        set(r.value);
+        emit();
+      });
       l.append(r, document.createTextNode(names[i] ?? String(v)));
       g.appendChild(l);
     });
@@ -203,8 +242,16 @@ export function createShell(opts: ShellOptions): Shell {
     const l = el('label', 't', label);
     l.htmlFor = id;
     const r = el('input');
-    r.type = 'range'; r.id = id; r.min = '0'; r.max = '1'; r.step = '0.05'; r.value = String(settings.volume[key]);
-    r.addEventListener('input', () => { settings.volume[key] = Number(r.value); emit(); });
+    r.type = 'range';
+    r.id = id;
+    r.min = '0';
+    r.max = '1';
+    r.step = '0.05';
+    r.value = String(settings.volume[key]);
+    r.addEventListener('input', () => {
+      settings.volume[key] = Number(r.value);
+      emit();
+    });
     f.append(l, r);
     return f;
   };
@@ -212,15 +259,24 @@ export function createShell(opts: ShellOptions): Shell {
   const hintsLabel = el('label', 't', 'Control hints');
   hintsLabel.htmlFor = 'sh-hints';
   const hintsBox = el('input');
-  hintsBox.type = 'checkbox'; hintsBox.id = 'sh-hints'; hintsBox.checked = settings.showHints;
-  hintsBox.addEventListener('change', () => { settings.showHints = hintsBox.checked; emit(); });
+  hintsBox.type = 'checkbox';
+  hintsBox.id = 'sh-hints';
+  hintsBox.checked = settings.showHints;
+  hintsBox.addEventListener('change', () => {
+    settings.showHints = hintsBox.checked;
+    emit();
+  });
   hintsField.append(hintsLabel, hintsBox);
 
   const boatField = boatSeg();
   scol.append(
     boatField,
-    seg('q', 'Quality', QUALITIES, ['Low', 'Medium', 'High'], settings.quality, (v) => { settings.quality = sanitizeSettings({ quality: v }).quality; }),
-    seg('dpr', 'Sharpness cap', DPR_CAPS, ['1×', '1.5×', '2×'], settings.dprCap, (v) => { settings.dprCap = Number(v); }),
+    seg('q', 'Quality', QUALITIES, ['Low', 'Medium', 'High'], settings.quality, (v) => {
+      settings.quality = sanitizeSettings({ quality: v }).quality;
+    }),
+    seg('dpr', 'Sharpness cap', DPR_CAPS, ['1×', '1.5×', '2×'], settings.dprCap, (v) => {
+      settings.dprCap = Number(v);
+    }),
     slider('sh-vm', 'Master volume', 'master'),
     slider('sh-va', 'Ambience', 'ambience'),
     slider('sh-vs', 'Effects', 'sfx'),
@@ -318,7 +374,9 @@ export function createShell(opts: ShellOptions): Shell {
   }
   function renderBoat(): void {
     boatName.textContent = boatEntry(settings.boat).name;
-    boatField.querySelectorAll('input').forEach((i) => { i.checked = i.value === settings.boat; });
+    boatField.querySelectorAll('input').forEach((i) => {
+      i.checked = i.value === settings.boat;
+    });
   }
   function renderSeed(): void {
     seedBtn.textContent = `Sea ${opts.getSeed()} · copy`;
@@ -333,7 +391,16 @@ export function createShell(opts: ShellOptions): Shell {
     panel.classList.toggle('on', next === 'settings');
     creditsLayer.classList.toggle('on', next === 'credits');
     if (next === 'paused') renderSeed();
-    const focus = next === 'title' ? startBtn : next === 'paused' ? resumeBtn : next === 'settings' ? backBtn : next === 'credits' ? creditsScroll : null;
+    const focus =
+      next === 'title'
+        ? startBtn
+        : next === 'paused'
+          ? resumeBtn
+          : next === 'settings'
+            ? backBtn
+            : next === 'credits'
+              ? creditsScroll
+              : null;
     // Wait a frame: hidden layers become focusable only once visible.
     if (focusOverride ?? focus) requestAnimationFrame(() => (focusOverride ?? focus)!.focus({ preventScroll: true }));
     else (document.activeElement as HTMLElement | null)?.blur();
@@ -346,7 +413,8 @@ export function createShell(opts: ShellOptions): Shell {
   }
   function start(newSea: boolean): void {
     if (state !== 'title') return;
-    if (newSea) opts.onNewSea(); else opts.onStart();
+    if (newSea) opts.onNewSea();
+    else opts.onStart();
     hasSave = true;
     go('playing');
     showHints();
@@ -396,11 +464,26 @@ export function createShell(opts: ShellOptions): Shell {
       go('title');
       if (new URLSearchParams(location.search).has('credits')) openCredits('title'); // dev: open on load
     },
-    begin() { this.ready(); start(false); },
-    sceneClick() { start(false); },
-    get state() { return state; },
-    get atTitle() { return state === 'title' || (state === 'settings' && settingsFrom === 'title') || (state === 'credits' && creditsFrom === 'title'); },
-    setSeed() { if (state === 'paused') renderSeed(); },
+    begin() {
+      this.ready();
+      start(false);
+    },
+    sceneClick() {
+      start(false);
+    },
+    get state() {
+      return state;
+    },
+    get atTitle() {
+      return (
+        state === 'title' ||
+        (state === 'settings' && settingsFrom === 'title') ||
+        (state === 'credits' && creditsFrom === 'title')
+      );
+    },
+    setSeed() {
+      if (state === 'paused') renderSeed();
+    },
     destroy() {
       removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', onVis);

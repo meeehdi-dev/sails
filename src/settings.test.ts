@@ -7,10 +7,21 @@ test('junk gives defaults', () => {
   for (const j of [null, undefined, 5, 'x', [], {}]) assert.deepEqual(sanitizeSettings(j), DEFAULT_SETTINGS);
 });
 test('clamps and ignores bad fields', () => {
-  const s = sanitizeSettings({ quality: 'ultra', dprCap: 9, volume: { master: -1, ambience: NaN, sfx: 0.3 }, showHints: 'yes', invertOrbit: true });
+  const s = sanitizeSettings({
+    quality: 'ultra',
+    dprCap: 9,
+    volume: { master: -1, ambience: NaN, sfx: 0.3 },
+    showHints: 'yes',
+    invertOrbit: true,
+  });
   assert.equal(s.quality, DEFAULT_SETTINGS.quality);
   assert.equal(s.dprCap, 2);
-  assert.deepEqual(s.volume, { master: 0, ambience: DEFAULT_SETTINGS.volume.ambience, sfx: 0.3, music: DEFAULT_SETTINGS.volume.music });
+  assert.deepEqual(s.volume, {
+    master: 0,
+    ambience: DEFAULT_SETTINGS.volume.ambience,
+    sfx: 0.3,
+    music: DEFAULT_SETTINGS.volume.music,
+  });
   assert.equal(s.showHints, true);
   assert.equal(s.invertOrbit, true);
 });

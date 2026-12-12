@@ -22,10 +22,18 @@ export function convexHull(pts: readonly P2[]): P2[] {
 export function insetConvex(poly: readonly P2[], d: number): P2[] {
   const n = poly.length;
   return poly.map((v, i) => {
-    const a = poly[(i + n - 1) % n]!, b = poly[(i + 1) % n]!;
+    const a = poly[(i + n - 1) % n]!,
+      b = poly[(i + 1) % n]!;
     // CCW: the inward normal of an edge (dx, dz) is (-dz, dx)
-    const norm = (p: P2, q: P2): P2 => { const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; };
-    const n1 = norm(a, v), n2 = norm(v, b), k = d / Math.max(1 + n1[0] * n2[0] + n1[1] * n2[1], 0.2);
+    const norm = (p: P2, q: P2): P2 => {
+      const dx = q[0] - p[0],
+        dz = q[1] - p[1],
+        l = Math.hypot(dx, dz) || 1;
+      return [-dz / l, dx / l];
+    };
+    const n1 = norm(a, v),
+      n2 = norm(v, b),
+      k = d / Math.max(1 + n1[0] * n2[0] + n1[1] * n2[1], 0.2);
     return [v[0] + (n1[0] + n2[0]) * k, v[1] + (n1[1] + n2[1]) * k] as P2;
   });
 }

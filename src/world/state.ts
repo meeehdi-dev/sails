@@ -1,8 +1,17 @@
 // PURE world state types shared by the sim, save and load code.
-export interface Point { x: number; z: number }
+export interface Point {
+  x: number;
+  z: number;
+}
 
 /** Everything needed to restore a session: the world is a pure function of the seed. */
-export interface WorldSnapshot { seed: number; x: number; z: number; yaw: number; hour: number }
+export interface WorldSnapshot {
+  seed: number;
+  x: number;
+  z: number;
+  yaw: number;
+  hour: number;
+}
 
 export interface WorldState {
   seed: number;
@@ -16,10 +25,13 @@ export const WORLD_SPAWN: Point = { x: 0, z: 0 };
 export interface NearestIsland {
   /** Distance to the shoreline (centre distance minus the radius), >= 0. */
   dist: number;
-  shoreX: number; shoreZ: number;
-  centerX: number; centerZ: number;
+  shoreX: number;
+  shoreZ: number;
+  centerX: number;
+  centerZ: number;
   radius: number;
   hasTrees: boolean;
   /** Centroid of the palms (the centre when there are none). */
-  treesX: number; treesZ: number;
+  treesX: number;
+  treesZ: number;
 }

@@ -8,7 +8,9 @@ export interface Session {
 }
 
 let bound: Session | null = null;
-export const bindSession = (s: Session): void => { bound = s; };
+export const bindSession = (s: Session): void => {
+  bound = s;
+};
 export function getSnapshot(): WorldSnapshot {
   if (!bound) throw new Error('session not ready');
   return bound.getSnapshot();

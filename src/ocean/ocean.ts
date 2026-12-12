@@ -1,4 +1,12 @@
-import { Mesh, NotEqualStencilFunc, PlaneGeometry, ShaderMaterial, Vector2, type Scene, type WebGLRenderTarget } from 'three';
+import {
+  Mesh,
+  NotEqualStencilFunc,
+  PlaneGeometry,
+  ShaderMaterial,
+  Vector2,
+  type Scene,
+  type WebGLRenderTarget,
+} from 'three';
 import { OCEAN_ORDER } from '../boat/model.ts';
 import { toonMat } from '../render/toon.ts';
 import { NEAR, FAR } from '../render/renderer.ts';
@@ -8,7 +16,8 @@ import { G } from '../uniforms.ts';
 import { CALM_L, WA, WB, WP } from './waves.ts';
 import { WAKE_N } from './wake.ts';
 
-const SIZE = 400, SEGMENTS = 200;
+const SIZE = 400,
+  SEGMENTS = 200;
 
 export interface Ocean {
   mesh: Mesh;
@@ -28,18 +37,31 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
   const oceanC = new Vector2();
   const uUnder = { value: 1 };
   const uCalmN = { value: 0 };
-  let segments = SEGMENTS, step = SIZE / segments;
+  let segments = SEGMENTS,
+    step = SIZE / segments;
   const mesh = new Mesh(
     new PlaneGeometry(SIZE, SIZE, SEGMENTS, SEGMENTS).rotateX(-Math.PI / 2),
     new ShaderMaterial({
       uniforms: {
-        ...G, uWA: { value: WA }, uWB: { value: WB }, uWP: { value: WP }, uCalm: { value: CALM_L }, uCalmN, uWake: { value: wake }, uOceanC: { value: oceanC },
-        tUnder: { value: underRT.texture }, tDepth: { value: underRT.depthTexture },
-        uNF: { value: new Vector2(NEAR, FAR) }, uUnder,
+        ...G,
+        uWA: { value: WA },
+        uWB: { value: WB },
+        uWP: { value: WP },
+        uCalm: { value: CALM_L },
+        uCalmN,
+        uWake: { value: wake },
+        uOceanC: { value: oceanC },
+        tUnder: { value: underRT.texture },
+        tDepth: { value: underRT.depthTexture },
+        uNF: { value: new Vector2(NEAR, FAR) },
+        uUnder,
       },
-      vertexShader: WATER_V, fragmentShader: WATER_F,
+      vertexShader: WATER_V,
+      fragmentShader: WATER_F,
       // skip pixels the boat's water mask stenciled (hull interior); keep ops = no stencil writes
-      stencilWrite: true, stencilRef: 1, stencilFunc: NotEqualStencilFunc,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: NotEqualStencilFunc,
     }),
   );
   mesh.frustumCulled = false;
@@ -47,21 +69,29 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
   scene.add(mesh);
 
   // Sandy seabed that follows the boat (open water floor at y=-9).
-  const seabed = new Mesh(new PlaneGeometry(420, 420).rotateX(-Math.PI / 2).translate(0, -9, 0), toonMat(0xe0cc92, { caus: 1 }));
+  const seabed = new Mesh(
+    new PlaneGeometry(420, 420).rotateX(-Math.PI / 2).translate(0, -9, 0),
+    toonMat(0xe0cc92, { caus: 1 }),
+  );
   seabed.frustumCulled = false;
   scene.add(seabed);
 
   return {
-    mesh, seabed, wake,
+    mesh,
+    seabed,
+    wake,
     setQuality(q) {
       uUnder.value = q === 'low' ? 0 : 1;
       const n = q === 'low' ? SEGMENTS / 2 : SEGMENTS;
       if (n === segments) return;
       mesh.geometry.dispose();
       mesh.geometry = new PlaneGeometry(SIZE, SIZE, n, n).rotateX(-Math.PI / 2);
-      segments = n; step = SIZE / n; // step still divides the origin rebase
+      segments = n;
+      step = SIZE / n; // step still divides the origin rebase
     },
-    setCalmCount(n) { uCalmN.value = n; },
+    setCalmCount(n) {
+      uCalmN.value = n;
+    },
     follow(x, z) {
       mesh.position.set(Math.round(x / step) * step, 0, Math.round(z / step) * step);
       oceanC.set(mesh.position.x, mesh.position.z);

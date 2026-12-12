@@ -21,13 +21,24 @@ export interface Input {
   poll(): void;
 }
 
-const MIN_PITCH = 0.05, MAX_PITCH = 1.3;
+const MIN_PITCH = 0.05,
+  MAX_PITCH = 1.3;
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 export const DEFAULT_PITCH = 0.3;
 
 export function createInput(canvas: HTMLElement, initialPitch: number): Input {
   const input: Input = {
-    throttle: 0, steer: 0, orbitYaw: 0, orbitPitch: initialPitch, camDist: 11, dragging: false, idle: 0, lampOn: true, enabled: true, cameraEnabled: true, dragDist: 0,
+    throttle: 0,
+    steer: 0,
+    orbitYaw: 0,
+    orbitPitch: initialPitch,
+    camDist: 11,
+    dragging: false,
+    idle: 0,
+    lampOn: true,
+    enabled: true,
+    cameraEnabled: true,
+    dragDist: 0,
     poll: () => {
       const has = (a: string, b: string): number => (keys.has(a) || keys.has(b) ? 1 : 0);
       input.throttle = has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown');
@@ -54,7 +65,10 @@ export function createInput(canvas: HTMLElement, initialPitch: number): Input {
     input.dragging = true;
     canvas.setPointerCapture(e.pointerId);
   });
-  canvas.addEventListener('pointerup', () => { input.dragging = false; input.idle = 0; });
+  canvas.addEventListener('pointerup', () => {
+    input.dragging = false;
+    input.idle = 0;
+  });
   canvas.addEventListener('pointermove', (e) => {
     if (!input.cameraEnabled || !input.dragging) return;
     input.dragDist += Math.abs(e.movementX) + Math.abs(e.movementY);
@@ -62,11 +76,15 @@ export function createInput(canvas: HTMLElement, initialPitch: number): Input {
     input.orbitPitch = clamp(input.orbitPitch + e.movementY * 0.005, MIN_PITCH, MAX_PITCH);
     input.idle = 0;
   });
-  canvas.addEventListener('wheel', (e) => {
-    if (!input.cameraEnabled) return;
-    input.camDist = clamp(input.camDist * (1 + e.deltaY * 0.001), 5, 30);
-    e.preventDefault();
-  }, { passive: false });
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (!input.cameraEnabled) return;
+      input.camDist = clamp(input.camDist * (1 + e.deltaY * 0.001), 5, 30);
+      e.preventDefault();
+    },
+    { passive: false },
+  );
 
   return input;
 }

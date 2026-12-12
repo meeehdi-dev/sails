@@ -55,7 +55,11 @@ export function writeSave(data: SaveData, storage: Storage = localStorage): bool
   }
 }
 
-export interface Autosave { start(): void; stop(): void; flush(): void }
+export interface Autosave {
+  start(): void;
+  stop(): void;
+  flush(): void;
+}
 
 /** Saves every `intervalMs`, on pagehide and when the tab hides. A null world keeps the previous saved world. */
 export function createAutosave(

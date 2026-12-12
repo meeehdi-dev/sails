@@ -1,6 +1,22 @@
 import {
-  AnimationMixer, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh,
-  Object3D, ShaderMaterial, SkinnedMesh, Vector3, type AnimationClip, type Material,
+  AnimationMixer,
+  Box3,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  FrontSide,
+  Group,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  Object3D,
+  ShaderMaterial,
+  SkinnedMesh,
+  Vector3,
+  type AnimationClip,
+  type Material,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -16,8 +32,20 @@ export interface LoadedModel {
 }
 
 /** FLAP/WIGGLE parameters; anything omitted is derived from each mesh's geometry bounds (x span / z length). Lengths in geometry units. */
-export interface FlapOpts { freq?: number; amp?: number; halfSpan?: number; phase?: number }
-export interface WiggleOpts { freq?: number; amp?: number; k?: number; halfLen?: number; zCenter?: number; phase?: number }
+export interface FlapOpts {
+  freq?: number;
+  amp?: number;
+  halfSpan?: number;
+  phase?: number;
+}
+export interface WiggleOpts {
+  freq?: number;
+  amp?: number;
+  k?: number;
+  halfLen?: number;
+  zCenter?: number;
+  phase?: number;
+}
 export interface ModelOpts {
   /** Outline width in geometry units; omitted/0 = no outline. */
   outline?: number;
@@ -69,29 +97,42 @@ export function loadModel(url: string): Promise<LoadedModel> {
 /** Same vertex count/order as `src` (so skin weights and morph targets stay valid), with normals averaged over coincident positions. */
 function smoothedOutline(src: BufferGeometry): BufferGeometry {
   const g = new BufferGeometry();
-  for (const k of Object.keys(src.attributes)) if (k !== 'normal' && k !== 'uv' && k !== 'uv1' && k !== 'color') g.setAttribute(k, src.attributes[k]!);
+  for (const k of Object.keys(src.attributes))
+    if (k !== 'normal' && k !== 'uv' && k !== 'uv1' && k !== 'color') g.setAttribute(k, src.attributes[k]!);
   if (src.index) g.setIndex(src.index);
   if (src.morphAttributes['position']) g.morphAttributes['position'] = src.morphAttributes['position'];
   g.morphTargetsRelative = src.morphTargetsRelative;
   const pos = src.getAttribute('position');
   let nor = src.getAttribute('normal');
-  if (!nor) { const t = src.clone(); t.computeVertexNormals(); nor = t.getAttribute('normal'); }
+  if (!nor) {
+    const t = src.clone();
+    t.computeVertexNormals();
+    nor = t.getAttribute('normal');
+  }
   const key = new Array<string>(pos.count);
-  for (let i = 0; i < pos.count; i++) key[i] = `${Math.round(pos.getX(i) * 1e3)},${Math.round(pos.getY(i) * 1e3)},${Math.round(pos.getZ(i) * 1e3)}`;
+  for (let i = 0; i < pos.count; i++)
+    key[i] = `${Math.round(pos.getX(i) * 1e3)},${Math.round(pos.getY(i) * 1e3)},${Math.round(pos.getZ(i) * 1e3)}`;
   const acc = new Map<string, Vector3>();
   for (let i = 0; i < pos.count; i++) {
     const v = acc.get(key[i]!) ?? acc.set(key[i]!, new Vector3()).get(key[i]!)!;
-    v.x += nor.getX(i); v.y += nor.getY(i); v.z += nor.getZ(i);
+    v.x += nor.getX(i);
+    v.y += nor.getY(i);
+    v.z += nor.getZ(i);
   }
   const out = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) acc.get(key[i]!)!.clone().normalize().toArray(out, i * 3);
+  for (let i = 0; i < pos.count; i++)
+    acc
+      .get(key[i]!)!
+      .clone()
+      .normalize()
+      .toArray(out, i * 3);
   g.setAttribute('normal', new BufferAttribute(out, 3));
   return g;
 }
 
 function outlineGeo(src: BufferGeometry): BufferGeometry {
   let g = outGeoCache.get(src);
-  if (!g) outGeoCache.set(src, g = smoothedOutline(src));
+  if (!g) outGeoCache.set(src, (g = smoothedOutline(src)));
   return g;
 }
 
@@ -101,19 +142,27 @@ function resolveFx(geo: BufferGeometry, o: ModelOpts): { flap?: FlapFx; wiggle?:
   geo.computeBoundingBox();
   const b = geo.boundingBox!;
   const flap = o.flap && {
-    freq: o.flap.freq ?? 7, amp: o.flap.amp ?? 0.35, phase: o.flap.phase ?? 0,
+    freq: o.flap.freq ?? 7,
+    amp: o.flap.amp ?? 0.35,
+    phase: o.flap.phase ?? 0,
     halfSpan: o.flap.halfSpan ?? Math.max(Math.abs(b.min.x), Math.abs(b.max.x), 1e-3),
   };
   const w = o.wiggle;
   const wiggle = w && {
-    freq: w.freq ?? 5, amp: w.amp ?? 0.12, k: w.k ?? 2 / Math.max((b.max.z - b.min.z) * 0.5, 1e-3), phase: w.phase ?? 0,
-    halfLen: w.halfLen ?? Math.max((b.max.z - b.min.z) * 0.5, 1e-3), zCenter: w.zCenter ?? (b.min.z + b.max.z) * 0.5,
+    freq: w.freq ?? 5,
+    amp: w.amp ?? 0.12,
+    k: w.k ?? 2 / Math.max((b.max.z - b.min.z) * 0.5, 1e-3),
+    phase: w.phase ?? 0,
+    halfLen: w.halfLen ?? Math.max((b.max.z - b.min.z) * 0.5, 1e-3),
+    zCenter: w.zCenter ?? (b.min.z + b.max.z) * 0.5,
   };
   return { flap, wiggle };
 }
 
 function srcColor(mesh: Mesh): number {
-  const m = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as Material & { color?: Color } | undefined;
+  const m = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as
+    | (Material & { color?: Color })
+    | undefined;
   return m?.color ? m.color.getHex() : 0xffffff;
 }
 
@@ -128,14 +177,14 @@ function toonFor(mesh: Mesh, o: ModelOpts, fx: { flap?: FlapFx; wiggle?: WiggleF
   const side = o.doubleSided || (o.sheet && underNode(mesh, o.sheet)) ? DoubleSide : FrontSide;
   const key = `${color}|${vc}|${side}|${JSON.stringify(fx)}`;
   let m = toonCache.get(key);
-  if (!m) toonCache.set(key, m = toonMat(color, { vertexColors: vc, side, ...fx }));
+  if (!m) toonCache.set(key, (m = toonMat(color, { vertexColors: vc, side, ...fx })));
   return m;
 }
 
 function outlineFor(width: number, toon: ShaderMaterial, fx: { flap?: FlapFx; wiggle?: WiggleFx }): ShaderMaterial {
   const key = `${width}|${JSON.stringify(fx)}`;
   let m = outCache.get(key);
-  if (!m) outCache.set(key, m = outlineMat(width, toon.uniforms['uFogMul']!, fx.flap, fx.wiggle));
+  if (!m) outCache.set(key, (m = outlineMat(width, toon.uniforms['uFogMul']!, fx.flap, fx.wiggle)));
   return m;
 }
 
@@ -143,7 +192,9 @@ function outlineFor(width: number, toon: ShaderMaterial, fx: { flap?: FlapFx; wi
 export function instantiate(model: LoadedModel, opts: ModelOpts = {}): Instance {
   const root = cloneSkinned(model.scene);
   const meshes: Mesh[] = [];
-  root.traverse((o) => { if (o instanceof Mesh) meshes.push(o); });
+  root.traverse((o) => {
+    if (o instanceof Mesh) meshes.push(o);
+  });
   for (const mesh of meshes) {
     const fx = resolveFx(mesh.geometry, opts);
     const toon = toonFor(mesh, opts, fx);
@@ -171,7 +222,8 @@ export function instantiate(model: LoadedModel, opts: ModelOpts = {}): Instance 
   let mixer: AnimationMixer | undefined;
   if (model.animations.length) mixer = new AnimationMixer(root);
   return {
-    root, mixer,
+    root,
+    mixer,
     play(name) {
       if (!mixer) return;
       const clip = name ? model.animations.find((c) => c.name === name) : model.animations[0];
@@ -184,7 +236,9 @@ export function instantiate(model: LoadedModel, opts: ModelOpts = {}): Instance 
 export function disposeInstance(inst: Instance): void {
   inst.mixer?.stopAllAction();
   inst.mixer?.uncacheRoot(inst.root);
-  inst.root.traverse((o) => { if (o instanceof SkinnedMesh) o.skeleton.dispose(); });
+  inst.root.traverse((o) => {
+    if (o instanceof SkinnedMesh) o.skeleton.dispose();
+  });
   inst.root.removeFromParent();
 }
 
@@ -198,7 +252,9 @@ export function createInstanced(model: LoadedModel, count: number, opts: ModelOp
   const phase = new Float32Array(count);
   const phaseAttr = new InstancedBufferAttribute(phase, 1);
   const sources: Mesh[] = [];
-  model.scene.traverse((o) => { if (o instanceof Mesh && !(o instanceof SkinnedMesh)) sources.push(o); });
+  model.scene.traverse((o) => {
+    if (o instanceof Mesh && !(o instanceof SkinnedMesh)) sources.push(o);
+  });
   const fxOn = !!(opts.flap || opts.wiggle);
   for (const src of sources) {
     const geo = src.geometry.clone().applyMatrix4(_m.copy(src.matrixWorld));
@@ -217,9 +273,13 @@ export function createInstanced(model: LoadedModel, count: number, opts: ModelOp
       ims.push(om);
     }
   }
-  for (const im of ims) { im.frustumCulled = false; root.add(im); }
+  for (const im of ims) {
+    im.frustumCulled = false;
+    root.add(im);
+  }
   return {
-    root, count,
+    root,
+    count,
     set(i, m, ph = 0) {
       for (const im of ims) im.setMatrixAt(i, m); // outline shares the buffer: second write is identical
       phase[i] = ph;
@@ -251,5 +311,6 @@ export function disposeModel(model: LoadedModel): void {
 export function disposeModelMaterials(): void {
   for (const m of toonCache.values()) m.dispose();
   for (const m of outCache.values()) m.dispose();
-  toonCache.clear(); outCache.clear();
+  toonCache.clear();
+  outCache.clear();
 }

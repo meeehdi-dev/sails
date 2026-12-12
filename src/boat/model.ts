@@ -1,4 +1,23 @@
-import { AlwaysStencilFunc, BackSide, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, ReplaceStencilOp, PointLight, Raycaster, ShaderMaterial, Vector3, type Object3D, type Scene } from 'three';
+import {
+  AlwaysStencilFunc,
+  BackSide,
+  BufferGeometry,
+  ConeGeometry,
+  CylinderGeometry,
+  DoubleSide,
+  Float32BufferAttribute,
+  Group,
+  IcosahedronGeometry,
+  Mesh,
+  MeshBasicMaterial,
+  ReplaceStencilOp,
+  PointLight,
+  Raycaster,
+  ShaderMaterial,
+  Vector3,
+  type Object3D,
+  type Scene,
+} from 'three';
 import { catalog } from '../assets/catalog.ts';
 import { disposeInstance, instantiate, loadModel, type Instance } from '../render/models.ts';
 import { addOutlined, markShadow, toonMat } from '../render/toon.ts';
@@ -12,15 +31,24 @@ const DARK = 0x6b4a2f;
 /** Layer of the water masks: the main pass enables it, the under pass doesn't (see render/renderer.ts). */
 export const MASK_LAYER = 1;
 /** Draw order of the masks: after the opaque scene (depth-tested against the hull), before the ocean (see ocean.ts). */
-export const MASK_ORDER = 1, OCEAN_ORDER = 2;
+export const MASK_ORDER = 1,
+  OCEAN_ORDER = 2;
 const maskMat = new MeshBasicMaterial({
-  colorWrite: false, depthWrite: false, depthTest: true, side: DoubleSide,
-  stencilWrite: true, stencilRef: 1, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp,
+  colorWrite: false,
+  depthWrite: false,
+  depthTest: true,
+  side: DoubleSide,
+  stencilWrite: true,
+  stencilRef: 1,
+  stencilFunc: AlwaysStencilFunc,
+  stencilZPass: ReplaceStencilOp,
 });
 
 /** Flat cap (boat space) over the hull interior at `y`, shrunk by `inset`; it stencils the ocean out of the hull. */
 function addWaterMask(holder: Group, pts: readonly P2[], y: number, inset = 0.04): Mesh {
-  const poly = insetConvex(convexHull(pts), inset), pos: number[] = [], idx: number[] = [];
+  const poly = insetConvex(convexHull(pts), inset),
+    pos: number[] = [],
+    idx: number[] = [];
   for (const [x, z] of poly) pos.push(x, y, z);
   for (let i = 1; i < poly.length - 1; i++) idx.push(0, i, i + 1);
   const g = new BufferGeometry();
@@ -60,8 +88,14 @@ export function addLantern(parent: Object3D, anchor: Vector3, footY = 0.41): Lan
   const { x, y, z } = anchor;
   const group = new Group();
   parent.add(group);
-  const bottom = footY - 0.06, top = y - 0.15; // the foot sinks a little into the deck
-  addOutlined(group, new CylinderGeometry(0.04, 0.05, top - bottom, 5).translate(x, (bottom + top) / 2, z), toonMat(DARK), 0.03);
+  const bottom = footY - 0.06,
+    top = y - 0.15; // the foot sinks a little into the deck
+  addOutlined(
+    group,
+    new CylinderGeometry(0.04, 0.05, top - bottom, 5).translate(x, (bottom + top) / 2, z),
+    toonMat(DARK),
+    0.03,
+  );
   const bulbMat = toonMat(0xffc060, { emissive: 0xffa040 });
   const bulb = addOutlined(group, new IcosahedronGeometry(0.17, 1).translate(x, y, z), bulbMat, 0.04);
   addOutlined(group, new ConeGeometry(0.22, 0.2, 6).translate(x, y + 0.25, z), toonMat(0x2a2a33), 0.03);
@@ -69,7 +103,8 @@ export function addLantern(parent: Object3D, anchor: Vector3, footY = 0.41): Lan
   bulb.add(light);
   light.position.set(x, y, z);
   return {
-    light, root: group,
+    light,
+    root: group,
     update(on, t, fade) {
       // Gentle flicker; feeds both the PointLight and the shader uniforms.
       light.intensity = on ? 1.1 * (1 + 0.04 * Math.sin(t * 11) + 0.03 * Math.sin(t * 17.3)) : 0;
@@ -105,17 +140,25 @@ function buildGlb(e: BoatEntry, inst: Instance): Current {
   holder.add(inst.root);
   // water mask: every vertex under the gunwale (the sail/mast/bowsprit above it are ignored), projected to the boat's XZ plane
   holder.updateMatrixWorld(true);
-  const gun = (e.gunwale ?? 0.4) + (e.y ?? 0), v = new Vector3(), pts: P2[] = [];
+  const gun = (e.gunwale ?? 0.4) + (e.y ?? 0),
+    v = new Vector3(),
+    pts: P2[] = [];
   inst.root.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     const p = o.geometry.getAttribute('position');
-    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (v.y <= gun) pts.push([v.x, v.z]); }
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+      if (v.y <= gun) pts.push([v.x, v.z]);
+    }
   });
   const mask = addWaterMask(holder, pts, gun);
-  const flutter = e.sail ? inst.root.getObjectByName('Sail') ?? undefined : undefined;
+  const flutter = e.sail ? (inst.root.getObjectByName('Sail') ?? undefined) : undefined;
   // lantern: the post foot rests on whatever the boat's top surface is under (x, z) (ray from just above the gunwale; outlines skipped)
-  const [lx, lz] = e.lamp ?? [-0.4, 1.9], solids: Mesh[] = [];
-  inst.root.traverse((o) => { if (o instanceof Mesh && (o.material as ShaderMaterial).side !== BackSide) solids.push(o); });
+  const [lx, lz] = e.lamp ?? [-0.4, 1.9],
+    solids: Mesh[] = [];
+  inst.root.traverse((o) => {
+    if (o instanceof Mesh && (o.material as ShaderMaterial).side !== BackSide) solids.push(o);
+  });
   const hit = new Raycaster(new Vector3(lx, gun + 1, lz), new Vector3(0, -1, 0)).intersectObjects(solids, false)[0];
   const footY = hit ? hit.point.y : gun;
   markShadow(holder, true);
@@ -129,8 +172,10 @@ export function createBoat(scene: Scene): BoatModel {
   const group = new Group();
   scene.add(group);
   let cur: Current | null = null;
-  let id = '', wanted = '';
-  let flutterPh = 0, lastT = 0; // integrated phase: sin(t * w(speed)) would jump by t*dw whenever the speed changes
+  let id = '',
+    wanted = '';
+  let flutterPh = 0,
+    lastT = 0; // integrated phase: sin(t * w(speed)) would jump by t*dw whenever the speed changes
 
   function swap(next: Current, nextId: string): void {
     const old = cur;
@@ -139,7 +184,8 @@ export function createBoat(scene: Scene): BoatModel {
     group.add(next.holder);
     if (!old) return;
     old.mask.geometry.dispose(); // (the shared mask material stays)
-    disposeInstance(old.inst); disposeTree(old.lantern.root); // GLB geometry/materials are cached: keep them
+    disposeInstance(old.inst);
+    disposeTree(old.lantern.root); // GLB geometry/materials are cached: keep them
     old.holder.removeFromParent();
   }
 
@@ -161,7 +207,8 @@ export function createBoat(scene: Scene): BoatModel {
     async setBoat(next) {
       wanted = isBoatId(next) ? next : DEFAULT_BOAT;
       if (wanted === id) return;
-      const e = boatEntry(wanted), key = catalog.models[e.model];
+      const e = boatEntry(wanted),
+        key = catalog.models[e.model];
       let inst: Instance;
       try {
         if (!key) throw new Error(`no asset "${e.model}"`);
@@ -171,7 +218,10 @@ export function createBoat(scene: Scene): BoatModel {
         if (wanted === e.id && e.id !== DEFAULT_BOAT) await this.setBoat(DEFAULT_BOAT);
         return;
       }
-      if (wanted !== e.id || id === e.id) { disposeInstance(inst); return; } // superseded, or a duplicate request already swapped
+      if (wanted !== e.id || id === e.id) {
+        disposeInstance(inst);
+        return;
+      } // superseded, or a duplicate request already swapped
       swap(buildGlb(e, inst), e.id);
     },
   };

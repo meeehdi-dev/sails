@@ -21,7 +21,8 @@ test('decorate is deterministic and depends on the seed', () => {
 });
 
 test('palms stand on land, keep spacing, and stay off the dock and the cliff', () => {
-  let docks = 0, cliffs = 0;
+  let docks = 0,
+    cliffs = 0;
   for (const i of islands) {
     const d = decorate(i, 9);
     if (d.dock) docks++;
@@ -35,7 +36,10 @@ test('palms stand on land, keep spacing, and stay off the dock and the cliff', (
       assert.ok(!inDock(d.dock, p.x, p.z));
       for (let j = 0; j < k; j++) assert.ok(Math.hypot(p.x - d.palms[j]!.x, p.z - d.palms[j]!.z) >= PALM_SPACING);
     });
-    d.rocks.forEach((p) => { const q = Math.hypot(p.x - i.x, p.z - i.z) / (i.r * SHORE); assert.ok(q >= 0.85 && q <= 1.7, `rock at ${q} R`); });
+    d.rocks.forEach((p) => {
+      const q = Math.hypot(p.x - i.x, p.z - i.z) / (i.r * SHORE);
+      assert.ok(q >= 0.85 && q <= 1.7, `rock at ${q} R`);
+    });
     assert.ok(d.rocks.length >= 1 && d.rocks.length <= 3);
   }
   assert.ok(docks > 0 && cliffs > 0, `docks ${docks}, cliffs ${cliffs}`);
@@ -48,7 +52,10 @@ test('hasTrees is ~55% on islands with r >= 10', () => {
 });
 
 test('nearestIsland: shore point on the circle, correct distance, range cut-off', () => {
-  setLiveIslands([{ x: 100, z: 0, r: 10, hasTrees: true, treesX: 101, treesZ: 2 }, { x: 0, z: 300, r: 8, hasTrees: false, treesX: 0, treesZ: 300 }]);
+  setLiveIslands([
+    { x: 100, z: 0, r: 10, hasTrees: true, treesX: 101, treesZ: 2 },
+    { x: 0, z: 300, r: 8, hasTrees: false, treesX: 0, treesZ: 300 },
+  ]);
   const o = {} as NearestIsland;
   assert.ok(nearestIsland(30, 40, o));
   assert.equal(o.centerX, 100);
@@ -64,10 +71,12 @@ test('shoreY: plateau, gentle dry beach, waterline at SHORE, short swash strip, 
   assert.equal(shoreY(0.3 * SHORE), SAND_TOP);
   assert.ok(Math.abs(shoreY(SHORE)) < 1e-9);
   // dry beach: 1:15..1:30 for r = 15 (R = 34.5 m)
-  const run = (1 - 0.5) * SHORE * 15, slope = run / SAND_TOP;
+  const run = (1 - 0.5) * SHORE * 15,
+    slope = run / SAND_TOP;
   assert.ok(slope > 15 && slope < 30, `beach 1:${slope}`);
   // swash strip: still shallow just past the waterline, but deeper than the hull (~2 m) within ~5 m on a medium island
-  const R = SHORE * 15, at = (m: number): number => shoreY((R + m) / 15);
+  const R = SHORE * 15,
+    at = (m: number): number => shoreY((R + m) / 15);
   assert.ok(at(1) > -0.5 && at(1) < 0, `${at(1)}`);
   assert.ok(at(5) < -2, `${at(5)}`);
   assert.ok(shoreY(MAX_RHO) <= -12);

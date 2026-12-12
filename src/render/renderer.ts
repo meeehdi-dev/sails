@@ -1,6 +1,23 @@
 import {
-  Color, CubeCamera, DepthTexture, DoubleSide, HalfFloatType, Mesh, MeshDepthMaterial, NearestFilter, WebGLCubeRenderTarget, OrthographicCamera, PerspectiveCamera, PlaneGeometry, RedFormat, Scene,
-  ShaderLib, ShaderMaterial, Vector3, WebGLRenderer, WebGLRenderTarget,
+  Color,
+  CubeCamera,
+  DepthTexture,
+  DoubleSide,
+  HalfFloatType,
+  Mesh,
+  MeshDepthMaterial,
+  NearestFilter,
+  WebGLCubeRenderTarget,
+  OrthographicCamera,
+  PerspectiveCamera,
+  PlaneGeometry,
+  RedFormat,
+  Scene,
+  ShaderLib,
+  ShaderMaterial,
+  Vector3,
+  WebGLRenderer,
+  WebGLRenderTarget,
 } from 'three';
 import { MASK_LAYER } from '../boat/model.ts';
 import { POST_F, POST_V } from '../shaders/index.ts';
@@ -8,12 +25,17 @@ import type { Quality } from '../settings.ts';
 import { G } from '../uniforms.ts';
 import { LAMP_LAYER, SHADOW_LAYER } from './toon.ts';
 
-export const NEAR = 0.3, FAR = 3000;
+export const NEAR = 0.3,
+  FAR = 3000;
 /** Shadow map coverage (metres, a square around the boat) and the depth range of the light camera. */
-const SHADOW_SIZE = 160, SHADOW_DEPTH = 240;
+const SHADOW_SIZE = 160,
+  SHADOW_DEPTH = 240;
 /** Lamp cube shadow: range of the cube camera (m; casters beyond it are culled) and the lamp strength below which the pass is skipped. */
-const LAMP_RANGE = 40, LAMP_MIN = 0.01;
-const _c = new Vector3(), _r = new Vector3(), _u = new Vector3();
+const LAMP_RANGE = 40,
+  LAMP_MIN = 0.01;
+const _c = new Vector3(),
+  _r = new Vector3(),
+  _u = new Vector3();
 
 export interface Renderer {
   gl: WebGLRenderer;
@@ -44,12 +66,15 @@ export function createRenderer(container: HTMLElement): Renderer {
   const camera = new PerspectiveCamera(60, 1, NEAR, FAR);
 
   const opts = { minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: true } as const;
-  const rt = new WebGLRenderTarget(16, 16, { ...opts, samples: 4, stencilBuffer: true }) // stencil: the boat water mask;
+  const rt = new WebGLRenderTarget(16, 16, { ...opts, samples: 4, stencilBuffer: true }); // stencil: the boat water mask;
   const underRT = new WebGLRenderTarget(16, 16, { ...opts, samples: 0, depthTexture: new DepthTexture(16, 16) });
 
   const post = new ShaderMaterial({
     uniforms: { tDiffuse: { value: rt.texture } },
-    depthTest: false, depthWrite: false, vertexShader: POST_V, fragmentShader: POST_F,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: POST_V,
+    fragmentShader: POST_F,
   });
   const postScene = new Scene();
   const postCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -59,26 +84,45 @@ export function createRenderer(container: HTMLElement): Renderer {
   postScene.add(quad);
 
   // Shadow pass: depth of the casters (SHADOW_LAYER) from an ortho camera along the shadow light. R8 colour target only because three wants one.
-  const shadowCam = new OrthographicCamera(-SHADOW_SIZE / 2, SHADOW_SIZE / 2, SHADOW_SIZE / 2, -SHADOW_SIZE / 2, 0, SHADOW_DEPTH);
+  const shadowCam = new OrthographicCamera(
+    -SHADOW_SIZE / 2,
+    SHADOW_SIZE / 2,
+    SHADOW_SIZE / 2,
+    -SHADOW_SIZE / 2,
+    0,
+    SHADOW_DEPTH,
+  );
   shadowCam.layers.set(SHADOW_LAYER);
   const depthMat = new MeshDepthMaterial({ side: DoubleSide, colorWrite: false });
-  let shadowRT: WebGLRenderTarget | null = null, shadowRes = 0;
-  let fx = 0, fz = 0, fox = 0, foz = 0;
+  let shadowRT: WebGLRenderTarget | null = null,
+    shadowRes = 0;
+  let fx = 0,
+    fz = 0,
+    fox = 0,
+    foz = 0;
 
   function renderShadow(res: number): void {
     if (shadowRes !== res) {
-      shadowRT?.dispose(); shadowRT?.depthTexture?.dispose();
-      shadowRT = new WebGLRenderTarget(res, res, { format: RedFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture: new DepthTexture(res, res) });
+      shadowRT?.dispose();
+      shadowRT?.depthTexture?.dispose();
+      shadowRT = new WebGLRenderTarget(res, res, {
+        format: RedFormat,
+        minFilter: NearestFilter,
+        magFilter: NearestFilter,
+        depthTexture: new DepthTexture(res, res),
+      });
       shadowRes = res;
       G.uShadowMap.value = shadowRT.depthTexture;
       G.uShadowTexel.value.set(SHADOW_SIZE / res, 1 / res, SHADOW_DEPTH);
     }
     // Light basis; the centre is snapped to whole texels in light space, in WORLD coordinates (stable while sailing, and across rebases).
-    const d = G.uShadowDir.value, texel = SHADOW_SIZE / res;
-    _r.set(d.z, 0, -d.x).normalize();             // right = up(0,1,0) x dir
-    _u.crossVectors(d, _r);                       // up = dir x right
+    const d = G.uShadowDir.value,
+      texel = SHADOW_SIZE / res;
+    _r.set(d.z, 0, -d.x).normalize(); // right = up(0,1,0) x dir
+    _u.crossVectors(d, _r); // up = dir x right
     _c.set(fx, 0, fz);
-    const wx = fx + fox, wz = fz + foz;
+    const wx = fx + fox,
+      wz = fz + foz;
     const sx = Math.round((wx * _r.x + wz * _r.z) / texel) * texel - (wx * _r.x + wz * _r.z);
     const sy = Math.round((wx * _u.x + wz * _u.z) / texel) * texel - (wx * _u.x + wz * _u.z);
     _c.addScaledVector(_r, sx).addScaledVector(_u, sy);
@@ -96,22 +140,39 @@ export function createRenderer(container: HTMLElement): Renderer {
   // Lamp shadow: a cube of linear distance from the bulb (MeshDistanceMaterial: skinning/instancing/morphs via the built-in chunks), boat casters only (LAMP_LAYER).
   // (three's MeshDistanceMaterial only works through a Light's shadow, so this is its shader with plain uniforms.)
   const distMat = new ShaderMaterial({
-    uniforms: { referencePosition: { value: new Vector3() }, nearDistance: { value: 0.1 }, farDistance: { value: LAMP_RANGE } },
+    uniforms: {
+      referencePosition: { value: new Vector3() },
+      nearDistance: { value: 0.1 },
+      farDistance: { value: LAMP_RANGE },
+    },
     vertexShader: ShaderLib.distance.vertexShader,
-    fragmentShader: 'uniform vec3 referencePosition; uniform float nearDistance,farDistance; varying vec3 vWorldPosition;\nvoid main(){ gl_FragColor=vec4(clamp((length(vWorldPosition-referencePosition)-nearDistance)/(farDistance-nearDistance),0.0,1.0),0.0,0.0,1.0); }',
+    fragmentShader:
+      'uniform vec3 referencePosition; uniform float nearDistance,farDistance; varying vec3 vWorldPosition;\nvoid main(){ gl_FragColor=vec4(clamp((length(vWorldPosition-referencePosition)-nearDistance)/(farDistance-nearDistance),0.0,1.0),0.0,0.0,1.0); }',
     side: DoubleSide,
   });
   const lampCam = new CubeCamera(0.1, LAMP_RANGE, new WebGLCubeRenderTarget(16));
   lampCam.layers.set(LAMP_LAYER);
-  let lampRT: WebGLCubeRenderTarget | null = null, lampRes = 0;
+  let lampRT: WebGLCubeRenderTarget | null = null,
+    lampRes = 0;
   const _clear = new Color();
 
-  function disposeLamp(): void { lampRT?.dispose(); lampRT = null; lampRes = 0; G.uLampShadowMap.value = null; }
+  function disposeLamp(): void {
+    lampRT?.dispose();
+    lampRT = null;
+    lampRes = 0;
+    G.uLampShadowMap.value = null;
+  }
 
   function renderLamp(res: number): void {
     if (lampRes !== res) {
       lampRT?.dispose();
-      lampRT = new WebGLCubeRenderTarget(res, { type: HalfFloatType, generateMipmaps: false, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: true });
+      lampRT = new WebGLCubeRenderTarget(res, {
+        type: HalfFloatType,
+        generateMipmaps: false,
+        minFilter: NearestFilter,
+        magFilter: NearestFilter,
+        depthBuffer: true,
+      });
       lampCam.renderTarget = lampRT;
       lampRes = res;
       G.uLampShadowMap.value = lampRT.texture;
@@ -121,23 +182,28 @@ export function createRenderer(container: HTMLElement): Renderer {
     lampCam.position.copy(G.uLampPos.value);
     lampCam.updateMatrixWorld(true);
     distMat.uniforms['referencePosition']!.value.copy(G.uLampPos.value);
-    gl.getClearColor(_clear); const a = gl.getClearAlpha();
-    gl.setClearColor(0xffffff, 1);                       // R = 1: no caster
+    gl.getClearColor(_clear);
+    const a = gl.getClearAlpha();
+    gl.setClearColor(0xffffff, 1); // R = 1: no caster
     scene.overrideMaterial = distMat;
     lampCam.update(gl, scene);
     scene.overrideMaterial = null;
     gl.setClearColor(_clear, a);
   }
 
-  let dprCap = 2, quality: Quality = 'high';
+  let dprCap = 2,
+    quality: Quality = 'high';
 
   function resize(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, dprCap), W = innerWidth, H = innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, dprCap),
+      W = innerWidth,
+      H = innerHeight;
     gl.setPixelRatio(dpr);
     gl.setSize(W, H);
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
-    const ih = Math.round(H * dpr), iw = Math.round(W * dpr);
+    const ih = Math.round(H * dpr),
+      iw = Math.round(W * dpr);
     rt.setSize(iw, ih);
     if (quality === 'low') underRT.setSize(1, 1);
     else if (quality === 'medium') underRT.setSize(Math.ceil(iw / 2), Math.ceil(ih / 2));
@@ -148,20 +214,48 @@ export function createRenderer(container: HTMLElement): Renderer {
   resize();
 
   const api: Renderer = {
-    gl, scene, camera, underRT, shadows: true, sunShadow: true, lampShadow: true,
-    setShadowFocus(x, z, ox, oz) { fx = x; fz = z; fox = ox; foz = oz; },
-    setDprCap(cap) { dprCap = cap; resize(); },
-    setQuality(q) { quality = q; resize(); },
+    gl,
+    scene,
+    camera,
+    underRT,
+    shadows: true,
+    sunShadow: true,
+    lampShadow: true,
+    setShadowFocus(x, z, ox, oz) {
+      fx = x;
+      fz = z;
+      fox = ox;
+      foz = oz;
+    },
+    setDprCap(cap) {
+      dprCap = cap;
+      resize();
+    },
+    setQuality(q) {
+      quality = q;
+      resize();
+    },
     render(ocean) {
       if (api.shadows && api.sunShadow && G.uShadowStrength.value > 0) {
         renderShadow(quality === 'high' ? 2048 : 1024);
         G.uShadowOn.value = 1;
       } else {
         G.uShadowOn.value = 0;
-        if (shadowRT && !api.shadows) { shadowRT.dispose(); shadowRT.depthTexture?.dispose(); shadowRT = null; shadowRes = 0; G.uShadowMap.value = null; }
+        if (shadowRT && !api.shadows) {
+          shadowRT.dispose();
+          shadowRT.depthTexture?.dispose();
+          shadowRT = null;
+          shadowRes = 0;
+          G.uShadowMap.value = null;
+        }
       }
-      const lampOn = api.shadows && api.lampShadow && quality !== 'low' && Math.max(G.uLampCol.value.r, G.uLampCol.value.g, G.uLampCol.value.b) > LAMP_MIN;
-      if (lampOn) renderLamp(quality === 'high' ? 512 : 256); else if (lampRT) disposeLamp(); // night/dusk only
+      const lampOn =
+        api.shadows &&
+        api.lampShadow &&
+        quality !== 'low' &&
+        Math.max(G.uLampCol.value.r, G.uLampCol.value.g, G.uLampCol.value.b) > LAMP_MIN;
+      if (lampOn) renderLamp(quality === 'high' ? 512 : 256);
+      else if (lampRT) disposeLamp(); // night/dusk only
       G.uLampShadowOn.value = lampOn ? 1 : 0;
       if (quality !== 'low') {
         ocean.visible = false;
@@ -178,9 +272,17 @@ export function createRenderer(container: HTMLElement): Renderer {
     },
     dispose() {
       removeEventListener('resize', resize);
-      rt.dispose(); underRT.dispose(); underRT.depthTexture?.dispose();
-      shadowRT?.dispose(); shadowRT?.depthTexture?.dispose(); depthMat.dispose(); disposeLamp(); distMat.dispose();
-      quadGeo.dispose(); post.dispose(); gl.dispose();
+      rt.dispose();
+      underRT.dispose();
+      underRT.depthTexture?.dispose();
+      shadowRT?.dispose();
+      shadowRT?.depthTexture?.dispose();
+      depthMat.dispose();
+      disposeLamp();
+      distMat.dispose();
+      quadGeo.dispose();
+      post.dispose();
+      gl.dispose();
     },
   };
   return api;

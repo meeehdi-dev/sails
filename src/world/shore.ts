@@ -8,7 +8,14 @@ export const SAND_TOP = 0.7;
 /** [distance / R, y] knots: plateau, dry beach (~1:20), a short swash strip (~1-2 m on a medium island), then a steep
  * drop into the deep (below the seabed plane at -9), so there's no wide submerged shelf to get stuck on. */
 const PROFILE_R: readonly (readonly [number, number])[] = [
-  [0, SAND_TOP], [0.5, SAND_TOP], [1, 0], [1.05, -0.5], [1.12, -3], [1.25, -8], [1.45, -12], [1.7, -15],
+  [0, SAND_TOP],
+  [0.5, SAND_TOP],
+  [1, 0],
+  [1.05, -0.5],
+  [1.12, -3],
+  [1.25, -8],
+  [1.45, -12],
+  [1.7, -15],
 ];
 /** The same, in units of r. */
 export const PROFILE: readonly (readonly [number, number])[] = PROFILE_R.map(([u, y]) => [u * SHORE, y]);
@@ -26,7 +33,8 @@ export const hillH = (h: number): number => Math.max(3, h * 0.5);
 /** Ground height at distance ρ·r from the island centre (ρ is relative, noise-free). */
 export function shoreY(rho: number): number {
   for (let i = 1; i < PROFILE.length; i++) {
-    const [r1, y1] = PROFILE[i]!, [r0, y0] = PROFILE[i - 1]!;
+    const [r1, y1] = PROFILE[i]!,
+      [r0, y0] = PROFILE[i - 1]!;
     if (rho <= r1) return y0 + ((rho - r0) / (r1 - r0)) * (y1 - y0);
   }
   return PROFILE[PROFILE.length - 1]![1];
@@ -35,7 +43,8 @@ export function shoreY(rho: number): number {
 /** First ρ (outward from the waterline) where the noise-free ground is `y` m (y < 0). */
 function rhoAtDepth(y: number): number {
   for (let i = 1; i < PROFILE.length; i++) {
-    const [r1, y1] = PROFILE[i]!, [r0, y0] = PROFILE[i - 1]!;
+    const [r1, y1] = PROFILE[i]!,
+      [r0, y0] = PROFILE[i - 1]!;
     if (r0 >= SHORE && y1 <= y) return r0 + ((y - y0) / (y1 - y0)) * (r1 - r0);
   }
   return MAX_RHO;
@@ -43,7 +52,8 @@ function rhoAtDepth(y: number): number {
 /** The boat grounds here (/ r): at the end of the swash strip, where the bottom starts to drop. */
 export const GROUND = rhoAtDepth(-0.5);
 
-const AMP = [0.045, 0.035, 0.02, 0.01], HARM = [2, 3, 5, 7];
+const AMP = [0.045, 0.035, 0.02, 0.01],
+  HARM = [2, 3, 5, 7];
 /** Shoreline radial scale (0.89-1.11) at angle `a`: 4 harmonics with a random phase per island (deterministic from its position). */
 export function shoreScale(x: number, z: number, a: number): number {
   let s = 1;
@@ -62,7 +72,9 @@ export function ringScale(s: number, rho: number): number {
 
 /** Ground height at world (px, pz) for the island at (x, z) with gen radius r, including the shoreline wobble. */
 export function groundY(x: number, z: number, r: number, px: number, pz: number): number {
-  const a = Math.atan2(pz - z, px - x), d = Math.hypot(px - x, pz - z) / r, s = shoreScale(x, z, a);
+  const a = Math.atan2(pz - z, px - x),
+    d = Math.hypot(px - x, pz - z) / r,
+    s = shoreScale(x, z, a);
   let rho = d;
   for (let i = 0; i < 4; i++) rho = d / ringScale(s, rho); // invert d = rho * ringScale(rho)
   return shoreY(rho);

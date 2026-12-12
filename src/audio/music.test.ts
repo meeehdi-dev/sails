@@ -1,27 +1,71 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { START_FADE_IN, createMusicDirector, moodForHour, type Mood, type MusicCommand, type MusicTrack } from './music.ts';
+import {
+  START_FADE_IN,
+  createMusicDirector,
+  moodForHour,
+  type Mood,
+  type MusicCommand,
+  type MusicTrack,
+} from './music.ts';
 
-const mk = (mood: Mood, i: number, dur = 100): MusicTrack => ({ url: `${mood}${i}`, mood, title: '', author: '', durationSec: dur });
-const TRACKS = [mk('day', 1), mk('day', 2), mk('day', 3), mk('sunset', 1), mk('night', 1), mk('night', 2), mk('ambient', 1), mk('stinger', 1)];
-const seeded = (s: number) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+const mk = (mood: Mood, i: number, dur = 100): MusicTrack => ({
+  url: `${mood}${i}`,
+  mood,
+  title: '',
+  author: '',
+  durationSec: dur,
+});
+const TRACKS = [
+  mk('day', 1),
+  mk('day', 2),
+  mk('day', 3),
+  mk('sunset', 1),
+  mk('night', 1),
+  mk('night', 2),
+  mk('ambient', 1),
+  mk('stinger', 1),
+];
+const seeded = (s: number) => () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
 
 /** Run the director for `secs` seconds at 1 s steps; return [time, command] pairs. */
-function run(d: ReturnType<typeof createMusicDirector>, secs: number, hour = 12, quiet = false, t0 = 0): [number, MusicCommand][] {
+function run(
+  d: ReturnType<typeof createMusicDirector>,
+  secs: number,
+  hour = 12,
+  quiet = false,
+  t0 = 0,
+): [number, MusicCommand][] {
   const out: [number, MusicCommand][] = [];
   let playingUntil = -1;
   for (let t = t0; t < t0 + secs; t++) {
-    if (playingUntil >= 0 && t >= playingUntil) { d.onEnded(); playingUntil = -1; }
+    if (playingUntil >= 0 && t >= playingUntil) {
+      d.onEnded();
+      playingUntil = -1;
+    }
     const c = d.update(t, hour, quiet);
     if (c) out.push([t, c]);
     if (c?.type === 'play') playingUntil = t + c.track.durationSec;
   }
   return out;
 }
-const plays = (r: [number, MusicCommand][]) => r.flatMap(([t, c]) => (c.type === 'play' ? [{ t, track: c.track }] : []));
+const plays = (r: [number, MusicCommand][]) =>
+  r.flatMap(([t, c]) => (c.type === 'play' ? [{ t, track: c.track }] : []));
 
 test('mood mapping at boundary hours', () => {
-  const m = [[5.49, 'night'], [5.5, 'sunset'], [7.99, 'sunset'], [8, 'day'], [16.99, 'day'], [17, 'sunset'], [19.99, 'sunset'], [20, 'night'], [0, 'night'], [24, 'night'], [-1, 'night']] as const;
+  const m = [
+    [5.49, 'night'],
+    [5.5, 'sunset'],
+    [7.99, 'sunset'],
+    [8, 'day'],
+    [16.99, 'day'],
+    [17, 'sunset'],
+    [19.99, 'sunset'],
+    [20, 'night'],
+    [0, 'night'],
+    [24, 'night'],
+    [-1, 'night'],
+  ] as const;
   for (const [h, e] of m) assert.equal(moodForHour(h), e, String(h));
 });
 
@@ -100,7 +144,9 @@ test('start(): immediate track for the hour with a 6 s fade-in, random across se
   for (let s = 1; s < 40; s++) {
     const d = createMusicDirector(TRACKS, seeded(s * 99991)); // the LCG's first output barely moves for small seeds
     const c = d.start(5, 22);
-    assert.ok(c?.type === 'play' && c.fadeIn === START_FADE_IN && (c.track.mood === 'night' || c.track.mood === 'ambient'));
+    assert.ok(
+      c?.type === 'play' && c.fadeIn === START_FADE_IN && (c.track.mood === 'night' || c.track.mood === 'ambient'),
+    );
     if (c?.type === 'play') urls.add(c.track.url);
     assert.equal(d.start(6, 22), null); // already playing
     assert.equal(d.update(6, 22, false), null);
@@ -108,7 +154,8 @@ test('start(): immediate track for the hour with a 6 s fade-in, random across se
     assert.equal(d.update(7, 22, false), null); // silence follows
   }
   assert.ok(urls.size > 1);
-  const e = createMusicDirector(TRACKS, seeded(1)), f = e.start(0, 12);
-  assert.ok(f?.type === 'play' && f.track.mood === 'day' || f?.type === 'play' && f.track.mood === 'ambient');
+  const e = createMusicDirector(TRACKS, seeded(1)),
+    f = e.start(0, 12);
+  assert.ok((f?.type === 'play' && f.track.mood === 'day') || (f?.type === 'play' && f.track.mood === 'ambient'));
   assert.equal(createMusicDirector([], seeded(1)).start(0, 12), null);
 });

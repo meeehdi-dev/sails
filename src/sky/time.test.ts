@@ -3,10 +3,23 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { computeEnvironment, makeEnvironment, type Environment } from './time.ts';
 
-const at = (h: number): Environment => { const e = makeEnvironment(); computeEnvironment(h, e); return e; };
+const at = (h: number): Environment => {
+  const e = makeEnvironment();
+  computeEnvironment(h, e);
+  return e;
+};
 const flat = (e: Environment): number[] => [
-  ...e.sunDir, ...e.moonDir, ...e.sunCol, ...e.moonCol, ...e.zenith, ...e.fog, ...e.ambient,
-  e.sunIntensity, e.moonIntensity, e.stars, e.lampFade,
+  ...e.sunDir,
+  ...e.moonDir,
+  ...e.sunCol,
+  ...e.moonCol,
+  ...e.zenith,
+  ...e.fog,
+  ...e.ambient,
+  e.sunIntensity,
+  e.moonIntensity,
+  e.stars,
+  e.lampFade,
 ];
 
 test('sun is up at noon and down at midnight', () => {
@@ -17,7 +30,8 @@ test('sun is up at noon and down at midnight', () => {
 
 test('hour wraps: 0h and 24h are identical, and values are continuous across it', () => {
   assert.deepEqual(flat(at(0)), flat(at(24)));
-  const a = flat(at(23.999)), b = flat(at(0.001));
+  const a = flat(at(23.999)),
+    b = flat(at(0.001));
   a.forEach((v, i) => assert.ok(Math.abs(v - b[i]!) < 1e-3));
 });
 

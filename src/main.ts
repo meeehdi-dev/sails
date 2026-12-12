@@ -36,7 +36,8 @@ if (!container) throw new Error('#app missing');
 
 const params = parseParams(location.search);
 const DAY_SECONDS = 240; // auto-cycle: a full day in 4 minutes
-const STEP = 1 / 60, MAX_STEPS = 5;
+const STEP = 1 / 60,
+  MAX_STEPS = 5;
 
 // Boot: save -> settings -> start world (URL params win when given, else the saved world, else a random sea at the spawn).
 const save = loadSave();
@@ -44,8 +45,14 @@ let settings: Settings = save.settings;
 const urlWorld = [params.seed, params.x, params.z, params.yaw, params.hour].some((v) => v !== null);
 const randomSeed = (): number => (Math.random() * 2 ** 32) >>> 0;
 const start: WorldSnapshot = urlWorld
-  ? { seed: params.seed ?? randomSeed(), x: params.x ?? WORLD_SPAWN.x, z: params.z ?? WORLD_SPAWN.z, yaw: params.yaw ?? 0, hour: params.hour ?? 17.5 }
-  : save.world ?? { seed: randomSeed(), x: WORLD_SPAWN.x, z: WORLD_SPAWN.z, yaw: 0, hour: 17.5 };
+  ? {
+      seed: params.seed ?? randomSeed(),
+      x: params.x ?? WORLD_SPAWN.x,
+      z: params.z ?? WORLD_SPAWN.z,
+      yaw: params.yaw ?? 0,
+      hour: params.hour ?? 17.5,
+    }
+  : (save.world ?? { seed: randomSeed(), x: WORLD_SPAWN.x, z: WORLD_SPAWN.z, yaw: 0, hour: 17.5 });
 
 // The sim runs in world coordinates (doubles); rendering uses local = world - origin (floating origin).
 const origin = createOrigin(start.x, start.z);
@@ -53,7 +60,8 @@ const shift: Shift = { x: 0, z: 0 };
 let seed = start.seed;
 
 const r = createRenderer(container);
-r.sunShadow = params.sunShadow; r.lampShadow = params.lampShadow;
+r.sunShadow = params.sunShadow;
+r.lampShadow = params.lampShadow;
 const sky = createSky(r.scene);
 const ocean = createOcean(r.scene, r.underRT);
 const islands = createIslands(r.scene, origin, seed, WORLD_SPAWN);
@@ -81,7 +89,8 @@ const runMusic = (c: MusicCommand | null): void => {
 audio.onMusicEnded(() => music.onEnded());
 /** Hook for later slices (wildlife etc.): plays a stinger if nothing is playing and the cooldown allows. */
 export const musicStinger = (event: string): void => runMusic(music.stinger(event, musicT));
-let musicT = 0, musicNext = 0; // music clock: advances only while playing
+let musicT = 0,
+  musicNext = 0; // music clock: advances only while playing
 
 function applySettings(s: Settings): void {
   const q = params.quality ?? s.quality;
@@ -102,7 +111,11 @@ bindSession({
   getSnapshot: (): WorldSnapshot => ({ seed, x: boat.x, z: boat.z, yaw: boat.yaw, hour: clock.hour }),
   applySnapshot(s) {
     seed = s.seed;
-    boat.x = s.x; boat.z = s.z; boat.yaw = s.yaw; boat.speed = 0; boat.yawRate = 0;
+    boat.x = s.x;
+    boat.z = s.z;
+    boat.yaw = s.yaw;
+    boat.speed = 0;
+    boat.yawRate = 0;
     clock.hour = s.hour;
     recenter(origin, s.x, s.z);
     wake.t.fill(-1e9);
@@ -112,15 +125,27 @@ bindSession({
   },
 });
 
-const autosave = createAutosave(() => (started ? getSnapshot() : null), () => settings);
+const autosave = createAutosave(
+  () => (started ? getSnapshot() : null),
+  () => settings,
+);
 // Wildlife: created at the first start (its GLBs load lazily after that); events are for the audio/music hooks.
 let wildlife: Wildlife | null = null;
 function begin(): void {
   started = true;
   if (!wildlife) {
     const wq = new URLSearchParams(location.search);
-    wildlife = createWildlife(r.scene, { nearestIsland, getSeed: () => seed, force: parseSpecies(wq.get('wildlife')), rate: Number(wq.get('wildlifeRate')) || 1, warm: Number(wq.get('warm') ?? 8) });
-    wildlife.onEvent((e) => { ambience.onWildlife(e); if (e.type === 'whaleSighted') musicStinger('whale'); });
+    wildlife = createWildlife(r.scene, {
+      nearestIsland,
+      getSeed: () => seed,
+      force: parseSpecies(wq.get('wildlife')),
+      rate: Number(wq.get('wildlifeRate')) || 1,
+      warm: Number(wq.get('warm') ?? 8),
+    });
+    wildlife.onEvent((e) => {
+      ambience.onWildlife(e);
+      if (e.type === 'whaleSighted') musicStinger('whale');
+    });
   }
   autosave.start();
   startMusic();
@@ -130,30 +155,48 @@ let musicStarted = false;
 function startMusic(): void {
   if (musicStarted || !started || audio.graph()?.ctx.state !== 'running') return;
   musicStarted = true;
-  musicT = 0; musicNext = 1;
+  musicT = 0;
+  musicNext = 1;
   runMusic(music.start(musicT, clock.hour));
 }
 const unlock = (): void => {
-  void audio.unlock().then(() => { ambience.start(); startMusic(); if (audio.graph()?.ctx.state === 'running') removeGestures(); }).catch(() => {});
+  void audio
+    .unlock()
+    .then(() => {
+      ambience.start();
+      startMusic();
+      if (audio.graph()?.ctx.state === 'running') removeGestures();
+    })
+    .catch(() => {});
 };
 // The first gesture of any kind unlocks audio (ambience plays on the title); listeners stay until the context is actually running.
 const GESTURES = ['pointerdown', 'keydown', 'wheel'] as const;
-const removeGestures = (): void => { for (const e of GESTURES) window.removeEventListener(e, unlock, true); };
+const removeGestures = (): void => {
+  for (const e of GESTURES) window.removeEventListener(e, unlock, true);
+};
 for (const e of GESTURES) window.addEventListener(e, unlock, true);
 
 const shell = createShell({
   initialSettings: settings,
   hasSave: save.world !== null,
   getSeed: () => seed,
-  onStart() { unlock(); begin(); },
+  onStart() {
+    unlock();
+    begin();
+  },
   onNewSea() {
     applySnapshot({ seed: randomSeed(), x: WORLD_SPAWN.x, z: WORLD_SPAWN.z, yaw: 0, hour: clock.hour });
     shell.setSeed(seed);
     unlock();
     begin();
   },
-  onPause() { autosave.flush(); audio.suspend(); },
-  onResume() { audio.resume(); },
+  onPause() {
+    autosave.flush();
+    audio.suspend();
+  },
+  onResume() {
+    audio.resume();
+  },
   onSettingsChange(s) {
     settings = s;
     applySettings(s);
@@ -167,8 +210,12 @@ const fwd = new Vector3();
 const mod = (v: number, m: number): number => ((v % m) + m) % m;
 const IDLE = { throttle: 0, steer: 0 };
 // On the title, a plain click on the sea starts sailing; a drag only moves the camera.
-r.gl.domElement.addEventListener('pointerup', () => { if (input.dragDist < 6) shell.sceneClick(); });
-let last = performance.now(), acc = 0, T = 0;
+r.gl.domElement.addEventListener('pointerup', () => {
+  if (input.dragDist < 6) shell.sceneClick();
+});
+let last = performance.now(),
+  acc = 0,
+  T = 0;
 function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
@@ -180,27 +227,48 @@ function frame(now: number): void {
   input.cameraEnabled = playing || title; // the title lets you look around the boat
   if (playing && musicStarted) {
     musicT += dt;
-    if (musicT >= musicNext) { musicNext = musicT + 1; runMusic(music.update(musicT, clock.hour, ambience.quiet)); }
+    if (musicT >= musicNext) {
+      musicNext = musicT + 1;
+      runMusic(music.update(musicT, clock.hour, ambience.quiet));
+    }
   }
   if (playing && clock.auto) clock.hour = (clock.hour + (dt * 24) / DAY_SECONDS) % 24;
 
   // input → fixed-step sim (world coordinates)
   input.poll();
-  if (playing || title) { // on the title the boat floats and drifts without player input
+  if (playing || title) {
+    // on the title the boat floats and drifts without player input
     acc += dt;
     const ctl = playing ? input : IDLE;
-    const hx = boat.x, hz = boat.z, hy = boat.yaw;
-    for (let i = 0; i < MAX_STEPS && acc >= STEP; i++, acc -= STEP) stepBoat(boat, ctl, STEP, waveHeight, islands.circles);
-    if (!playing) { boat.x = hx; boat.z = hz; boat.yaw = hy; boat.speed = 0; boat.yawRate = 0; } // bob in place: heave/pitch/roll still run
+    const hx = boat.x,
+      hz = boat.z,
+      hy = boat.yaw;
+    for (let i = 0; i < MAX_STEPS && acc >= STEP; i++, acc -= STEP)
+      stepBoat(boat, ctl, STEP, waveHeight, islands.circles);
+    if (!playing) {
+      boat.x = hx;
+      boat.z = hz;
+      boat.yaw = hy;
+      boat.speed = 0;
+      boat.yawRate = 0;
+    } // bob in place: heave/pitch/roll still run
     if (acc > STEP) acc = 0; // dropped frames: don't spiral
-  } else { boat.t = T; acc = 0; } // keep the sim clock in step with the animated waves
+  } else {
+    boat.t = T;
+    acc = 0;
+  } // keep the sim clock in step with the animated waves
   islands.update(boat.x, boat.z); // no-op unless the boat changed cell
 
   // floating origin: everything below is local = world - origin
-  if (rebase(origin, boat.x, boat.z, shift)) { cam.shift(shift.x, shift.z); islands.reposition(); }
-  const ox = origin.x, oz = origin.z;
+  if (rebase(origin, boat.x, boat.z, shift)) {
+    cam.shift(shift.x, shift.z);
+    islands.reposition();
+  }
+  const ox = origin.x,
+    oz = origin.z;
   wavePhase(ox, oz, T, WP);
-  setCalmSources(liveIslands(), boat.x, boat.z, ox, oz); ocean.setCalmCount(calmCount()); // calm water near islands (CPU + uCalm)
+  setCalmSources(liveIslands(), boat.x, boat.z, ox, oz);
+  ocean.setCalmCount(calmCount()); // calm water near islands (CPU + uCalm)
   G.uTime.value = T % TIME_PERIOD; // noise/animation clock; shuffles once an hour (see noise.glsl)
   G.uNoiseOff.value.set(mod(ox, NOISE_PERIOD), mod(oz, NOISE_PERIOD));
   pushWake(wake, boat.x, boat.z, boat.yaw, boat.speed, T);
@@ -223,12 +291,24 @@ function frame(now: number): void {
 
   // audio: LOCAL coordinates for both listener and sources
   const a = audioState;
-  a.speed = boat.speed; a.maxSpeed = MAX_SPEED; a.heaveVel = boat.heaveV; a.waveHeight = boat.heave;
-  a.rollVel = boat.rollV; a.calm = calmAt(boat.x, boat.z); a.quiet = ambience.quiet;
-  a.windStrength = 0.5; a.night = sky.env.lampFade; // true wind isn't exposed by the physics: constant, a small share of the apparent wind
-  a.x = boat.x - ox; a.y = model.group.position.y; a.z = boat.z - oz;
-  a.fx = -Math.sin(boat.yaw); a.fz = -Math.cos(boat.yaw);
-  if (playing || title) { audio.update(a, dt); ambience.update(dt, boat, sky.env.lampFade, ox, oz); } // before unlock both no-op
+  a.speed = boat.speed;
+  a.maxSpeed = MAX_SPEED;
+  a.heaveVel = boat.heaveV;
+  a.waveHeight = boat.heave;
+  a.rollVel = boat.rollV;
+  a.calm = calmAt(boat.x, boat.z);
+  a.quiet = ambience.quiet;
+  a.windStrength = 0.5;
+  a.night = sky.env.lampFade; // true wind isn't exposed by the physics: constant, a small share of the apparent wind
+  a.x = boat.x - ox;
+  a.y = model.group.position.y;
+  a.z = boat.z - oz;
+  a.fx = -Math.sin(boat.yaw);
+  a.fz = -Math.cos(boat.yaw);
+  if (playing || title) {
+    audio.update(a, dt);
+    ambience.update(dt, boat, sky.env.lampFade, ox, oz);
+  } // before unlock both no-op
   const cp = r.camera.position;
   r.camera.getWorldDirection(fwd);
   audio.setListener(cp.x, cp.y, cp.z, fwd.x, fwd.y, fwd.z, r.camera.up.x, r.camera.up.y, r.camera.up.z);
@@ -241,4 +321,7 @@ function frame(now: number): void {
 frame(performance.now()); // first frame before the loading screen goes away
 r.gl.setAnimationLoop(frame);
 // Only the selected boat's GLB is awaited before the title; setBoat never rejects.
-void boatLoad.then(() => { if (params.autostart) shell.begin(); else shell.ready(); });
+void boatLoad.then(() => {
+  if (params.autostart) shell.begin();
+  else shell.ready();
+});

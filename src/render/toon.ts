@@ -1,12 +1,35 @@
-import { BackSide, BufferGeometry, Color, FrontSide, Mesh, ShaderMaterial, Vector2, Vector4, type Object3D, type Side } from 'three';
+import {
+  BackSide,
+  BufferGeometry,
+  Color,
+  FrontSide,
+  Mesh,
+  ShaderMaterial,
+  Vector2,
+  Vector4,
+  type Object3D,
+  type Side,
+} from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OUT_F, OUT_V, TOON_F, TOON_V } from '../shaders/index.ts';
 import { G } from '../uniforms.ts';
 
 /** Bird wing flap (static meshes): wings span x, tips move up/down. Lengths in model units. */
-export interface FlapFx { freq: number; amp: number; halfSpan: number; phase: number }
+export interface FlapFx {
+  freq: number;
+  amp: number;
+  halfSpan: number;
+  phase: number;
+}
 /** Tail/body sway along z (tail at +z): x offset grows toward +z. */
-export interface WiggleFx { freq: number; amp: number; k: number; halfLen: number; zCenter: number; phase: number }
+export interface WiggleFx {
+  freq: number;
+  amp: number;
+  k: number;
+  halfLen: number;
+  zCenter: number;
+  phase: number;
+}
 
 /** Layer of the shadow casters (the shadow pass renders only this layer; casters also stay on layer 0). */
 export const SHADOW_LAYER = 2;
@@ -34,8 +57,12 @@ export interface ToonOptions {
 }
 
 /** Defines + uniforms for the optional FLAP / WIGGLE vertex effects (shared by toon and outline materials). */
-export function fxParts(flap?: FlapFx, wiggle?: WiggleFx): { defines: Record<string, string>; uniforms: Record<string, { value: Vector4 | Vector2 }> } {
-  const defines: Record<string, string> = {}, uniforms: Record<string, { value: Vector4 | Vector2 }> = {};
+export function fxParts(
+  flap?: FlapFx,
+  wiggle?: WiggleFx,
+): { defines: Record<string, string>; uniforms: Record<string, { value: Vector4 | Vector2 }> } {
+  const defines: Record<string, string> = {},
+    uniforms: Record<string, { value: Vector4 | Vector2 }> = {};
   if (flap) {
     defines['FLAP'] = '';
     uniforms['uFlap'] = { value: new Vector4(flap.freq, flap.amp, flap.halfSpan, flap.phase) };
@@ -48,15 +75,25 @@ export function fxParts(flap?: FlapFx, wiggle?: WiggleFx): { defines: Record<str
   return { defines, uniforms };
 }
 
-export function toonMat(color: number, { emissive = 0, side = FrontSide, fogMul = 1, caus = 0, vertexColors = false, flap, wiggle }: ToonOptions = {}): ShaderMaterial {
+export function toonMat(
+  color: number,
+  { emissive = 0, side = FrontSide, fogMul = 1, caus = 0, vertexColors = false, flap, wiggle }: ToonOptions = {},
+): ShaderMaterial {
   const fx = fxParts(flap, wiggle);
   return new ShaderMaterial({
-    defines: fx.defines, vertexColors,
+    defines: fx.defines,
+    vertexColors,
     uniforms: {
-      ...G, ...fx.uniforms, uColor: { value: new Color(color) }, uEmissive: { value: new Color(emissive) },
-      uFogMul: { value: fogMul }, uCaus: { value: caus },
+      ...G,
+      ...fx.uniforms,
+      uColor: { value: new Color(color) },
+      uEmissive: { value: new Color(emissive) },
+      uFogMul: { value: fogMul },
+      uCaus: { value: caus },
     },
-    vertexShader: TOON_V, fragmentShader: TOON_F, side,
+    vertexShader: TOON_V,
+    fragmentShader: TOON_F,
+    side,
   });
 }
 
@@ -73,7 +110,9 @@ export function outlineMat(width: number, fogMul: { value: number }, flap?: Flap
   return new ShaderMaterial({
     defines: fx.defines,
     uniforms: { ...G, ...fx.uniforms, uWidth: { value: width }, uFogMul: fogMul },
-    vertexShader: OUT_V, fragmentShader: OUT_F, side: BackSide,
+    vertexShader: OUT_V,
+    fragmentShader: OUT_F,
+    side: BackSide,
   });
 }
 
@@ -87,10 +126,13 @@ export function addOutlined(parent: Object3D, geo: BufferGeometry, mat: ShaderMa
   og.computeVertexNormals();
   const om = new ShaderMaterial({
     uniforms: {
-      ...G, uWidth: { value: width },
+      ...G,
+      uWidth: { value: width },
       uFogMul: mat.uniforms['uFogMul']!,
     },
-    vertexShader: OUT_V, fragmentShader: OUT_F, side: BackSide,
+    vertexShader: OUT_V,
+    fragmentShader: OUT_F,
+    side: BackSide,
   });
   const outline = new Mesh(og, om);
   outline.frustumCulled = false;

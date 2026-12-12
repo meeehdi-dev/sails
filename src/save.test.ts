@@ -5,8 +5,12 @@ import { DEFAULT_SETTINGS } from './settings.ts';
 
 class MemStorage {
   m = new Map<string, string>();
-  getItem(k: string): string | null { return this.m.get(k) ?? null; }
-  setItem(k: string, v: string): void { this.m.set(k, v); }
+  getItem(k: string): string | null {
+    return this.m.get(k) ?? null;
+  }
+  setItem(k: string, v: string): void {
+    this.m.set(k, v);
+  }
 }
 const mem = (): Storage => new MemStorage() as unknown as Storage;
 const world = { seed: 42, x: 1, z: -2, yaw: 0.5, hour: 18 };
@@ -44,13 +48,22 @@ test('hour wraps into 0..24', () => {
   assert.equal(loadSave(s).world?.hour, 1);
 });
 test('quota error is swallowed', () => {
-  const s = { getItem: () => null, setItem: () => { throw new DOMException('full', 'QuotaExceededError'); } } as unknown as Storage;
+  const s = {
+    getItem: () => null,
+    setItem: () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    },
+  } as unknown as Storage;
   assert.equal(writeSave(defaultSave(), s), false);
 });
 test('flush writes; null world keeps the previous one', () => {
   const s = mem();
   let w: typeof world | null = world;
-  const a = createAutosave(() => w, () => DEFAULT_SETTINGS, { storage: s });
+  const a = createAutosave(
+    () => w,
+    () => DEFAULT_SETTINGS,
+    { storage: s },
+  );
   a.flush();
   assert.deepEqual(loadSave(s).world, world);
   w = null;

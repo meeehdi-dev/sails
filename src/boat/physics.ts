@@ -1,9 +1,20 @@
 // PURE boat simulation. Local forward is -Z. Call stepBoat at a fixed rate.
 export interface BoatState {
-  x: number; z: number; yaw: number; speed: number; yawRate: number;
-  throttle: number; steer: number;
-  heave: number; heaveV: number; pitch: number; pitchV: number; roll: number; rollV: number;
-  sailPhi: number; belly: number;
+  x: number;
+  z: number;
+  yaw: number;
+  speed: number;
+  yawRate: number;
+  throttle: number;
+  steer: number;
+  heave: number;
+  heaveV: number;
+  pitch: number;
+  pitchV: number;
+  roll: number;
+  rollV: number;
+  sailPhi: number;
+  belly: number;
   /** Simulation time, advanced by stepBoat. */
   t: number;
 }
@@ -14,7 +25,11 @@ export interface BoatInput {
   steer: number;
 }
 /** Island collision circle: centre and radius including the sand ring. */
-export interface Circle { x: number; z: number; r: number }
+export interface Circle {
+  x: number;
+  z: number;
+  r: number;
+}
 export type HeightFn = (x: number, z: number, t: number) => number;
 
 export const MAX_SPEED = 7;
@@ -26,20 +41,43 @@ const hh = [0, 0, 0, 0];
 
 export function createBoat(x = 0, z = 0, yaw = 0): BoatState {
   return {
-    x, z, yaw, speed: 0, yawRate: 0, throttle: 0.15, steer: 0,
-    heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, sailPhi: 0.5, belly: 0, t: 0,
+    x,
+    z,
+    yaw,
+    speed: 0,
+    yawRate: 0,
+    throttle: 0.15,
+    steer: 0,
+    heave: 0,
+    heaveV: 0,
+    pitch: 0,
+    pitchV: 0,
+    roll: 0,
+    rollV: 0,
+    sailPhi: 0.5,
+    belly: 0,
+    t: 0,
   };
 }
 
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 
-export function stepBoat(s: BoatState, input: BoatInput, dt: number, height: HeightFn, islands?: readonly Circle[]): void {
+export function stepBoat(
+  s: BoatState,
+  input: BoatInput,
+  dt: number,
+  height: HeightFn,
+  islands?: readonly Circle[],
+): void {
   const t = s.t;
   s.throttle = clamp(s.throttle + input.throttle * 0.5 * dt, 0, 1);
   s.steer += (input.steer + 0.04 * Math.sin(t * 0.2) - s.steer) * (1 - Math.exp(-dt * 3));
 
-  const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
-  const windA = 0.6 + 0.3 * Math.sin(t * 0.02), wx = Math.cos(windA), wz = Math.sin(windA); // direction the wind blows toward
+  const sy = Math.sin(s.yaw),
+    cy = Math.cos(s.yaw);
+  const windA = 0.6 + 0.3 * Math.sin(t * 0.02),
+    wx = Math.cos(windA),
+    wz = Math.sin(windA); // direction the wind blows toward
   const lx = wx * cy - wz * sy; // wind in boat space
   const lz = wx * sy + wz * cy;
   const along = -sy * wx - cy * wz;
@@ -57,28 +95,42 @@ export function stepBoat(s: BoatState, input: BoatInput, dt: number, height: Hei
   s.belly += (lateral - s.belly) * (1 - Math.exp(-dt * 2));
 
   // Wave sampling at four hull points -> heave / pitch / roll targets, then springs.
-  const c = Math.cos(s.yaw), sn = Math.sin(s.yaw);
+  const c = Math.cos(s.yaw),
+    sn = Math.sin(s.yaw);
   for (let i = 0; i < 4; i++) hh[i] = height(s.x + HP_X[i]! * c + HP_Z[i]! * sn, s.z - HP_X[i]! * sn + HP_Z[i]! * c, t);
   const heaveT = (hh[0]! + hh[1]! + hh[2]! + hh[3]!) / 4;
   const pitchT = Math.atan2(hh[0]! - hh[1]!, 3.8) * 0.9;
   const rollT = Math.atan2(hh[3]! - hh[2]!, 1.6) * 0.9 + s.yawRate * s.speed * 0.05 - lx * 0.12 * (0.4 + s.throttle);
   // semi-implicit Euler springs: v += (k(target-x) - c v) dt; x += v dt
-  s.heaveV += (30 * (heaveT - s.heave) - 6 * s.heaveV) * dt; s.heave += s.heaveV * dt;
-  s.pitchV += (25 * (pitchT - s.pitch) - 5 * s.pitchV) * dt; s.pitch += s.pitchV * dt;
-  s.rollV += (18 * (rollT - s.roll) - 4 * s.rollV) * dt; s.roll += s.rollV * dt;
+  s.heaveV += (30 * (heaveT - s.heave) - 6 * s.heaveV) * dt;
+  s.heave += s.heaveV * dt;
+  s.pitchV += (25 * (pitchT - s.pitch) - 5 * s.pitchV) * dt;
+  s.pitch += s.pitchV * dt;
+  s.rollV += (18 * (rollT - s.roll) - 4 * s.rollV) * dt;
+  s.roll += s.rollV * dt;
   s.t += dt;
 }
 
 /** Push the hull out of a circle and drop the inward velocity, so the boat slides along the shore. */
 function collide(s: BoatState, c: Circle, dt: number): void {
-  const dx = s.x - c.x, dz = s.z - c.z, min = c.r + HULL_R, d2 = dx * dx + dz * dz;
+  const dx = s.x - c.x,
+    dz = s.z - c.z,
+    min = c.r + HULL_R,
+    d2 = dx * dx + dz * dz;
   if (d2 >= min * min) return;
-  const d = Math.sqrt(d2), nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0;
-  s.x = c.x + nx * min; s.z = c.z + nz * min;
-  const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), into = fx * nx + fz * nz; // heading . outward normal
+  const d = Math.sqrt(d2),
+    nx = d > 1e-6 ? dx / d : 1,
+    nz = d > 1e-6 ? dz / d : 0;
+  s.x = c.x + nx * min;
+  s.z = c.z + nz * min;
+  const fx = -Math.sin(s.yaw),
+    fz = -Math.cos(s.yaw),
+    into = fx * nx + fz * nz; // heading . outward normal
   if (into >= 0) return;
   // Slide: turn the heading toward the shore tangent and bleed speed in proportion to how head-on the hit is.
-  const sgn = fx * -nz + fz * nx >= 0 ? 1 : -1, tx = -nz * sgn, tz = nx * sgn;
+  const sgn = fx * -nz + fz * nx >= 0 ? 1 : -1,
+    tx = -nz * sgn,
+    tz = nx * sgn;
   const diff = Math.atan2(-tx, -tz) - s.yaw;
   s.yaw += Math.atan2(Math.sin(diff), Math.cos(diff)) * Math.min(1, 4 * dt);
   s.speed *= 1 + into * 0.9 * dt;

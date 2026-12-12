@@ -1,24 +1,138 @@
 {
   "_doc": "Per-model config for normalize.py. flip = extra Z rotation (deg) so the front points to Blender +Y (-Z in glTF); pca = auto-align the longest horizontal axis first. size (m) is measured on sizeAxis (maxHoriz|max|x|y|z, after rotation). waterline in meters above the lowest point (boats). lampAnchor = [x, y, z] in Blender axes (y fwd, z up).",
   "models": {
-    "boat-quaternius": { "id": "BgSZXwmm7k", "kind": "boat", "flip": 180, "size": 4.5, "sizeAxis": "maxHoriz", "origin": "waterline", "waterline": 0.3, "sailObjects": ["Sail"] },
-    "boat-poly-1": { "id": "1d76pfN4Dne", "kind": "boat", "flip": 90, "size": 4.5, "sizeAxis": "maxHoriz", "origin": "waterline", "waterline": 0.35 },
-    "boat-poly-2": { "id": "6okvxHsSdzO", "kind": "boat", "pca": true, "flip": 0, "size": 4.5, "sizeAxis": "maxHoriz", "origin": "waterline", "waterline": 0.3, "sailObjects": ["Box20179", "Box20184", "Box20185"] },
-    "boat-jeremy": { "id": "5u49Hzbo5WH", "kind": "boat", "flip": 180, "size": 4.5, "sizeAxis": "maxHoriz", "origin": "waterline", "waterline": 0.2, "sailMaterials": ["FFFFFF", "F44336"] },
-    "boat-poly-3": { "id": "7AOnch2wREC", "kind": "boat", "flip": 180, "size": 4.5, "sizeAxis": "maxHoriz", "origin": "waterline", "waterline": 0.5 },
+    "boat-quaternius": {
+      "id": "BgSZXwmm7k",
+      "kind": "boat",
+      "flip": 180,
+      "size": 4.5,
+      "sizeAxis": "maxHoriz",
+      "origin": "waterline",
+      "waterline": 0.3,
+      "sailObjects": ["Sail"]
+    },
+    "boat-poly-1": {
+      "id": "1d76pfN4Dne",
+      "kind": "boat",
+      "flip": 90,
+      "size": 4.5,
+      "sizeAxis": "maxHoriz",
+      "origin": "waterline",
+      "waterline": 0.35
+    },
+    "boat-poly-2": {
+      "id": "6okvxHsSdzO",
+      "kind": "boat",
+      "pca": true,
+      "flip": 0,
+      "size": 4.5,
+      "sizeAxis": "maxHoriz",
+      "origin": "waterline",
+      "waterline": 0.3,
+      "sailObjects": ["Box20179", "Box20184", "Box20185"]
+    },
+    "boat-jeremy": {
+      "id": "5u49Hzbo5WH",
+      "kind": "boat",
+      "flip": 180,
+      "size": 4.5,
+      "sizeAxis": "maxHoriz",
+      "origin": "waterline",
+      "waterline": 0.2,
+      "sailMaterials": ["FFFFFF", "F44336"]
+    },
+    "boat-poly-3": {
+      "id": "7AOnch2wREC",
+      "kind": "boat",
+      "flip": 180,
+      "size": 4.5,
+      "sizeAxis": "maxHoriz",
+      "origin": "waterline",
+      "waterline": 0.5
+    },
     "fish-clown": { "id": "769fHo3eEB", "kind": "fish", "flip": 180, "size": 0.5, "sizeAxis": "y", "origin": "center" },
     "fish-sword": { "id": "7hMOlBjln0", "kind": "fish", "flip": 180, "size": 0.5, "sizeAxis": "y", "origin": "center" },
-    "fish-butterfly": { "id": "s2MkBeSzGy", "kind": "fish", "flip": 180, "size": 0.5, "sizeAxis": "y", "origin": "center" },
+    "fish-butterfly": {
+      "id": "s2MkBeSzGy",
+      "kind": "fish",
+      "flip": 180,
+      "size": 0.5,
+      "sizeAxis": "y",
+      "origin": "center"
+    },
     "dolphin": { "id": "3LzFgI3GLO", "kind": "dolphin", "flip": 180, "size": 2.6, "sizeAxis": "y", "origin": "center" },
     "whale": { "id": "JGFwp6xWgk", "kind": "whale", "flip": 180, "size": 13, "sizeAxis": "y", "origin": "center" },
-    "gull-a": { "id": "7sQHkW0ylJy", "kind": "bird", "flip": 90, "size": 0.6, "sizeAxis": "maxHoriz", "origin": "center", "sample": "corner", "note": "static, folded wings: scaled to 0.6 m body length (= ~1.2 m wingspan)" },
-    "gull-b": { "id": "0WRzrtCIIRp", "kind": "bird", "flip": 180, "size": 0.6, "sizeAxis": "maxHoriz", "origin": "center", "sample": "corner", "note": "static, folded wings: scaled to 0.6 m body length (= ~1.2 m wingspan)" },
-    "stork": { "id": "iO3aMS7KK8", "kind": "bird", "flip": 180, "size": 1.8, "sizeAxis": "x", "origin": "center", "keepColors": true },
-    "palm-a": { "id": "P0tgwyXBgr", "kind": "tree", "size": 7, "sizeAxis": "z", "origin": "bottom", "sample": "face", "decimate": 1200 },
-    "palm-b": { "id": "A6cKJYFsIb", "kind": "tree", "size": 7, "sizeAxis": "z", "origin": "bottom", "sample": "face", "decimate": 1200 },
-    "rock-a": { "id": "d2VWOdthtR", "kind": "rock", "size": 4, "sizeAxis": "max", "origin": "bottom", "sample": "face" },
-    "rock-b": { "id": "54jZKTAt5p", "kind": "rock", "size": 3.5, "sizeAxis": "maxHoriz", "origin": "bottom", "sample": "face" },
-    "cliff": { "id": "bN-rWrWm3mC", "kind": "cliff", "size": 15, "sizeAxis": "z", "origin": "bottom", "sample": "corner" },
+    "gull-a": {
+      "id": "7sQHkW0ylJy",
+      "kind": "bird",
+      "flip": 90,
+      "size": 0.6,
+      "sizeAxis": "maxHoriz",
+      "origin": "center",
+      "sample": "corner",
+      "note": "static, folded wings: scaled to 0.6 m body length (= ~1.2 m wingspan)"
+    },
+    "gull-b": {
+      "id": "0WRzrtCIIRp",
+      "kind": "bird",
+      "flip": 180,
+      "size": 0.6,
+      "sizeAxis": "maxHoriz",
+      "origin": "center",
+      "sample": "corner",
+      "note": "static, folded wings: scaled to 0.6 m body length (= ~1.2 m wingspan)"
+    },
+    "stork": {
+      "id": "iO3aMS7KK8",
+      "kind": "bird",
+      "flip": 180,
+      "size": 1.8,
+      "sizeAxis": "x",
+      "origin": "center",
+      "keepColors": true
+    },
+    "palm-a": {
+      "id": "P0tgwyXBgr",
+      "kind": "tree",
+      "size": 7,
+      "sizeAxis": "z",
+      "origin": "bottom",
+      "sample": "face",
+      "decimate": 1200
+    },
+    "palm-b": {
+      "id": "A6cKJYFsIb",
+      "kind": "tree",
+      "size": 7,
+      "sizeAxis": "z",
+      "origin": "bottom",
+      "sample": "face",
+      "decimate": 1200
+    },
+    "rock-a": {
+      "id": "d2VWOdthtR",
+      "kind": "rock",
+      "size": 4,
+      "sizeAxis": "max",
+      "origin": "bottom",
+      "sample": "face"
+    },
+    "rock-b": {
+      "id": "54jZKTAt5p",
+      "kind": "rock",
+      "size": 3.5,
+      "sizeAxis": "maxHoriz",
+      "origin": "bottom",
+      "sample": "face"
+    },
+    "cliff": {
+      "id": "bN-rWrWm3mC",
+      "kind": "cliff",
+      "size": 15,
+      "sizeAxis": "z",
+      "origin": "bottom",
+      "sample": "corner"
+    },
     "dock": { "id": "bN9Oz3niNm", "kind": "dock", "size": 10, "sizeAxis": "maxHoriz", "origin": "bottom" },
     "manta": { "id": "yzD8b7ZHZm", "kind": "manta", "flip": 180, "size": 3.5, "sizeAxis": "x", "origin": "center" },
     "shark": { "id": "AyHTK3zUSG", "kind": "shark", "flip": 180, "size": 3, "sizeAxis": "y", "origin": "center" }

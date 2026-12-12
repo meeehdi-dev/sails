@@ -1,9 +1,13 @@
 /** Pure music director: decides when to play which track. No DOM/WebAudio; time and rng are injected. */
 export type Mood = 'day' | 'sunset' | 'night' | 'ambient' | 'stinger';
-export interface MusicTrack { url: string; mood: Mood; title: string; author: string; durationSec: number }
-export type MusicCommand =
-  | { type: 'play'; track: MusicTrack; fadeIn: number }
-  | { type: 'fadeOut'; duration: number };
+export interface MusicTrack {
+  url: string;
+  mood: Mood;
+  title: string;
+  author: string;
+  durationSec: number;
+}
+export type MusicCommand = { type: 'play'; track: MusicTrack; fadeIn: number } | { type: 'fadeOut'; duration: number };
 
 export const FIRST_DELAY: readonly [number, number] = [45, 120];
 export const SILENCE: readonly [number, number] = [60, 240];
@@ -39,11 +43,17 @@ export function createMusicDirector(tracks: readonly MusicTrack[], rng: () => nu
   const recent: MusicTrack[] = []; // most recent last
   let nextAt = -1; // -1: not scheduled yet (first update sets it)
   let playing: MusicTrack | null = null;
-  let endAt = 0, fading = false, lastNow = 0, lastStinger = -Infinity;
+  let endAt = 0,
+    fading = false,
+    lastNow = 0,
+    lastStinger = -Infinity;
 
   function begin(track: MusicTrack, now: number): MusicCommand {
-    playing = track; endAt = now + track.durationSec; fading = false;
-    recent.push(track); if (recent.length > RECENT) recent.shift();
+    playing = track;
+    endAt = now + track.durationSec;
+    fading = false;
+    recent.push(track);
+    if (recent.length > RECENT) recent.shift();
     return { type: 'play', track, fadeIn: FADE_IN };
   }
 
@@ -52,11 +62,18 @@ export function createMusicDirector(tracks: readonly MusicTrack[], rng: () => nu
     const w = (t: MusicTrack): number => (t.mood === mood ? 1 : t.mood === 'ambient' ? AMBIENT_WEIGHT : 0);
     const fit = regular.filter((t) => w(t) > 0);
     // Prefer not in the last 3, then at least not the last one, then (nothing fits the mood) anything but the last.
-    const pool = [fit.filter((t) => !recent.includes(t)), fit.filter((t) => t !== last), regular.filter((t) => t !== last)].find((p) => p.length > 0);
+    const pool = [
+      fit.filter((t) => !recent.includes(t)),
+      fit.filter((t) => t !== last),
+      regular.filter((t) => t !== last),
+    ].find((p) => p.length > 0);
     if (!pool) return null;
     const wt = (t: MusicTrack): number => w(t) || 1;
     let x = rng() * pool.reduce((n, t) => n + wt(t), 0);
-    for (const t of pool) { x -= wt(t); if (x < 0) return t; }
+    for (const t of pool) {
+      x -= wt(t);
+      if (x < 0) return t;
+    }
     return pool[pool.length - 1]!;
   }
 
@@ -65,7 +82,10 @@ export function createMusicDirector(tracks: readonly MusicTrack[], rng: () => nu
       lastNow = now;
       if (playing) return null;
       const t = pick(moodForHour(hour));
-      if (!t) { nextAt = now + between(SILENCE); return null; }
+      if (!t) {
+        nextAt = now + between(SILENCE);
+        return null;
+      }
       const c = begin(t, now);
       return { ...c, fadeIn: START_FADE_IN } as MusicCommand;
     },
@@ -73,16 +93,23 @@ export function createMusicDirector(tracks: readonly MusicTrack[], rng: () => nu
       lastNow = now;
       if (nextAt < 0) nextAt = now + between(FIRST_DELAY);
       if (playing) {
-        if (!fading && now >= endAt - FADE_OUT) { fading = true; return { type: 'fadeOut', duration: FADE_OUT }; }
+        if (!fading && now >= endAt - FADE_OUT) {
+          fading = true;
+          return { type: 'fadeOut', duration: FADE_OUT };
+        }
         return null;
       }
       if (quiet || now < nextAt) return null;
       const t = pick(moodForHour(hour));
-      if (!t) { nextAt = now + between(SILENCE); return null; }
+      if (!t) {
+        nextAt = now + between(SILENCE);
+        return null;
+      }
       return begin(t, now);
     },
     onEnded() {
-      playing = null; fading = false;
+      playing = null;
+      fading = false;
       nextAt = lastNow + between(SILENCE);
     },
     stinger(_event, now) {

@@ -9,7 +9,9 @@ const scan = (seed: number, n: number, f: (cx: number, cz: number, l: IslandData
 };
 
 test('same seed gives the same islands, different seeds differ', () => {
-  const a: IslandData[][] = [], b: IslandData[][] = [], c: IslandData[][] = [];
+  const a: IslandData[][] = [],
+    b: IslandData[][] = [],
+    c: IslandData[][] = [];
   scan(42, 10, (_x, _z, l) => a.push(l));
   scan(42, 10, (_x, _z, l) => b.push(l));
   scan(7, 10, (_x, _z, l) => c.push(l));
@@ -18,7 +20,8 @@ test('same seed gives the same islands, different seeds differ', () => {
 });
 
 test('about 35-45% of cells have an island; values are in range', () => {
-  let cells = 0, with1 = 0;
+  let cells = 0,
+    with1 = 0;
   scan(123, 30, (cx, cz, l) => {
     cells++;
     if (l.length) with1++;
@@ -36,24 +39,34 @@ test('islands never overlap (sand rings), within a cell or across cells', () => 
   let clusters = 0;
   for (const seed of [1, 42, 99999]) {
     const all = islandsNear(0, 0, 6000, seed, []);
-    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-      const a = all[i]!, b = all[j]!;
-      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= SAND * (a.r + b.r), 'overlap');
-    }
-    scan(seed, 20, (_x, _z, l) => { if (l.length > 1) clusters++; });
+    for (let i = 0; i < all.length; i++)
+      for (let j = i + 1; j < all.length; j++) {
+        const a = all[i]!,
+          b = all[j]!;
+        assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= SAND * (a.r + b.r), 'overlap');
+      }
+    scan(seed, 20, (_x, _z, l) => {
+      if (l.length > 1) clusters++;
+    });
   }
   assert.ok(clusters > 0, 'expected some clusters');
 });
 
 test('spawn clear zone is respected, for any spawn point', () => {
-  for (const spawn of [{ x: 0, z: 0 }, { x: 300, z: 280 }, { x: -1e6 + 10, z: 5e5 + 200 }]) {
+  for (const spawn of [
+    { x: 0, z: 0 },
+    { x: 300, z: 280 },
+    { x: -1e6 + 10, z: 5e5 + 200 },
+  ]) {
     for (let seed = 0; seed < 30; seed++) {
-      const cx = Math.floor(spawn.x / CELL), cz = Math.floor(spawn.z / CELL);
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-        for (const i of islandsInCell(cx + dx, cz + dz, seed, spawn)) {
-          assert.ok(Math.hypot(i.x - spawn.x, i.z - spawn.z) - SAND * i.r >= SPAWN_CLEAR);
+      const cx = Math.floor(spawn.x / CELL),
+        cz = Math.floor(spawn.z / CELL);
+      for (let dz = -1; dz <= 1; dz++)
+        for (let dx = -1; dx <= 1; dx++) {
+          for (const i of islandsInCell(cx + dx, cz + dz, seed, spawn)) {
+            assert.ok(Math.hypot(i.x - spawn.x, i.z - spawn.z) - SAND * i.r >= SPAWN_CLEAR);
+          }
         }
-      }
     }
   }
 });

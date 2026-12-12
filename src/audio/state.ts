@@ -17,18 +17,50 @@ export interface AudioState {
   windStrength: number;
   /** 0 (day) .. 1 (night) */
   night: number;
-  x: number; y: number; z: number;
+  x: number;
+  y: number;
+  z: number;
   /** Boat forward direction on the XZ plane (unit-ish). */
-  fx: number; fz: number;
+  fx: number;
+  fz: number;
 }
 
 export function makeAudioState(): AudioState {
-  return { speed: 0, maxSpeed: 7, heaveVel: 0, rollVel: 0, calm: 1, quiet: false, waveHeight: 0, windStrength: 0.5, night: 0, x: 0, y: 0, z: 0, fx: 0, fz: -1 };
+  return {
+    speed: 0,
+    maxSpeed: 7,
+    heaveVel: 0,
+    rollVel: 0,
+    calm: 1,
+    quiet: false,
+    waveHeight: 0,
+    windStrength: 0.5,
+    night: 0,
+    x: 0,
+    y: 0,
+    z: 0,
+    fx: 0,
+    fz: -1,
+  };
 }
 
-export interface WindParams { gain: number; bandFreq: number; lowFreq: number; whistleGain: number; whistleFreq: number }
-export interface WashParams { gain: number; freq: number; lowFreq: number }
-export interface SeaParams { gain: number; freq: number; swell: number }
+export interface WindParams {
+  gain: number;
+  bandFreq: number;
+  lowFreq: number;
+  whistleGain: number;
+  whistleFreq: number;
+}
+export interface WashParams {
+  gain: number;
+  freq: number;
+  lowFreq: number;
+}
+export interface SeaParams {
+  gain: number;
+  freq: number;
+  swell: number;
+}
 
 // --- tunables (adjust by ear) ----------------------------------------------------------------------
 /** Max gains per layer on the ambience bus. Sum with the lapping peak (MAX_LAP_GAIN): 0.3+0.05+0.25+0.1+0.15 = 0.85 <= 1. */
@@ -41,11 +73,14 @@ export const WIND_FLOOR = 0.05; // faint breeze at standstill (fraction of MAX_W
 export const WIND_TRUE_SHARE = 0.1; // share of the (constant) true wind in the apparent wind; the rest is boat speed
 export const RUSH_EXP = 1.3; // hull rush gain ~ (speed/max)^RUSH_EXP
 export const WIND_EXP = 1.5; // wind gain ~ apparent^WIND_EXP
-export const LAP_RATE_CALM = 0.5, LAP_RATE_OPEN = 1.4, LAP_RATE_MAX = 2; // blips/s: still calm water .. open water (+ activity)
+export const LAP_RATE_CALM = 0.5,
+  LAP_RATE_OPEN = 1.4,
+  LAP_RATE_MAX = 2; // blips/s: still calm water .. open water (+ activity)
 export const LAP_QUIET_RATE = 0.4; // lapping rate multiplier in a quiet moment
 
 /** Finite number or 0, then clamped. */
-const cl = (v: number, a: number, b: number): number => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : v > 0 ? b : a);
+const cl = (v: number, a: number, b: number): number =>
+  Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : v > 0 ? b : a;
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const speedFrac = (s: AudioState): number => cl(Math.abs(s.speed) / Math.max(s.maxSpeed, 1e-3), 0, 1);
 /** 0 (calm near an island) .. 1 (full swell). */
@@ -81,7 +116,8 @@ export function washParams(s: AudioState, out: WashParams): WashParams {
 
 /** Swell wash: fuller offshore, follows the swell height and its rate of change. */
 export function seaParams(s: AudioState, out: SeaParams): SeaParams {
-  const h = cl(Math.abs(s.waveHeight) / 1.5, 0, 1), r = cl(Math.abs(s.heaveVel) / 1.5, 0, 1);
+  const h = cl(Math.abs(s.waveHeight) / 1.5, 0, 1),
+    r = cl(Math.abs(s.heaveVel) / 1.5, 0, 1);
   const full = lerp(0.35, 1, calmNorm(s.calm));
   out.swell = h;
   out.gain = MAX_SEA_GAIN * full * (0.3 + 0.4 * h + 0.3 * r);
@@ -91,8 +127,10 @@ export function seaParams(s: AudioState, out: SeaParams): SeaParams {
 
 /** Hull lapping blips per second: fewer in calm water, more when the boat heaves/rolls. */
 export function lapRate(calm: number, activity: number): number {
-  const c = calmNorm(calm), a = cl(activity, 0, 1);
+  const c = calmNorm(calm),
+    a = cl(activity, 0, 1);
   return Math.min(LAP_RATE_MAX, lerp(LAP_RATE_CALM, LAP_RATE_OPEN, c) + 0.6 * a * (0.3 + 0.7 * c));
 }
 /** Boat motion 0..1 for the lapping rate. */
-export const lapActivity = (s: AudioState): number => cl(0.6 * Math.abs(s.heaveVel) / 1.5 + 0.6 * Math.abs(s.rollVel) / 0.5, 0, 1);
+export const lapActivity = (s: AudioState): number =>
+  cl((0.6 * Math.abs(s.heaveVel)) / 1.5 + (0.6 * Math.abs(s.rollVel)) / 0.5, 0, 1);

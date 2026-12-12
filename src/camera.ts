@@ -16,32 +16,51 @@ export interface ChaseCamera {
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
-const target = new Vector3(), want = new Vector3(), tmp = new Vector3();
+const target = new Vector3(),
+  want = new Vector3(),
+  tmp = new Vector3();
 
 /** Heading starts at the boat yaw so screenshots are deterministic. */
 export function createChaseCamera(camera: PerspectiveCamera, yaw: number): ChaseCamera {
   let init = false;
   const cam: ChaseCamera = {
     heading: yaw,
-    shift(dx, dz) { target.x -= dx; target.z -= dz; camera.position.x -= dx; camera.position.z -= dz; },
-    snap(yaw) { init = false; cam.heading = yaw; },
+    shift(dx, dz) {
+      target.x -= dx;
+      target.z -= dz;
+      camera.position.x -= dx;
+      camera.position.z -= dz;
+    },
+    snap(yaw) {
+      init = false;
+      cam.heading = yaw;
+    },
     update(dt, t, boat, boatY, input, ox, oz) {
       cam.heading += wrap(boat.yaw - cam.heading) * (1 - Math.exp(-dt * 1.4));
       tmp.set(boat.x - ox, boatY + 1.4, boat.z - oz);
-      if (!init) target.copy(tmp); else target.lerp(tmp, 1 - Math.exp(-dt * 3.5));
+      if (!init) target.copy(tmp);
+      else target.lerp(tmp, 1 - Math.exp(-dt * 3.5));
       if (!input.dragging && (input.idle += dt) > 3) {
         input.orbitYaw *= Math.exp(-dt * 0.8);
         input.orbitPitch += (DEFAULT_PITCH - input.orbitPitch) * (1 - Math.exp(-dt * 0.8));
       }
       input.orbitPitch = clamp(input.orbitPitch, 0.05, 1.3);
-      const a = cam.heading + input.orbitYaw, cp = Math.cos(input.orbitPitch), d = input.camDist;
+      const a = cam.heading + input.orbitYaw,
+        cp = Math.cos(input.orbitPitch),
+        d = input.camDist;
       want.set(
         target.x + Math.sin(a) * cp * d + Math.sin(t * 0.4) * 0.25,
         target.y + Math.sin(input.orbitPitch) * d + Math.sin(t * 0.55) * 0.2,
         target.z + Math.cos(a) * cp * d,
       );
-      if (!init) { camera.position.copy(want); init = true; } else camera.position.lerp(want, 1 - Math.exp(-dt * 6));
-      camera.position.y = Math.max(camera.position.y, waveHeight(camera.position.x + ox, camera.position.z + oz, t) + 0.9);
+      if (!init) {
+        camera.position.copy(want);
+        init = true;
+      } else camera.position.lerp(want, 1 - Math.exp(-dt * 6));
+      camera.position.y = Math.max(
+        camera.position.y,
+        waveHeight(camera.position.x + ox, camera.position.z + oz, t) + 0.9,
+      );
       camera.lookAt(target);
       camera.rotateZ(boat.roll * 0.3);
     },

@@ -1,71 +1,133 @@
 /** Pure ambience mixing: curves, one-shot triggers with cooldowns, quiet-moment scheduler. No Web Audio, no three. */
 const clamp = (v: number, a: number, b: number): number => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : a);
-const smooth = (e0: number, e1: number, x: number): number => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+const smooth = (e0: number, e1: number, x: number): number => {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
-export interface Pair { a: number; b: number }
+export interface Pair {
+  a: number;
+  b: number;
+}
 
 /** Equal-power crossfade on t (0 -> a, 1 -> b): a² + b² = 1. */
 export function crossfade(t: number, out: Pair): Pair {
-  const x = clamp(t, 0, 1) * Math.PI / 2;
-  out.a = Math.cos(x); out.b = Math.sin(x);
+  const x = (clamp(t, 0, 1) * Math.PI) / 2;
+  out.a = Math.cos(x);
+  out.b = Math.sin(x);
   return out;
 }
 
-export const SHORE_FULL = 10, SHORE_END = 90;
+export const SHORE_FULL = 10,
+  SHORE_END = 90;
 /** Shore-wave gain by distance from the sand: 1 up to 10 m, smoothly 0 at 90 m. */
 export const shoreGain = (dist: number): number => 1 - smooth(SHORE_FULL, SHORE_END, dist);
 
-export const BEACH_FULL = 15, BEACH_END = 110;
+export const BEACH_FULL = 15,
+  BEACH_END = 110;
 /** Beach-loop (sea and night beach recordings) gain by distance from the sand: 1 up to 15 m, smoothly 0 at 110 m. */
 export const beachGain = (dist: number): number => 1 - smooth(BEACH_FULL, BEACH_END, dist);
 
-export const LIFE_START = 70, LIFE_FULL = 20;
+export const LIFE_START = 70,
+  LIFE_FULL = 20;
 /** Birds/cicadas gain: fades in from 70 m (full at 20 m), only on islands with trees. */
-export const lifeGain = (dist: number, hasTrees: boolean): number => (hasTrees ? smooth(LIFE_START, LIFE_FULL, dist) : 0);
+export const lifeGain = (dist: number, hasTrees: boolean): number =>
+  hasTrees ? smooth(LIFE_START, LIFE_FULL, dist) : 0;
 
 export const QUIET_DB = -4;
 export const QUIET_GAIN = 10 ** (QUIET_DB / 20);
 
 // --- one-shot triggers ---------------------------------------------------------------------------
 
-export interface TriggerInput { rollV: number; yawRate: number; sailPhi: number; belly: number; speed: number; pitchV: number }
-export interface TriggerOut { rope: boolean; flap: boolean; small: boolean; big: boolean; /** 0..1 slam strength */ level: number }
+export interface TriggerInput {
+  rollV: number;
+  yawRate: number;
+  sailPhi: number;
+  belly: number;
+  speed: number;
+  pitchV: number;
+}
+export interface TriggerOut {
+  rope: boolean;
+  flap: boolean;
+  small: boolean;
+  big: boolean;
+  /** 0..1 slam strength */ level: number;
+}
 export const makeTriggerOut = (): TriggerOut => ({ rope: false, flap: false, small: false, big: false, level: 0 });
 
 export const T = {
-  ropeRollAcc: 0.8, ropeYawAcc: 0.25, ropeCd: [7, 16], ropeMovingScale: 0.6, ropeSpeedRef: 7,
-  flapSailRate: 0.6, flapCd: [5, 10], luffSpeed: 1, luffBelly: 0.2, luffPerSec: 0.05,
-  slamPitchV: 0.3, slamSpeed: 1.5, smallCd: 3.5,
-  bigPitchV: 0.42, bigSpeed: 4, bigCd: 10,
+  ropeRollAcc: 0.8,
+  ropeYawAcc: 0.25,
+  ropeCd: [7, 16],
+  ropeMovingScale: 0.6,
+  ropeSpeedRef: 7,
+  flapSailRate: 0.6,
+  flapCd: [5, 10],
+  luffSpeed: 1,
+  luffBelly: 0.2,
+  luffPerSec: 0.05,
+  slamPitchV: 0.3,
+  slamSpeed: 1.5,
+  smallCd: 3.5,
+  bigPitchV: 0.42,
+  bigSpeed: 4,
+  bigCd: 10,
 } as const;
 
-export interface Triggers { step(dt: number, s: TriggerInput, quiet: boolean, out: TriggerOut): TriggerOut }
+export interface Triggers {
+  step(dt: number, s: TriggerInput, quiet: boolean, out: TriggerOut): TriggerOut;
+}
 
 /** Calibrated on the boat physics (roll accel p99 ~1, yaw accel p99 ~0.4, sail rate p99 ~1, bow-down pitchV p1 ~ -0.45 at full speed). */
 export function createTriggers(rng: () => number): Triggers {
-  let pRoll = 0, pYaw = 0, pSail = 0, init = false;
-  let rope = 3, flap = 6, small = 0, big = 0; // seconds until each may fire again
+  let pRoll = 0,
+    pYaw = 0,
+    pSail = 0,
+    init = false;
+  let rope = 3,
+    flap = 6,
+    small = 0,
+    big = 0; // seconds until each may fire again
   const cd = (r: readonly number[]): number => r[0]! + rng() * (r[1]! - r[0]!);
-  const ropeCd = (sp: number): number => cd(T.ropeCd) * (1 - (1 - T.ropeMovingScale) * clamp(Math.abs(sp) / T.ropeSpeedRef, 0, 1)); // a bit more often when moving
+  const ropeCd = (sp: number): number =>
+    cd(T.ropeCd) * (1 - (1 - T.ropeMovingScale) * clamp(Math.abs(sp) / T.ropeSpeedRef, 0, 1)); // a bit more often when moving
   return {
     step(dt, s, quiet, out) {
-      out.rope = out.flap = out.small = out.big = false; out.level = 0;
+      out.rope = out.flap = out.small = out.big = false;
+      out.level = 0;
       if (!(dt > 0)) return out;
       const rollAcc = init ? Math.abs(s.rollV - pRoll) / dt : 0;
       const yawAcc = init ? Math.abs(s.yawRate - pYaw) / dt : 0;
       const sailRate = init ? Math.abs(s.sailPhi - pSail) / dt : 0;
-      pRoll = s.rollV; pYaw = s.yawRate; pSail = s.sailPhi; init = true;
-      rope -= dt; flap -= dt; small -= dt; big -= dt;
+      pRoll = s.rollV;
+      pYaw = s.yawRate;
+      pSail = s.sailPhi;
+      init = true;
+      rope -= dt;
+      flap -= dt;
+      small -= dt;
+      big -= dt;
       if (quiet) return out;
-      if (rope <= 0 && (rollAcc > T.ropeRollAcc || yawAcc > T.ropeYawAcc)) { out.rope = true; rope = ropeCd(s.speed); }
+      if (rope <= 0 && (rollAcc > T.ropeRollAcc || yawAcc > T.ropeYawAcc)) {
+        out.rope = true;
+        rope = ropeCd(s.speed);
+      }
       const luff = Math.abs(s.speed) < T.luffSpeed && Math.abs(s.belly) < T.luffBelly && rng() < T.luffPerSec * dt;
-      if (flap <= 0 && (sailRate > T.flapSailRate || luff)) { out.flap = true; flap = cd(T.flapCd); }
-      const slam = -s.pitchV, sp = Math.abs(s.speed);
+      if (flap <= 0 && (sailRate > T.flapSailRate || luff)) {
+        out.flap = true;
+        flap = cd(T.flapCd);
+      }
+      const slam = -s.pitchV,
+        sp = Math.abs(s.speed);
       if (big <= 0 && slam > T.bigPitchV && sp > T.bigSpeed) {
-        out.big = true; big = T.bigCd; small = T.bigCd;
+        out.big = true;
+        big = T.bigCd;
+        small = T.bigCd;
         out.level = clamp((slam - T.bigPitchV) / 0.2 + 0.6, 0, 1);
       } else if (small <= 0 && slam > T.slamPitchV && sp > T.slamSpeed) {
-        out.small = true; small = T.smallCd;
+        out.small = true;
+        small = T.smallCd;
         out.level = clamp((slam - T.slamPitchV) / 0.15, 0, 1) * clamp(sp / 5, 0.3, 1);
       }
       return out;
@@ -76,9 +138,16 @@ export function createTriggers(rng: () => number): Triggers {
 // --- speed-driven one-shot schedulers ----------------------------------------------------------------
 
 /** Bow splash tunables: rate (per s) at speed 0.05 .. full speed; below SPLASH_MIN_SPEED (fraction of max) none. */
-export const SPLASH_MIN_SPEED = 0.05, SPLASH_RATE_SLOW = 0.2, SPLASH_RATE_FAST = 1, SPLASH_MIN_GAP = 0.35, SPLASH_FORCE_CREDIT = 2.2, SPLASH_QUIET_RATE = 0.4;
+export const SPLASH_MIN_SPEED = 0.05,
+  SPLASH_RATE_SLOW = 0.2,
+  SPLASH_RATE_FAST = 1,
+  SPLASH_MIN_GAP = 0.35,
+  SPLASH_FORCE_CREDIT = 2.2,
+  SPLASH_QUIET_RATE = 0.4;
 /** Soft sail flutter: interval (s) at slow .. full speed, minimum speed fraction. */
-export const FLUTTER_SLOW = 6, FLUTTER_FAST = 1.5, FLUTTER_MIN_SPEED = 0.12;
+export const FLUTTER_SLOW = 6,
+  FLUTTER_FAST = 1.5,
+  FLUTTER_MIN_SPEED = 0.12;
 
 /** Bow splashes per second for a speed fraction 0..1 (0 at standstill). */
 export const splashRate = (sp: number): number => {
@@ -86,25 +155,37 @@ export const splashRate = (sp: number): number => {
   return f < SPLASH_MIN_SPEED ? 0 : SPLASH_RATE_SLOW + (SPLASH_RATE_FAST - SPLASH_RATE_SLOW) * f;
 };
 
-export interface Splashes { step(dt: number, sp: number, pitchV: number, quiet: boolean): number }
+export interface Splashes {
+  step(dt: number, sp: number, pitchV: number, quiet: boolean): number;
+}
 /** Returns a splash level 0..1 (0 = none). Credit builds at splashRate; it is spent when the bow starts going down (pitchV crosses < 0), or anyway once it piles up. */
 export function createSplashes(rng: () => number): Splashes {
-  let credit = 0, gap = 0, prev = 0;
+  let credit = 0,
+    gap = 0,
+    prev = 0;
   return {
     step(dt, sp, pitchV, quiet) {
-      const down = prev >= 0 && pitchV < 0; prev = pitchV;
+      const down = prev >= 0 && pitchV < 0;
+      prev = pitchV;
       const rate = splashRate(sp) * (quiet ? SPLASH_QUIET_RATE : 1);
       if (!(dt > 0)) return 0;
-      if (rate === 0) { credit = 0; return 0; }
-      credit += rate * dt; gap -= dt;
+      if (rate === 0) {
+        credit = 0;
+        return 0;
+      }
+      credit += rate * dt;
+      gap -= dt;
       if (credit < 1 || gap > 0 || !(down || credit >= SPLASH_FORCE_CREDIT)) return 0;
-      credit -= 1; gap = SPLASH_MIN_GAP;
+      credit -= 1;
+      gap = SPLASH_MIN_GAP;
       return clamp((0.3 + 0.7 * clamp(sp, 0, 1)) * (0.8 + 0.4 * rng()), 0, 1);
     },
   };
 }
 
-export interface Flutter { step(dt: number, sp: number, quiet: boolean): number }
+export interface Flutter {
+  step(dt: number, sp: number, quiet: boolean): number;
+}
 /** Returns a flutter level 0..1 (0 = none), every 1.5-6 s depending on speed; skipped in quiet moments and when slow. */
 export function createFlutter(rng: () => number): Flutter {
   let t = 2;
@@ -124,17 +205,26 @@ export function createFlutter(rng: () => number): Flutter {
 export const QUIET_EVERY: readonly [number, number] = [240, 540];
 export const QUIET_LEN: readonly [number, number] = [40, 90];
 
-export interface Quiet { update(dt: number): boolean; readonly quiet: boolean }
+export interface Quiet {
+  update(dt: number): boolean;
+  readonly quiet: boolean;
+}
 
 /** Every 4-9 min a 40-90 s window of quiet (clock = sum of dt, i.e. only while playing). */
 export function createQuiet(rng: () => number): Quiet {
   const between = (r: readonly [number, number]): number => r[0] + rng() * (r[1] - r[0]);
-  let t = between(QUIET_EVERY), quiet = false;
+  let t = between(QUIET_EVERY),
+    quiet = false;
   return {
-    get quiet() { return quiet; },
+    get quiet() {
+      return quiet;
+    },
     update(dt) {
       t -= dt;
-      if (t <= 0) { quiet = !quiet; t = between(quiet ? QUIET_LEN : QUIET_EVERY); }
+      if (t <= 0) {
+        quiet = !quiet;
+        t = between(quiet ? QUIET_LEN : QUIET_EVERY);
+      }
       return quiet;
     },
   };

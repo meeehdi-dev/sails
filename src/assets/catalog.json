@@ -1,1155 +1,856 @@
 {
- "models": {
-  "boat-quaternius": {
-   "url": "/assets/models/boat-quaternius.glb",
-   "category": "boat",
-   "bbox": {
-    "min": [
-     -0.917,
-     -0.3,
-     -2.25
-    ],
-    "max": [
-     0.917,
-     3.589,
-     2.25
-    ],
-    "size": [
-     1.835,
-     3.889,
-     4.5
-    ]
-   },
-   "tris": 1020,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "Hull",
-    "LampAnchor",
-    "Sail"
-   ]
-  },
-  "boat-poly-1": {
-   "url": "/assets/models/boat-poly-1.glb",
-   "category": "boat",
-   "bbox": {
-    "min": [
-     -1.122,
-     -0.35,
-     -2.25
-    ],
-    "max": [
-     1.122,
-     5.172,
-     2.25
-    ],
-    "size": [
-     2.244,
-     5.522,
-     4.5
-    ]
-   },
-   "tris": 900,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "Hull",
-    "LampAnchor"
-   ]
-  },
-  "boat-poly-2": {
-   "url": "/assets/models/boat-poly-2.glb",
-   "category": "boat",
-   "bbox": {
-    "min": [
-     -0.869,
-     -0.3,
-     -2.25
-    ],
-    "max": [
-     0.869,
-     3.103,
-     2.25
-    ],
-    "size": [
-     1.738,
-     3.403,
-     4.5
-    ]
-   },
-   "tris": 752,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "Hull",
-    "LampAnchor",
-    "Sail"
-   ]
-  },
-  "boat-jeremy": {
-   "url": "/assets/models/boat-jeremy.glb",
-   "category": "boat",
-   "bbox": {
-    "min": [
-     -0.892,
-     -0.2,
-     -2.25
-    ],
-    "max": [
-     0.892,
-     4.275,
-     2.25
-    ],
-    "size": [
-     1.785,
-     4.475,
-     4.5
-    ]
-   },
-   "tris": 732,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "Hull",
-    "LampAnchor",
-    "Sail"
-   ]
-  },
-  "boat-poly-3": {
-   "url": "/assets/models/boat-poly-3.glb",
-   "category": "boat",
-   "bbox": {
-    "min": [
-     -0.55,
-     -0.5,
-     -2.25
-    ],
-    "max": [
-     0.55,
-     5.97,
-     2.25
-    ],
-    "size": [
-     1.101,
-     6.47,
-     4.5
-    ]
-   },
-   "tris": 805,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "Hull",
-    "LampAnchor"
-   ]
-  },
-  "fish-clown": {
-   "url": "/assets/models/fish-clown.glb",
-   "category": "fish",
-   "bbox": {
-    "min": [
-     -0.212,
-     -0.141,
-     -0.25
-    ],
-    "max": [
-     0.212,
-     0.141,
-     0.25
-    ],
-    "size": [
-     0.424,
-     0.282,
-     0.5
-    ]
-   },
-   "tris": 1530,
-   "animations": [
-    "Fish_Armature|Attack",
-    "Fish_Armature|Death",
-    "Fish_Armature|Out_Of_Water",
-    "Fish_Armature|Swimming_Fast",
-    "Fish_Armature|Swimming_Impulse",
-    "Fish_Armature|Swimming_Normal"
-   ],
-   "skinned": true,
-   "morph": false,
-   "bones": 6,
-   "nodes": [
-    "Main6",
-    "Main5",
-    "Main4",
-    "Main3",
-    "Main2",
-    "Main1",
-    "Clownfish",
-    "Fish_Armature",
-    "RootNode",
-    "Normalized"
-   ]
-  },
-  "fish-sword": {
-   "url": "/assets/models/fish-sword.glb",
-   "category": "fish",
-   "bbox": {
-    "min": [
-     -0.136,
-     -0.13,
-     -0.25
-    ],
-    "max": [
-     0.136,
-     0.13,
-     0.25
-    ],
-    "size": [
-     0.271,
-     0.261,
-     0.5
-    ]
-   },
-   "tris": 1384,
-   "animations": [
-    "Fish_Armature|Attack",
-    "Fish_Armature|Death",
-    "Fish_Armature|Out_Of_Water",
-    "Fish_Armature|Swimming_Fast",
-    "Fish_Armature|Swimming_Impulse",
-    "Fish_Armature|Swimming_Normal"
-   ],
-   "skinned": true,
-   "morph": false,
-   "bones": 6,
-   "nodes": [
-    "Main6",
-    "Main5",
-    "Main4",
-    "Main3",
-    "Main2",
-    "Main1",
-    "Swordfish",
-    "Fish_Armature",
-    "RootNode",
-    "Normalized"
-   ]
-  },
-  "fish-butterfly": {
-   "url": "/assets/models/fish-butterfly.glb",
-   "category": "fish",
-   "bbox": {
-    "min": [
-     -0.174,
-     -0.151,
-     -0.25
-    ],
-    "max": [
-     0.174,
-     0.151,
-     0.25
-    ],
-    "size": [
-     0.349,
-     0.303,
-     0.5
-    ]
-   },
-   "tris": 1374,
-   "animations": [
-    "Fish_Armature|Attack",
-    "Fish_Armature|Death",
-    "Fish_Armature|Out_Of_Water",
-    "Fish_Armature|Swimming_Fast",
-    "Fish_Armature|Swimming_Impulse",
-    "Fish_Armature|Swimming_Normal"
-   ],
-   "skinned": true,
-   "morph": false,
-   "bones": 6,
-   "nodes": [
-    "Main6",
-    "Main5",
-    "Main4",
-    "Main3",
-    "Main2",
-    "Main1",
-    "Butterflyfish",
-    "Fish_Armature",
-    "RootNode",
-    "Normalized"
-   ]
-  },
-  "dolphin": {
-   "url": "/assets/models/dolphin.glb",
-   "category": "dolphin",
-   "bbox": {
-    "min": [
-     -0.463,
-     -0.43,
-     -1.3
-    ],
-    "max": [
-     0.463,
-     0.43,
-     1.3
-    ],
-    "size": [
-     0.926,
-     0.861,
-     2.6
-    ]
-   },
-   "tris": 440,
-   "animations": [
-    "Armature|Swim"
-   ],
-   "skinned": true,
-   "morph": false,
-   "bones": 13,
-   "nodes": [
-    "Head",
-    "Tail",
-    "Spine4",
-    "Spine3",
-    "Spine2",
-    "BottomFlipper.L",
-    "MidFlipper.L",
-    "TopFlipper.L",
-    "BottomFlipper.R",
-    "MidFlipper.R",
-    "TopFlipper.R",
-    "Spine1",
-    "Root",
-    "Dolphin",
-    "Armature",
-    "RootNode",
-    "Normalized"
-   ]
-  },
-  "whale": {
-   "url": "/assets/models/whale.glb",
-   "category": "whale",
-   "bbox": {
-    "min": [
-     -2.601,
-     -2.082,
-     -6.5
-    ],
-    "max": [
-     2.601,
-     2.082,
-     6.5
-    ],
-    "size": [
-     5.202,
-     4.163,
-     13
-    ]
-   },
-   "tris": 444,
-   "animations": [
-    "Armature|Swim"
-   ],
-   "skinned": true,
-   "morph": false,
-   "bones": 13,
-   "nodes": [
-    "Head",
-    "Tail",
-    "Spine4",
-    "Spine3",
-    "Spine2",
-    "BottomFlipper.L",
-    "MidFlipper.L",
-    "TopFlipper.L",
-    "BottomFlipper.R",
-    "MidFlipper.R",
-    "TopFlipper.R",
-    "Spine1",
-    "Root",
-    "Whale",
-    "Armature",
-    "RootNode",
-    "Normalized"
-   ]
-  },
-  "gull-a": {
-   "url": "/assets/models/gull-a.glb",
-   "category": "bird",
-   "bbox": {
-    "min": [
-     -0.112,
-     -0.257,
-     -0.3
-    ],
-    "max": [
-     0.112,
-     0.257,
-     0.3
-    ],
-    "size": [
-     0.225,
-     0.514,
-     0.6
-    ]
-   },
-   "tris": 478,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "gull-a"
-   ]
-  },
-  "gull-b": {
-   "url": "/assets/models/gull-b.glb",
-   "category": "bird",
-   "bbox": {
-    "min": [
-     -0.102,
-     -0.26,
-     -0.3
-    ],
-    "max": [
-     0.102,
-     0.26,
-     0.3
-    ],
-    "size": [
-     0.204,
-     0.519,
-     0.6
-    ]
-   },
-   "tris": 434,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "gull-b"
-   ]
-  },
-  "stork": {
-   "url": "/assets/models/stork.glb",
-   "category": "bird",
-   "bbox": {
-    "min": [
-     -0.9,
-     -0.218,
-     -0.836
-    ],
-    "max": [
-     0.9,
-     0.218,
-     0.836
-    ],
-    "size": [
-     1.8,
-     0.437,
-     1.673
-    ]
-   },
-   "tris": 542,
-   "animations": [
-    "storkFly_B"
-   ],
-   "skinned": false,
-   "morph": true,
-   "bones": 0,
-   "nodes": [
-    "storkFly_B",
-    "Normalized"
-   ]
-  },
-  "palm-a": {
-   "url": "/assets/models/palm-a.glb",
-   "category": "tree",
-   "bbox": {
-    "min": [
-     -3.427,
-     0,
-     -3.351
-    ],
-    "max": [
-     3.427,
-     7,
-     3.351
-    ],
-    "size": [
-     6.853,
-     7,
-     6.702
-    ]
-   },
-   "tris": 1200,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "palm-a"
-   ]
-  },
-  "palm-b": {
-   "url": "/assets/models/palm-b.glb",
-   "category": "tree",
-   "bbox": {
-    "min": [
-     -3.714,
-     0,
-     -3.572
-    ],
-    "max": [
-     3.714,
-     7,
-     3.572
-    ],
-    "size": [
-     7.428,
-     7,
-     7.145
-    ]
-   },
-   "tris": 1200,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "palm-b"
-   ]
-  },
-  "rock-a": {
-   "url": "/assets/models/rock-a.glb",
-   "category": "rock",
-   "bbox": {
-    "min": [
-     -1.431,
-     0,
-     -1.398
-    ],
-    "max": [
-     1.431,
-     4,
-     1.398
-    ],
-    "size": [
-     2.862,
-     4,
-     2.797
-    ]
-   },
-   "tris": 448,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "rock-a"
-   ]
-  },
-  "rock-b": {
-   "url": "/assets/models/rock-b.glb",
-   "category": "rock",
-   "bbox": {
-    "min": [
-     -1.75,
-     0,
-     -1.673
-    ],
-    "max": [
-     1.75,
-     1.5,
-     1.673
-    ],
-    "size": [
-     3.5,
-     1.5,
-     3.346
-    ]
-   },
-   "tris": 222,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "rock-b"
-   ]
-  },
-  "cliff": {
-   "url": "/assets/models/cliff.glb",
-   "category": "cliff",
-   "bbox": {
-    "min": [
-     -6.91,
-     0,
-     -3.925
-    ],
-    "max": [
-     6.91,
-     15,
-     3.925
-    ],
-    "size": [
-     13.819,
-     15,
-     7.85
-    ]
-   },
-   "tris": 292,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "cliff"
-   ]
-  },
-  "dock": {
-   "url": "/assets/models/dock.glb",
-   "category": "dock",
-   "bbox": {
-    "min": [
-     -2.124,
-     0,
-     -5
-    ],
-    "max": [
-     2.124,
-     3.598,
-     5
-    ],
-    "size": [
-     4.248,
-     3.598,
-     10
-    ]
-   },
-   "tris": 1688,
-   "animations": [],
-   "skinned": false,
-   "morph": false,
-   "bones": 0,
-   "nodes": [
-    "dock"
-   ]
-  },
-  "manta": {
-   "url": "/assets/models/manta.glb",
-   "category": "manta",
-   "bbox": {
-    "min": [
-     -1.75,
-     -0.239,
-     -2.442
-    ],
-    "max": [
-     1.75,
-     0.239,
-     2.442
-    ],
-    "size": [
-     3.5,
-     0.479,
-     4.884
-    ]
-   },
-   "tris": 696,
-   "animations": [
-    "Armature|Swim"
-   ],
-   "skinned": true,
-   "morph": false,
-   "bones": 13,
-   "nodes": [
-    "Head",
-    "Tail",
-    "Spine4",
-    "Spine3",
-    "Spine2",
-    "BottomFlipper.L",
-    "MidFlipper.L",
-    "TopFlipper.L",
-    "BottomFlipper.R",
-    "MidFlipper.R",
-    "TopFlipper.R",
-    "Spine1",
-    "Root",
-    "MantaRay",
-    "Armature",
-    "RootNode",
-    "Normalized"
-   ]
-  },
-  "shark": {
-   "url": "/assets/models/shark.glb",
-   "category": "shark",
-   "bbox": {
-    "min": [
-     -0.56,
-     -0.491,
-     -1.5
-    ],
-    "max": [
-     0.56,
-     0.491,
-     1.5
-    ],
-    "size": [
-     1.121,
-     0.982,
-     3
-    ]
-   },
-   "tris": 644,
-   "animations": [
-    "Armature|Swim"
-   ],
-   "skinned": true,
-   "morph": false,
-   "bones": 8,
-   "nodes": [
-    "Face",
-    "Bone",
-    "Bone.001",
-    "Tail",
-    "Spine3",
-    "Spine2",
-    "Spine1",
-    "Root",
-    "Shark",
-    "Armature",
-    "RootNode",
-    "Normalized"
-   ]
-  }
- },
- "audio": {
-  "sea-2": {
-   "url": "/assets/audio/amb/sea-2.m4a",
-   "category": "sea_ambience",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 60,
-   "title": "220729_2071_FR_CalmBeach.wav",
-   "source": "sea_ambience/647587"
-  },
-  "sea-3": {
-   "url": "/assets/audio/amb/sea-3.m4a",
-   "category": "sea_ambience",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 60,
-   "title": "250815_034144_PH_Calm_sea_at_night",
-   "source": "sea_ambience/836484"
-  },
-  "sea-1": {
-   "url": "/assets/audio/amb/sea-1.m4a",
-   "category": "sea_ambience",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 60,
-   "title": "SandBeach NightAmbience NL Dishoek 01 170506_1131.wav",
-   "source": "sea_ambience/572030"
-  },
-  "shore-1": {
-   "url": "/assets/audio/amb/shore-1.m4a",
-   "category": "shore_waves",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 45,
-   "title": "Sea waves on the rocks",
-   "source": "shore_waves/836023"
-  },
-  "shore-2": {
-   "url": "/assets/audio/amb/shore-2.m4a",
-   "category": "shore_waves",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 45,
-   "title": "coastal sea waves against the rocks",
-   "source": "shore_waves/377733"
-  },
-  "splash-small-1": {
-   "url": "/assets/audio/sfx/splash-small-1.m4a",
-   "category": "splash_small",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 1.27,
-   "title": "WATRSplsh-Samsung Galaxy Smartphone, CU_Water, Splash, Small_Nicholas Judy_TDC",
-   "source": "splash_small/814847"
-  },
-  "splash-small-2": {
-   "url": "/assets/audio/sfx/splash-small-2.m4a",
-   "category": "splash_small",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.1,
-   "title": "Water Swirl, Small, 4.wav",
-   "source": "splash_small/398722"
-  },
-  "splash-big": {
-   "url": "/assets/audio/sfx/splash-big.m4a",
-   "category": "splash_big",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 3.1,
-   "title": "WATRSplsh_Water Splash, Big, Dive Into Water, Person or Animal_Nicholas Judy_TDC",
-   "source": "splash_big/811439"
-  },
-  "sail-flap-3-1": {
-   "url": "/assets/audio/sfx/sail-flap-3-1.m4a",
-   "category": "sail_flap",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "Yacht Rigging.wav",
-   "source": "sail_flap/613857"
-  },
-  "sail-flap-1": {
-   "url": "/assets/audio/sfx/sail-flap-1.m4a",
-   "category": "sail_flap",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 1.14,
-   "title": "Parachute.wav",
-   "source": "sail_flap/72853"
-  },
-  "sail-flap-2-1": {
-   "url": "/assets/audio/sfx/sail-flap-2-1.m4a",
-   "category": "sail_flap",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "Cotton Flapping.wav",
-   "source": "sail_flap/80079"
-  },
-  "rope-creak-a-1": {
-   "url": "/assets/audio/sfx/rope-creak-a-1.m4a",
-   "category": "rope_creak",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "tie the boat.wav",
-   "source": "rope_creak/15553"
-  },
-  "sail-flap-3-2": {
-   "url": "/assets/audio/sfx/sail-flap-3-2.m4a",
-   "category": "sail_flap",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "Yacht Rigging.wav",
-   "source": "sail_flap/613857"
-  },
-  "rope-creak-b-1": {
-   "url": "/assets/audio/sfx/rope-creak-b-1.m4a",
-   "category": "rope_creak",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "Sailing - Tightening Sheet",
-   "source": "rope_creak/645973"
-  },
-  "sail-flap-2-2": {
-   "url": "/assets/audio/sfx/sail-flap-2-2.m4a",
-   "category": "sail_flap",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "Cotton Flapping.wav",
-   "source": "sail_flap/80079"
-  },
-  "rope-creak-a-2": {
-   "url": "/assets/audio/sfx/rope-creak-a-2.m4a",
-   "category": "rope_creak",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "tie the boat.wav",
-   "source": "rope_creak/15553"
-  },
-  "sail-flap-3-3": {
-   "url": "/assets/audio/sfx/sail-flap-3-3.m4a",
-   "category": "sail_flap",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "Yacht Rigging.wav",
-   "source": "sail_flap/613857"
-  },
-  "rope-creak-b-2": {
-   "url": "/assets/audio/sfx/rope-creak-b-2.m4a",
-   "category": "rope_creak",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "Sailing - Tightening Sheet",
-   "source": "rope_creak/645973"
-  },
-  "sail-flap-2-3": {
-   "url": "/assets/audio/sfx/sail-flap-2-3.m4a",
-   "category": "sail_flap",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "Cotton Flapping.wav",
-   "source": "sail_flap/80079"
-  },
-  "rope-creak-a-3": {
-   "url": "/assets/audio/sfx/rope-creak-a-3.m4a",
-   "category": "rope_creak",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "tie the boat.wav",
-   "source": "rope_creak/15553"
-  },
-  "rope-creak-b-3": {
-   "url": "/assets/audio/sfx/rope-creak-b-3.m4a",
-   "category": "rope_creak",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "Sailing - Tightening Sheet",
-   "source": "rope_creak/645973"
-  },
-  "sail-flap-2-4": {
-   "url": "/assets/audio/sfx/sail-flap-2-4.m4a",
-   "category": "sail_flap",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "Cotton Flapping.wav",
-   "source": "sail_flap/80079"
-  },
-  "rope-creak-c": {
-   "url": "/assets/audio/sfx/rope-creak-c.m4a",
-   "category": "rope_creak",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 0.98,
-   "title": "Stretch Cable Rope 5",
-   "source": "rope_creak/836197"
-  },
-  "seagull": {
-   "url": "/assets/audio/sfx/seagull.m4a",
-   "category": "seagull",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 4.319,
-   "title": "Seabird Screech",
-   "source": "seagull/463035"
-  },
-  "fish-jump": {
-   "url": "/assets/audio/sfx/fish-jump.m4a",
-   "category": "fish_jump",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 9.4,
-   "title": "Trout splashing after being caught",
-   "source": "fish_jump/592784"
-  },
-  "rope-creak-b-4": {
-   "url": "/assets/audio/sfx/rope-creak-b-4.m4a",
-   "category": "rope_creak",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 2.36,
-   "title": "Sailing - Tightening Sheet",
-   "source": "rope_creak/645973"
-  },
-  "birds-1": {
-   "url": "/assets/audio/amb/birds-1.m4a",
-   "category": "birds_day",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 45,
-   "title": "birds_of_madeira_river.WAV",
-   "source": "birds_day/659685"
-  },
-  "birds-2": {
-   "url": "/assets/audio/amb/birds-2.m4a",
-   "category": "birds_day",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 45,
-   "title": "Exotic Birds sound",
-   "source": "birds_day/423804"
-  },
-  "birds-3": {
-   "url": "/assets/audio/amb/birds-3.m4a",
-   "category": "birds_day",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 45,
-   "title": "amazon_birds.WAV",
-   "source": "birds_day/658098"
-  },
-  "night-2": {
-   "url": "/assets/audio/amb/night-2.m4a",
-   "category": "night_ambience",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 60,
-   "title": "250814_210715_PH_Masasa_beach_at_night",
-   "source": "night_ambience/836178"
-  },
-  "night-1": {
-   "url": "/assets/audio/amb/night-1.m4a",
-   "category": "night_ambience",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 60,
-   "title": "250815_034144_PH_Calm_sea_at_night",
-   "source": "night_ambience/836484"
-  },
-  "cicadas": {
-   "url": "/assets/audio/amb/cicadas.m4a",
-   "category": "cicadas_night",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 45,
-   "title": "Night_Crickets_1Car_Pass_Amb_Ext.wav",
-   "source": "cicadas_night/410546"
-  },
-  "whale-1": {
-   "url": "/assets/audio/sfx/whale-1.m4a",
-   "category": "whale",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 7.1,
-   "title": "CD_LUMIERE_006FX_Whale_1.wav",
-   "source": "whale/706246"
-  },
-  "night-3": {
-   "url": "/assets/audio/amb/night-3.m4a",
-   "category": "night_ambience",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 60,
-   "title": "250814_212123_PH_Masasa_beach_at_night_binaural",
-   "source": "night_ambience/836384"
-  },
-  "night-4": {
-   "url": "/assets/audio/amb/night-4.m4a",
-   "category": "night_ambience",
-   "loop": true,
-   "gain": 1,
-   "durationSec": 59.1,
-   "title": "Ocean Waves Loop - Night",
-   "source": "night_ambience/586116"
-  },
-  "whale-2": {
-   "url": "/assets/audio/sfx/whale-2.m4a",
-   "category": "whale",
-   "loop": false,
-   "gain": 1,
-   "durationSec": 9.5,
-   "title": "CD_LUMIERE_007FX_Whale_2.wav",
-   "source": "whale/706332"
-  }
- },
- "music": [
-  {
-   "id": "morning",
-   "url": "/assets/audio/music/morning.m4a",
-   "mood": "day",
-   "title": "Morning",
-   "author": "Kevin MacLeod",
-   "durationSec": 153.253
-  },
-  {
-   "id": "almost-bliss",
-   "url": "/assets/audio/music/almost-bliss.m4a",
-   "mood": "day",
-   "title": "Almost Bliss",
-   "author": "Kevin MacLeod",
-   "durationSec": 316.5
-  },
-  {
-   "id": "evening",
-   "url": "/assets/audio/music/evening.m4a",
-   "mood": "sunset",
-   "title": "Evening",
-   "author": "Kevin MacLeod",
-   "durationSec": 186.19
-  },
-  {
-   "id": "barque-sur-le-lac",
-   "url": "/assets/audio/music/barque-sur-le-lac.m4a",
-   "mood": "sunset",
-   "title": "Barque sur le lac",
-   "author": "Komiku",
-   "durationSec": 205.906
-  },
-  {
-   "id": "midnight-tale",
-   "url": "/assets/audio/music/midnight-tale.m4a",
-   "mood": "night",
-   "title": "Midnight Tale",
-   "author": "Kevin MacLeod",
-   "durationSec": 161.507
-  },
-  {
-   "id": "calm-bgm",
-   "url": "/assets/audio/music/calm-bgm.m4a",
-   "mood": "night",
-   "title": "calm bgm",
-   "author": "syncopika",
-   "durationSec": 78.983
-  },
-  {
-   "id": "another-august",
-   "url": "/assets/audio/music/another-august.m4a",
-   "mood": "ambient",
-   "title": "Another August",
-   "author": "The Cynic Project (cynicmusic)",
-   "durationSec": 206.565
-  },
-  {
-   "id": "eyes-of-the-ocean",
-   "url": "/assets/audio/music/eyes-of-the-ocean.m4a",
-   "mood": "ambient",
-   "title": "Eyes of the Ocean",
-   "author": "Tsorthan Grove",
-   "durationSec": 98.232
-  },
-  {
-   "id": "iridescent-deep",
-   "url": "/assets/audio/music/iridescent-deep.m4a",
-   "mood": "ambient",
-   "title": "Iridescent Deep (preview)",
-   "author": "Tsorthan Grove",
-   "durationSec": 181.7
-  },
-  {
-   "id": "daylight-stinger",
-   "url": "/assets/audio/music/daylight-stinger.m4a",
-   "mood": "stinger",
-   "title": "Daylight Stinger",
-   "author": "SterlingRay",
-   "durationSec": 18.307
-  },
-  {
-   "id": "new-town-stinger",
-   "url": "/assets/audio/music/new-town-stinger.m4a",
-   "mood": "stinger",
-   "title": "New Town Stinger",
-   "author": "SterlingRay",
-   "durationSec": 18.42
-  }
- ]
+  "models": {
+    "boat-quaternius": {
+      "url": "/assets/models/boat-quaternius.glb",
+      "category": "boat",
+      "bbox": {
+        "min": [-0.917, -0.3, -2.25],
+        "max": [0.917, 3.589, 2.25],
+        "size": [1.835, 3.889, 4.5]
+      },
+      "tris": 1020,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["Hull", "LampAnchor", "Sail"]
+    },
+    "boat-poly-1": {
+      "url": "/assets/models/boat-poly-1.glb",
+      "category": "boat",
+      "bbox": {
+        "min": [-1.122, -0.35, -2.25],
+        "max": [1.122, 5.172, 2.25],
+        "size": [2.244, 5.522, 4.5]
+      },
+      "tris": 900,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["Hull", "LampAnchor"]
+    },
+    "boat-poly-2": {
+      "url": "/assets/models/boat-poly-2.glb",
+      "category": "boat",
+      "bbox": {
+        "min": [-0.869, -0.3, -2.25],
+        "max": [0.869, 3.103, 2.25],
+        "size": [1.738, 3.403, 4.5]
+      },
+      "tris": 752,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["Hull", "LampAnchor", "Sail"]
+    },
+    "boat-jeremy": {
+      "url": "/assets/models/boat-jeremy.glb",
+      "category": "boat",
+      "bbox": {
+        "min": [-0.892, -0.2, -2.25],
+        "max": [0.892, 4.275, 2.25],
+        "size": [1.785, 4.475, 4.5]
+      },
+      "tris": 732,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["Hull", "LampAnchor", "Sail"]
+    },
+    "boat-poly-3": {
+      "url": "/assets/models/boat-poly-3.glb",
+      "category": "boat",
+      "bbox": {
+        "min": [-0.55, -0.5, -2.25],
+        "max": [0.55, 5.97, 2.25],
+        "size": [1.101, 6.47, 4.5]
+      },
+      "tris": 805,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["Hull", "LampAnchor"]
+    },
+    "fish-clown": {
+      "url": "/assets/models/fish-clown.glb",
+      "category": "fish",
+      "bbox": {
+        "min": [-0.212, -0.141, -0.25],
+        "max": [0.212, 0.141, 0.25],
+        "size": [0.424, 0.282, 0.5]
+      },
+      "tris": 1530,
+      "animations": [
+        "Fish_Armature|Attack",
+        "Fish_Armature|Death",
+        "Fish_Armature|Out_Of_Water",
+        "Fish_Armature|Swimming_Fast",
+        "Fish_Armature|Swimming_Impulse",
+        "Fish_Armature|Swimming_Normal"
+      ],
+      "skinned": true,
+      "morph": false,
+      "bones": 6,
+      "nodes": [
+        "Main6",
+        "Main5",
+        "Main4",
+        "Main3",
+        "Main2",
+        "Main1",
+        "Clownfish",
+        "Fish_Armature",
+        "RootNode",
+        "Normalized"
+      ]
+    },
+    "fish-sword": {
+      "url": "/assets/models/fish-sword.glb",
+      "category": "fish",
+      "bbox": {
+        "min": [-0.136, -0.13, -0.25],
+        "max": [0.136, 0.13, 0.25],
+        "size": [0.271, 0.261, 0.5]
+      },
+      "tris": 1384,
+      "animations": [
+        "Fish_Armature|Attack",
+        "Fish_Armature|Death",
+        "Fish_Armature|Out_Of_Water",
+        "Fish_Armature|Swimming_Fast",
+        "Fish_Armature|Swimming_Impulse",
+        "Fish_Armature|Swimming_Normal"
+      ],
+      "skinned": true,
+      "morph": false,
+      "bones": 6,
+      "nodes": [
+        "Main6",
+        "Main5",
+        "Main4",
+        "Main3",
+        "Main2",
+        "Main1",
+        "Swordfish",
+        "Fish_Armature",
+        "RootNode",
+        "Normalized"
+      ]
+    },
+    "fish-butterfly": {
+      "url": "/assets/models/fish-butterfly.glb",
+      "category": "fish",
+      "bbox": {
+        "min": [-0.174, -0.151, -0.25],
+        "max": [0.174, 0.151, 0.25],
+        "size": [0.349, 0.303, 0.5]
+      },
+      "tris": 1374,
+      "animations": [
+        "Fish_Armature|Attack",
+        "Fish_Armature|Death",
+        "Fish_Armature|Out_Of_Water",
+        "Fish_Armature|Swimming_Fast",
+        "Fish_Armature|Swimming_Impulse",
+        "Fish_Armature|Swimming_Normal"
+      ],
+      "skinned": true,
+      "morph": false,
+      "bones": 6,
+      "nodes": [
+        "Main6",
+        "Main5",
+        "Main4",
+        "Main3",
+        "Main2",
+        "Main1",
+        "Butterflyfish",
+        "Fish_Armature",
+        "RootNode",
+        "Normalized"
+      ]
+    },
+    "dolphin": {
+      "url": "/assets/models/dolphin.glb",
+      "category": "dolphin",
+      "bbox": {
+        "min": [-0.463, -0.43, -1.3],
+        "max": [0.463, 0.43, 1.3],
+        "size": [0.926, 0.861, 2.6]
+      },
+      "tris": 440,
+      "animations": ["Armature|Swim"],
+      "skinned": true,
+      "morph": false,
+      "bones": 13,
+      "nodes": [
+        "Head",
+        "Tail",
+        "Spine4",
+        "Spine3",
+        "Spine2",
+        "BottomFlipper.L",
+        "MidFlipper.L",
+        "TopFlipper.L",
+        "BottomFlipper.R",
+        "MidFlipper.R",
+        "TopFlipper.R",
+        "Spine1",
+        "Root",
+        "Dolphin",
+        "Armature",
+        "RootNode",
+        "Normalized"
+      ]
+    },
+    "whale": {
+      "url": "/assets/models/whale.glb",
+      "category": "whale",
+      "bbox": {
+        "min": [-2.601, -2.082, -6.5],
+        "max": [2.601, 2.082, 6.5],
+        "size": [5.202, 4.163, 13]
+      },
+      "tris": 444,
+      "animations": ["Armature|Swim"],
+      "skinned": true,
+      "morph": false,
+      "bones": 13,
+      "nodes": [
+        "Head",
+        "Tail",
+        "Spine4",
+        "Spine3",
+        "Spine2",
+        "BottomFlipper.L",
+        "MidFlipper.L",
+        "TopFlipper.L",
+        "BottomFlipper.R",
+        "MidFlipper.R",
+        "TopFlipper.R",
+        "Spine1",
+        "Root",
+        "Whale",
+        "Armature",
+        "RootNode",
+        "Normalized"
+      ]
+    },
+    "gull-a": {
+      "url": "/assets/models/gull-a.glb",
+      "category": "bird",
+      "bbox": {
+        "min": [-0.112, -0.257, -0.3],
+        "max": [0.112, 0.257, 0.3],
+        "size": [0.225, 0.514, 0.6]
+      },
+      "tris": 478,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["gull-a"]
+    },
+    "gull-b": {
+      "url": "/assets/models/gull-b.glb",
+      "category": "bird",
+      "bbox": {
+        "min": [-0.102, -0.26, -0.3],
+        "max": [0.102, 0.26, 0.3],
+        "size": [0.204, 0.519, 0.6]
+      },
+      "tris": 434,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["gull-b"]
+    },
+    "stork": {
+      "url": "/assets/models/stork.glb",
+      "category": "bird",
+      "bbox": {
+        "min": [-0.9, -0.218, -0.836],
+        "max": [0.9, 0.218, 0.836],
+        "size": [1.8, 0.437, 1.673]
+      },
+      "tris": 542,
+      "animations": ["storkFly_B"],
+      "skinned": false,
+      "morph": true,
+      "bones": 0,
+      "nodes": ["storkFly_B", "Normalized"]
+    },
+    "palm-a": {
+      "url": "/assets/models/palm-a.glb",
+      "category": "tree",
+      "bbox": {
+        "min": [-3.427, 0, -3.351],
+        "max": [3.427, 7, 3.351],
+        "size": [6.853, 7, 6.702]
+      },
+      "tris": 1200,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["palm-a"]
+    },
+    "palm-b": {
+      "url": "/assets/models/palm-b.glb",
+      "category": "tree",
+      "bbox": {
+        "min": [-3.714, 0, -3.572],
+        "max": [3.714, 7, 3.572],
+        "size": [7.428, 7, 7.145]
+      },
+      "tris": 1200,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["palm-b"]
+    },
+    "rock-a": {
+      "url": "/assets/models/rock-a.glb",
+      "category": "rock",
+      "bbox": {
+        "min": [-1.431, 0, -1.398],
+        "max": [1.431, 4, 1.398],
+        "size": [2.862, 4, 2.797]
+      },
+      "tris": 448,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["rock-a"]
+    },
+    "rock-b": {
+      "url": "/assets/models/rock-b.glb",
+      "category": "rock",
+      "bbox": {
+        "min": [-1.75, 0, -1.673],
+        "max": [1.75, 1.5, 1.673],
+        "size": [3.5, 1.5, 3.346]
+      },
+      "tris": 222,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["rock-b"]
+    },
+    "cliff": {
+      "url": "/assets/models/cliff.glb",
+      "category": "cliff",
+      "bbox": {
+        "min": [-6.91, 0, -3.925],
+        "max": [6.91, 15, 3.925],
+        "size": [13.819, 15, 7.85]
+      },
+      "tris": 292,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["cliff"]
+    },
+    "dock": {
+      "url": "/assets/models/dock.glb",
+      "category": "dock",
+      "bbox": {
+        "min": [-2.124, 0, -5],
+        "max": [2.124, 3.598, 5],
+        "size": [4.248, 3.598, 10]
+      },
+      "tris": 1688,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["dock"]
+    },
+    "manta": {
+      "url": "/assets/models/manta.glb",
+      "category": "manta",
+      "bbox": {
+        "min": [-1.75, -0.239, -2.442],
+        "max": [1.75, 0.239, 2.442],
+        "size": [3.5, 0.479, 4.884]
+      },
+      "tris": 696,
+      "animations": ["Armature|Swim"],
+      "skinned": true,
+      "morph": false,
+      "bones": 13,
+      "nodes": [
+        "Head",
+        "Tail",
+        "Spine4",
+        "Spine3",
+        "Spine2",
+        "BottomFlipper.L",
+        "MidFlipper.L",
+        "TopFlipper.L",
+        "BottomFlipper.R",
+        "MidFlipper.R",
+        "TopFlipper.R",
+        "Spine1",
+        "Root",
+        "MantaRay",
+        "Armature",
+        "RootNode",
+        "Normalized"
+      ]
+    },
+    "shark": {
+      "url": "/assets/models/shark.glb",
+      "category": "shark",
+      "bbox": {
+        "min": [-0.56, -0.491, -1.5],
+        "max": [0.56, 0.491, 1.5],
+        "size": [1.121, 0.982, 3]
+      },
+      "tris": 644,
+      "animations": ["Armature|Swim"],
+      "skinned": true,
+      "morph": false,
+      "bones": 8,
+      "nodes": [
+        "Face",
+        "Bone",
+        "Bone.001",
+        "Tail",
+        "Spine3",
+        "Spine2",
+        "Spine1",
+        "Root",
+        "Shark",
+        "Armature",
+        "RootNode",
+        "Normalized"
+      ]
+    }
+  },
+  "audio": {
+    "sea-2": {
+      "url": "/assets/audio/amb/sea-2.m4a",
+      "category": "sea_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "220729_2071_FR_CalmBeach.wav",
+      "source": "sea_ambience/647587"
+    },
+    "sea-3": {
+      "url": "/assets/audio/amb/sea-3.m4a",
+      "category": "sea_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "250815_034144_PH_Calm_sea_at_night",
+      "source": "sea_ambience/836484"
+    },
+    "sea-1": {
+      "url": "/assets/audio/amb/sea-1.m4a",
+      "category": "sea_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "SandBeach NightAmbience NL Dishoek 01 170506_1131.wav",
+      "source": "sea_ambience/572030"
+    },
+    "shore-1": {
+      "url": "/assets/audio/amb/shore-1.m4a",
+      "category": "shore_waves",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 45,
+      "title": "Sea waves on the rocks",
+      "source": "shore_waves/836023"
+    },
+    "shore-2": {
+      "url": "/assets/audio/amb/shore-2.m4a",
+      "category": "shore_waves",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 45,
+      "title": "coastal sea waves against the rocks",
+      "source": "shore_waves/377733"
+    },
+    "splash-small-1": {
+      "url": "/assets/audio/sfx/splash-small-1.m4a",
+      "category": "splash_small",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 1.27,
+      "title": "WATRSplsh-Samsung Galaxy Smartphone, CU_Water, Splash, Small_Nicholas Judy_TDC",
+      "source": "splash_small/814847"
+    },
+    "splash-small-2": {
+      "url": "/assets/audio/sfx/splash-small-2.m4a",
+      "category": "splash_small",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.1,
+      "title": "Water Swirl, Small, 4.wav",
+      "source": "splash_small/398722"
+    },
+    "splash-big": {
+      "url": "/assets/audio/sfx/splash-big.m4a",
+      "category": "splash_big",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 3.1,
+      "title": "WATRSplsh_Water Splash, Big, Dive Into Water, Person or Animal_Nicholas Judy_TDC",
+      "source": "splash_big/811439"
+    },
+    "sail-flap-3-1": {
+      "url": "/assets/audio/sfx/sail-flap-3-1.m4a",
+      "category": "sail_flap",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Yacht Rigging.wav",
+      "source": "sail_flap/613857"
+    },
+    "sail-flap-1": {
+      "url": "/assets/audio/sfx/sail-flap-1.m4a",
+      "category": "sail_flap",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 1.14,
+      "title": "Parachute.wav",
+      "source": "sail_flap/72853"
+    },
+    "sail-flap-2-1": {
+      "url": "/assets/audio/sfx/sail-flap-2-1.m4a",
+      "category": "sail_flap",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Cotton Flapping.wav",
+      "source": "sail_flap/80079"
+    },
+    "rope-creak-a-1": {
+      "url": "/assets/audio/sfx/rope-creak-a-1.m4a",
+      "category": "rope_creak",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "tie the boat.wav",
+      "source": "rope_creak/15553"
+    },
+    "sail-flap-3-2": {
+      "url": "/assets/audio/sfx/sail-flap-3-2.m4a",
+      "category": "sail_flap",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Yacht Rigging.wav",
+      "source": "sail_flap/613857"
+    },
+    "rope-creak-b-1": {
+      "url": "/assets/audio/sfx/rope-creak-b-1.m4a",
+      "category": "rope_creak",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Sailing - Tightening Sheet",
+      "source": "rope_creak/645973"
+    },
+    "sail-flap-2-2": {
+      "url": "/assets/audio/sfx/sail-flap-2-2.m4a",
+      "category": "sail_flap",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Cotton Flapping.wav",
+      "source": "sail_flap/80079"
+    },
+    "rope-creak-a-2": {
+      "url": "/assets/audio/sfx/rope-creak-a-2.m4a",
+      "category": "rope_creak",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "tie the boat.wav",
+      "source": "rope_creak/15553"
+    },
+    "sail-flap-3-3": {
+      "url": "/assets/audio/sfx/sail-flap-3-3.m4a",
+      "category": "sail_flap",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Yacht Rigging.wav",
+      "source": "sail_flap/613857"
+    },
+    "rope-creak-b-2": {
+      "url": "/assets/audio/sfx/rope-creak-b-2.m4a",
+      "category": "rope_creak",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Sailing - Tightening Sheet",
+      "source": "rope_creak/645973"
+    },
+    "sail-flap-2-3": {
+      "url": "/assets/audio/sfx/sail-flap-2-3.m4a",
+      "category": "sail_flap",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Cotton Flapping.wav",
+      "source": "sail_flap/80079"
+    },
+    "rope-creak-a-3": {
+      "url": "/assets/audio/sfx/rope-creak-a-3.m4a",
+      "category": "rope_creak",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "tie the boat.wav",
+      "source": "rope_creak/15553"
+    },
+    "rope-creak-b-3": {
+      "url": "/assets/audio/sfx/rope-creak-b-3.m4a",
+      "category": "rope_creak",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Sailing - Tightening Sheet",
+      "source": "rope_creak/645973"
+    },
+    "sail-flap-2-4": {
+      "url": "/assets/audio/sfx/sail-flap-2-4.m4a",
+      "category": "sail_flap",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Cotton Flapping.wav",
+      "source": "sail_flap/80079"
+    },
+    "rope-creak-c": {
+      "url": "/assets/audio/sfx/rope-creak-c.m4a",
+      "category": "rope_creak",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 0.98,
+      "title": "Stretch Cable Rope 5",
+      "source": "rope_creak/836197"
+    },
+    "seagull": {
+      "url": "/assets/audio/sfx/seagull.m4a",
+      "category": "seagull",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 4.319,
+      "title": "Seabird Screech",
+      "source": "seagull/463035"
+    },
+    "fish-jump": {
+      "url": "/assets/audio/sfx/fish-jump.m4a",
+      "category": "fish_jump",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 9.4,
+      "title": "Trout splashing after being caught",
+      "source": "fish_jump/592784"
+    },
+    "rope-creak-b-4": {
+      "url": "/assets/audio/sfx/rope-creak-b-4.m4a",
+      "category": "rope_creak",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 2.36,
+      "title": "Sailing - Tightening Sheet",
+      "source": "rope_creak/645973"
+    },
+    "birds-1": {
+      "url": "/assets/audio/amb/birds-1.m4a",
+      "category": "birds_day",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 45,
+      "title": "birds_of_madeira_river.WAV",
+      "source": "birds_day/659685"
+    },
+    "birds-2": {
+      "url": "/assets/audio/amb/birds-2.m4a",
+      "category": "birds_day",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 45,
+      "title": "Exotic Birds sound",
+      "source": "birds_day/423804"
+    },
+    "birds-3": {
+      "url": "/assets/audio/amb/birds-3.m4a",
+      "category": "birds_day",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 45,
+      "title": "amazon_birds.WAV",
+      "source": "birds_day/658098"
+    },
+    "night-2": {
+      "url": "/assets/audio/amb/night-2.m4a",
+      "category": "night_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "250814_210715_PH_Masasa_beach_at_night",
+      "source": "night_ambience/836178"
+    },
+    "night-1": {
+      "url": "/assets/audio/amb/night-1.m4a",
+      "category": "night_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "250815_034144_PH_Calm_sea_at_night",
+      "source": "night_ambience/836484"
+    },
+    "cicadas": {
+      "url": "/assets/audio/amb/cicadas.m4a",
+      "category": "cicadas_night",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 45,
+      "title": "Night_Crickets_1Car_Pass_Amb_Ext.wav",
+      "source": "cicadas_night/410546"
+    },
+    "whale-1": {
+      "url": "/assets/audio/sfx/whale-1.m4a",
+      "category": "whale",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 7.1,
+      "title": "CD_LUMIERE_006FX_Whale_1.wav",
+      "source": "whale/706246"
+    },
+    "night-3": {
+      "url": "/assets/audio/amb/night-3.m4a",
+      "category": "night_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 60,
+      "title": "250814_212123_PH_Masasa_beach_at_night_binaural",
+      "source": "night_ambience/836384"
+    },
+    "night-4": {
+      "url": "/assets/audio/amb/night-4.m4a",
+      "category": "night_ambience",
+      "loop": true,
+      "gain": 1,
+      "durationSec": 59.1,
+      "title": "Ocean Waves Loop - Night",
+      "source": "night_ambience/586116"
+    },
+    "whale-2": {
+      "url": "/assets/audio/sfx/whale-2.m4a",
+      "category": "whale",
+      "loop": false,
+      "gain": 1,
+      "durationSec": 9.5,
+      "title": "CD_LUMIERE_007FX_Whale_2.wav",
+      "source": "whale/706332"
+    }
+  },
+  "music": [
+    {
+      "id": "morning",
+      "url": "/assets/audio/music/morning.m4a",
+      "mood": "day",
+      "title": "Morning",
+      "author": "Kevin MacLeod",
+      "durationSec": 153.253
+    },
+    {
+      "id": "almost-bliss",
+      "url": "/assets/audio/music/almost-bliss.m4a",
+      "mood": "day",
+      "title": "Almost Bliss",
+      "author": "Kevin MacLeod",
+      "durationSec": 316.5
+    },
+    {
+      "id": "evening",
+      "url": "/assets/audio/music/evening.m4a",
+      "mood": "sunset",
+      "title": "Evening",
+      "author": "Kevin MacLeod",
+      "durationSec": 186.19
+    },
+    {
+      "id": "barque-sur-le-lac",
+      "url": "/assets/audio/music/barque-sur-le-lac.m4a",
+      "mood": "sunset",
+      "title": "Barque sur le lac",
+      "author": "Komiku",
+      "durationSec": 205.906
+    },
+    {
+      "id": "midnight-tale",
+      "url": "/assets/audio/music/midnight-tale.m4a",
+      "mood": "night",
+      "title": "Midnight Tale",
+      "author": "Kevin MacLeod",
+      "durationSec": 161.507
+    },
+    {
+      "id": "calm-bgm",
+      "url": "/assets/audio/music/calm-bgm.m4a",
+      "mood": "night",
+      "title": "calm bgm",
+      "author": "syncopika",
+      "durationSec": 78.983
+    },
+    {
+      "id": "another-august",
+      "url": "/assets/audio/music/another-august.m4a",
+      "mood": "ambient",
+      "title": "Another August",
+      "author": "The Cynic Project (cynicmusic)",
+      "durationSec": 206.565
+    },
+    {
+      "id": "eyes-of-the-ocean",
+      "url": "/assets/audio/music/eyes-of-the-ocean.m4a",
+      "mood": "ambient",
+      "title": "Eyes of the Ocean",
+      "author": "Tsorthan Grove",
+      "durationSec": 98.232
+    },
+    {
+      "id": "iridescent-deep",
+      "url": "/assets/audio/music/iridescent-deep.m4a",
+      "mood": "ambient",
+      "title": "Iridescent Deep (preview)",
+      "author": "Tsorthan Grove",
+      "durationSec": 181.7
+    },
+    {
+      "id": "daylight-stinger",
+      "url": "/assets/audio/music/daylight-stinger.m4a",
+      "mood": "stinger",
+      "title": "Daylight Stinger",
+      "author": "SterlingRay",
+      "durationSec": 18.307
+    },
+    {
+      "id": "new-town-stinger",
+      "url": "/assets/audio/music/new-town-stinger.m4a",
+      "mood": "stinger",
+      "title": "New Town Stinger",
+      "author": "SterlingRay",
+      "durationSec": 18.42
+    }
+  ]
 }

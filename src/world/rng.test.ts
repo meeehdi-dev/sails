@@ -21,8 +21,13 @@ test('hash3 is roughly uniform over a grid', () => {
 });
 
 test('mulberry32 / cellRng: same seed same stream, values in [0,1)', () => {
-  const a = mulberry32(5), b = mulberry32(5);
-  for (let i = 0; i < 100; i++) { const v = a(); assert.equal(v, b()); assert.ok(v >= 0 && v < 1); }
+  const a = mulberry32(5),
+    b = mulberry32(5);
+  for (let i = 0; i < 100; i++) {
+    const v = a();
+    assert.equal(v, b());
+    assert.ok(v >= 0 && v < 1);
+  }
   assert.equal(cellRng(3, -4, 9)(), cellRng(3, -4, 9)());
   assert.notEqual(cellRng(3, -4, 9)(), cellRng(3, -4, 10)());
 });

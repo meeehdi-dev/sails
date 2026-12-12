@@ -4,10 +4,22 @@ import type { IslandData } from './gen.ts';
 import { GRASS, SAND_TOP, SHORE, groundY, shoreScale } from './shore.ts';
 import { hash3, mulberry32 } from './rng.ts';
 
-export interface Prop { x: number; z: number; yaw: number; scale: number; variant: number }
+export interface Prop {
+  x: number;
+  z: number;
+  yaw: number;
+  scale: number;
+  variant: number;
+}
 /** A rock; y is the base height above the water (negative = partly submerged). */
-export interface Rock extends Prop { y: number }
-export interface Dock { x: number; z: number; yaw: number }
+export interface Rock extends Prop {
+  y: number;
+}
+export interface Dock {
+  x: number;
+  z: number;
+  yaw: number;
+}
 export interface Decor {
   hasTrees: boolean;
   palms: Prop[];
@@ -19,18 +31,25 @@ export interface Decor {
 /** Island shape (see shore.ts / islands.ts): sand profile with a plateau at y = SAND_TOP, grass cone radius GRASS * r. */
 export { GRASS, SAND_TOP };
 /** Palm distance range (x r): from the foot of the hill to the upper dry beach. */
-export const PALM_MIN_D = SHORE * 0.5, PALM_MAX_D = SHORE * 0.88, PALM_SPACING = 3;
+export const PALM_MIN_D = SHORE * 0.5,
+  PALM_MAX_D = SHORE * 0.88,
+  PALM_SPACING = 3;
 /** The dock model is 10 m long (local z) and 4.25 m wide; extra margin keeps props off it. */
 /** Height of the cliff model (m). */
 export const CLIFF_H = 15;
-export const DOCK_LEN = 10, DOCK_HALF_W = 2.2;
+export const DOCK_LEN = 10,
+  DOCK_HALF_W = 2.2;
 const SALT = 0xdec0;
 
 /** Is (x, z) inside the dock footprint (grown by `pad`)? */
 export function inDock(d: Dock | null, x: number, z: number, pad = 0): boolean {
   if (!d) return false;
-  const dx = x - d.x, dz = z - d.z, s = Math.sin(d.yaw), c = Math.cos(d.yaw);
-  const along = dx * s + dz * c, across = dx * c - dz * s;
+  const dx = x - d.x,
+    dz = z - d.z,
+    s = Math.sin(d.yaw),
+    c = Math.cos(d.yaw);
+  const along = dx * s + dz * c,
+    across = dx * c - dz * s;
   return Math.abs(along) <= DOCK_LEN / 2 + pad && Math.abs(across) <= DOCK_HALF_W + pad;
 }
 
@@ -42,7 +61,8 @@ export function decorate(island: IslandData, seed: number): Decor {
 
   const big = r >= 10;
   const hasTrees = rng() < (big ? 0.55 : 0.25);
-  const cliffA = rr(0, Math.PI * 2), dockA = cliffA + Math.PI * rr(0.5, 1.5);
+  const cliffA = rr(0, Math.PI * 2),
+    dockA = cliffA + Math.PI * rr(0.5, 1.5);
   const hasCliff = r >= 16 && rng() < 0.3;
   const hasDock = r >= 12 && rng() < 0.12;
 
@@ -50,7 +70,12 @@ export function decorate(island: IslandData, seed: number): Decor {
   if (hasCliff) {
     // beside the peak on the shore side (on the sand/grass edge), 0.5-0.9 of the island's height
     const p = at(r * SHORE * 0.42, cliffA);
-    cliff = { ...p, yaw: Math.atan2(Math.cos(cliffA), Math.sin(cliffA)), scale: (rr(0.5, 0.9) * island.h) / CLIFF_H, variant: 0 };
+    cliff = {
+      ...p,
+      yaw: Math.atan2(Math.cos(cliffA), Math.sin(cliffA)),
+      scale: (rr(0.5, 0.9) * island.h) / CLIFF_H,
+      variant: 0,
+    };
   }
   let dock: Dock | null = null;
   if (hasDock) {
@@ -60,7 +85,9 @@ export function decorate(island: IslandData, seed: number): Decor {
 
   const palms: Prop[] = [];
   if (hasTrees) {
-    const want = big ? Math.min(12, Math.max(4, Math.round(4 + ((r - 10) / 12) * 8 + rr(-1, 1)))) : 1 + Math.floor(rng() * 2);
+    const want = big
+      ? Math.min(12, Math.max(4, Math.round(4 + ((r - 10) / 12) * 8 + rr(-1, 1))))
+      : 1 + Math.floor(rng() * 2);
     for (let n = 0, tries = 0; n < want && tries < 60; tries++) {
       const p = at(r * rr(PALM_MIN_D, PALM_MAX_D), rr(0, Math.PI * 2));
       if (inDock(dock, p.x, p.z, 3)) continue;

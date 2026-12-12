@@ -1,14 +1,31 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CALM_MAX, CALM_MIN, CALM_RANGE, WAVE_AMP_SUM, WAVE_COUNT, calmAt, calmCount, gerstner, setCalmSources, makeWaveSample, solveRest, waveHeight, waveHeightLocal, wavePhase } from './waves.ts';
+import {
+  CALM_MAX,
+  CALM_MIN,
+  CALM_RANGE,
+  WAVE_AMP_SUM,
+  WAVE_COUNT,
+  calmAt,
+  calmCount,
+  gerstner,
+  setCalmSources,
+  makeWaveSample,
+  solveRest,
+  waveHeight,
+  waveHeightLocal,
+  wavePhase,
+} from './waves.ts';
 
 const s = makeWaveSample();
 const g = makeWaveSample();
 
 test('waveHeight equals the displacement y at the solved rest position', () => {
   for (let i = 0; i < 200; i++) {
-    const x = Math.sin(i * 12.9) * 300, z = Math.cos(i * 7.3) * 300, t = i * 1.37;
+    const x = Math.sin(i * 12.9) * 300,
+      z = Math.cos(i * 7.3) * 300,
+      t = i * 1.37;
     solveRest(x, z, t, s);
     assert.ok(Math.abs(x - (s.bx + s.dx)) < 1e-3, `x residual ${x - (s.bx + s.dx)}`);
     assert.ok(Math.abs(z - (s.bz + s.dz)) < 1e-3, `z residual ${z - (s.bz + s.dz)}`);
@@ -26,9 +43,15 @@ test('waveHeight is bounded by the sum of amplitudes', () => {
 
 test('height via world coordinates equals local coordinates + origin phase (large origins)', () => {
   const phase = new Float64Array(WAVE_COUNT);
-  for (const [ox, oz] of [[0, 0], [1e6, -750000], [-4096 * 300, 4096 * 7]] as const) {
+  for (const [ox, oz] of [
+    [0, 0],
+    [1e6, -750000],
+    [-4096 * 300, 4096 * 7],
+  ] as const) {
     for (let i = 0; i < 100; i++) {
-      const t = 1234.5 + i * 0.37, lx = Math.sin(i * 3.1) * 250, lz = Math.cos(i * 1.7) * 250;
+      const t = 1234.5 + i * 0.37,
+        lx = Math.sin(i * 3.1) * 250,
+        lz = Math.cos(i * 1.7) * 250;
       wavePhase(ox, oz, t, phase);
       const local = waveHeightLocal(lx, lz, phase);
       const world = waveHeight(ox + lx, oz + lz, t);
@@ -46,12 +69,20 @@ test('calm: 0.12 at the waterline, 1 far away, monotonic in distance', () => {
   assert.ok(Math.abs(calmAt(100 + R, 50) - CALM_MIN) < 1e-9);
   assert.equal(calmAt(100 + R + CALM_RANGE, 50), 1);
   let prev = 0;
-  for (let d = 0; d <= 200; d += 5) { const c = calmAt(100 + R + d, 50); assert.ok(c >= prev); prev = c; }
+  for (let d = 0; d <= 200; d += 5) {
+    const c = calmAt(100 + R + d, 50);
+    assert.ok(c >= prev);
+    prev = c;
+  }
   setCalmSources([], 0, 0, 0, 0);
 });
 
 test('calm: waves near an island are much smaller than far away; no NaN without sources', () => {
-  const peak = (x: number, z: number): number => { let m = 0; for (let t = 0; t < 60; t += 0.5) m = Math.max(m, Math.abs(waveHeight(x, z, t))); return m; };
+  const peak = (x: number, z: number): number => {
+    let m = 0;
+    for (let t = 0; t < 60; t += 0.5) m = Math.max(m, Math.abs(waveHeight(x, z, t)));
+    return m;
+  };
   setCalmSources([], 0, 0, 0, 0);
   assert.ok(Number.isFinite(waveHeight(5, 5, 3)));
   const open = peak(500, 0);
@@ -67,10 +98,16 @@ test('calm: keeps the nearest CALM_MAX within range; local == world with shifted
   assert.equal(calmCount(), CALM_MAX);
   assert.ok(Math.abs(calmAt(0, 0) - calmAt(0, 0, true)) < 1e-9);
   const phase = new Float64Array(WAVE_COUNT);
-  for (const [ox, oz] of [[0, 0], [1e6, -750000], [-4096 * 300, 4096 * 7]] as const) {
+  for (const [ox, oz] of [
+    [0, 0],
+    [1e6, -750000],
+    [-4096 * 300, 4096 * 7],
+  ] as const) {
     setCalmSources(src(ox + 60, oz - 40), ox, oz, ox, oz);
     for (let i = 0; i < 100; i++) {
-      const t = 99.5 + i * 0.37, lx = Math.sin(i * 3.1) * 150, lz = Math.cos(i * 1.7) * 150;
+      const t = 99.5 + i * 0.37,
+        lx = Math.sin(i * 3.1) * 150,
+        lz = Math.cos(i * 1.7) * 150;
       wavePhase(ox, oz, t, phase);
       assert.ok(Math.abs(waveHeightLocal(lx, lz, phase) - waveHeight(ox + lx, oz + lz, t)) < 1e-4);
     }

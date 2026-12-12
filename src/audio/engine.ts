@@ -12,9 +12,21 @@
 import { createLayers, type Layers } from './layers.ts';
 import type { AudioState } from './state.ts';
 
-export interface Volumes { master: number; ambience: number; sfx: number; music: number }
+export interface Volumes {
+  master: number;
+  ambience: number;
+  sfx: number;
+  music: number;
+}
 export type Bus = 'ambience' | 'sfx';
-export interface SoundOpts { bus?: Bus; gain?: number; x?: number; y?: number; z?: number; rate?: number }
+export interface SoundOpts {
+  bus?: Bus;
+  gain?: number;
+  x?: number;
+  y?: number;
+  z?: number;
+  rate?: number;
+}
 
 export interface AudioEngine {
   unlock(): Promise<void>;
@@ -22,7 +34,17 @@ export interface AudioEngine {
   resume(): void;
   setVolumes(v: Volumes): void;
   update(state: AudioState, dt: number): void;
-  setListener(px: number, py: number, pz: number, fx: number, fy: number, fz: number, ux: number, uy: number, uz: number): void;
+  setListener(
+    px: number,
+    py: number,
+    pz: number,
+    fx: number,
+    fy: number,
+    fz: number,
+    ux: number,
+    uy: number,
+    uz: number,
+  ): void;
   loadBuffer(url: string): Promise<AudioBuffer>;
   /** The live context + buses once unlocked (null before): lets ambience.ts build its own panned/filtered graphs. */
   graph(): { ctx: AudioContext; ambience: GainNode; sfx: GainNode } | null;
@@ -38,13 +60,17 @@ export interface AudioEngine {
   onMusicEnded(cb: () => void): void;
 }
 
-const curve = (v: number): number => { const c = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0)); return c * c; };
+const curve = (v: number): number => {
+  const c = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
+  return c * c;
+};
 const TC = 0.05;
 
 export function createAudio(): AudioEngine {
   let ctx: AudioContext | null = null;
   let master: GainNode, ambience: GainNode, sfx: GainNode, music: GainNode;
-  let musicEl: HTMLAudioElement | null = null, musicFade: GainNode | null = null;
+  let musicEl: HTMLAudioElement | null = null,
+    musicFade: GainNode | null = null;
   let musicCb: () => void = () => {};
   let fadeTimer = 0;
   let musicLive = false; // a track is loaded and not yet reported as ended
@@ -63,11 +89,25 @@ export function createAudio(): AudioEngine {
 
   function build(): AudioContext {
     const c = new AudioContext({ latencyHint: 'playback' });
-    master = c.createGain(); ambience = c.createGain(); sfx = c.createGain(); music = c.createGain();
-    master.gain.value = curve(vols.master); ambience.gain.value = curve(vols.ambience); sfx.gain.value = curve(vols.sfx); music.gain.value = curve(vols.music);
+    master = c.createGain();
+    ambience = c.createGain();
+    sfx = c.createGain();
+    music = c.createGain();
+    master.gain.value = curve(vols.master);
+    ambience.gain.value = curve(vols.ambience);
+    sfx.gain.value = curve(vols.sfx);
+    music.gain.value = curve(vols.music);
     const comp = c.createDynamicsCompressor();
-    comp.threshold.value = -18; comp.knee.value = 24; comp.ratio.value = 3; comp.attack.value = 0.02; comp.release.value = 0.3;
-    ambience.connect(master); sfx.connect(master); music.connect(master); master.connect(comp); comp.connect(c.destination);
+    comp.threshold.value = -18;
+    comp.knee.value = 24;
+    comp.ratio.value = 3;
+    comp.attack.value = 0.02;
+    comp.release.value = 0.3;
+    ambience.connect(master);
+    sfx.connect(master);
+    music.connect(master);
+    master.connect(comp);
+    comp.connect(c.destination);
     ctx = c;
     layers = createLayers(c, ambience);
     return c;
@@ -98,14 +138,24 @@ export function createAudio(): AudioEngine {
 
   function route(src: AudioBufferSourceNode, o: SoundOpts): AudioNode[] {
     const c = ctx!;
-    const g = c.createGain(); g.gain.value = o.gain ?? 1;
+    const g = c.createGain();
+    g.gain.value = o.gain ?? 1;
     src.playbackRate.value = o.rate ?? 1;
     src.connect(g);
-    if (o.x === undefined) { g.connect(bus(o.bus)); return [g]; }
+    if (o.x === undefined) {
+      g.connect(bus(o.bus));
+      return [g];
+    }
     const p = c.createPanner();
-    p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 5; p.rolloffFactor = 1;
-    p.positionX.value = o.x; p.positionY.value = o.y ?? 0; p.positionZ.value = o.z ?? 0;
-    g.connect(p); p.connect(bus(o.bus));
+    p.panningModel = 'HRTF';
+    p.distanceModel = 'inverse';
+    p.refDistance = 5;
+    p.rolloffFactor = 1;
+    p.positionX.value = o.x;
+    p.positionY.value = o.y ?? 0;
+    p.positionZ.value = o.z ?? 0;
+    g.connect(p);
+    p.connect(bus(o.bus));
     return [g, p];
   }
 
@@ -115,28 +165,47 @@ export function createAudio(): AudioEngine {
       if (c.state !== 'running' && !wantSuspended) await c.resume();
     },
     // ctx.suspend() freezes the graph but the element would keep buffering/advancing, so pause it too.
-    suspend() { wantSuspended = true; musicEl?.pause(); if (ctx && ctx.state === 'running') void ctx.suspend(); },
+    suspend() {
+      wantSuspended = true;
+      musicEl?.pause();
+      if (ctx && ctx.state === 'running') void ctx.suspend();
+    },
     resume() {
       wantSuspended = false;
       if (ctx && ctx.state !== 'running') void ctx.resume().catch(() => {});
       if (musicEl && musicLive && musicEl.paused && !musicEl.ended) musicEl.play().catch(() => {});
     },
-    setVolumes(v) { vols = v; applyVolumes(); },
-    update(state, dt) { if (layers && ctx && ctx.state === 'running') layers.update(state, dt); },
+    setVolumes(v) {
+      vols = v;
+      applyVolumes();
+    },
+    update(state, dt) {
+      if (layers && ctx && ctx.state === 'running') layers.update(state, dt);
+    },
     setListener(px, py, pz, fx, fy, fz, ux, uy, uz) {
       if (!ctx) return;
-      const l = ctx.listener, t = ctx.currentTime;
+      const l = ctx.listener,
+        t = ctx.currentTime;
       if (l.positionX) {
-        l.positionX.setTargetAtTime(px, t, 0.02); l.positionY.setTargetAtTime(py, t, 0.02); l.positionZ.setTargetAtTime(pz, t, 0.02);
-        l.forwardX.setTargetAtTime(fx, t, 0.02); l.forwardY.setTargetAtTime(fy, t, 0.02); l.forwardZ.setTargetAtTime(fz, t, 0.02);
-        l.upX.setTargetAtTime(ux, t, 0.02); l.upY.setTargetAtTime(uy, t, 0.02); l.upZ.setTargetAtTime(uz, t, 0.02);
+        l.positionX.setTargetAtTime(px, t, 0.02);
+        l.positionY.setTargetAtTime(py, t, 0.02);
+        l.positionZ.setTargetAtTime(pz, t, 0.02);
+        l.forwardX.setTargetAtTime(fx, t, 0.02);
+        l.forwardY.setTargetAtTime(fy, t, 0.02);
+        l.forwardZ.setTargetAtTime(fz, t, 0.02);
+        l.upX.setTargetAtTime(ux, t, 0.02);
+        l.upY.setTargetAtTime(uy, t, 0.02);
+        l.upZ.setTargetAtTime(uz, t, 0.02);
       } else {
-        l.setPosition(px, py, pz); l.setOrientation(fx, fy, fz, ux, uy, uz);
+        l.setPosition(px, py, pz);
+        l.setOrientation(fx, fy, fz, ux, uy, uz);
       }
     },
     playMusic(url, fadeIn) {
       if (!ctx) return;
-      const el = ensureMusic(), g = musicFade!.gain, t = ctx.currentTime;
+      const el = ensureMusic(),
+        g = musicFade!.gain,
+        t = ctx.currentTime;
       clearTimeout(fadeTimer);
       musicLive = true; // a replaced track silently supersedes the old one (no ended callback)
       el.src = url;
@@ -147,15 +216,26 @@ export function createAudio(): AudioEngine {
     },
     fadeOutMusic(sec) {
       if (!ctx || !musicEl || !musicFade || !musicLive) return;
-      const g = musicFade.gain, t = ctx.currentTime;
+      const g = musicFade.gain,
+        t = ctx.currentTime;
       g.cancelScheduledValues(t);
       g.setValueAtTime(g.value, t);
       g.linearRampToValueAtTime(0, t + Math.max(0.01, sec));
       clearTimeout(fadeTimer);
-      fadeTimer = window.setTimeout(() => { musicEl?.pause(); musicEnded(); }, sec * 1000 + 100);
+      fadeTimer = window.setTimeout(
+        () => {
+          musicEl?.pause();
+          musicEnded();
+        },
+        sec * 1000 + 100,
+      );
     },
-    onMusicEnded(cb) { musicCb = cb; },
-    graph() { return ctx ? { ctx, ambience, sfx } : null; },
+    onMusicEnded(cb) {
+      musicCb = cb;
+    },
+    graph() {
+      return ctx ? { ctx, ambience, sfx } : null;
+    },
     async loadBuffer(url) {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`audio: ${url} ${res.status}`);
@@ -164,17 +244,27 @@ export function createAudio(): AudioEngine {
     },
     playOneShot(buffer, o = {}) {
       if (!ctx) return;
-      const src = ctx.createBufferSource(); src.buffer = buffer;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
       const nodes = route(src, o);
-      src.onended = () => { src.disconnect(); for (const n of nodes) n.disconnect(); };
+      src.onended = () => {
+        src.disconnect();
+        for (const n of nodes) n.disconnect();
+      };
       src.start();
     },
     loop(buffer, o = {}) {
       if (!ctx) return () => {};
-      const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
       const nodes = route(src, o);
       src.start(0, Math.random() * buffer.duration);
-      return () => { src.stop(); src.disconnect(); for (const n of nodes) n.disconnect(); };
+      return () => {
+        src.stop();
+        src.disconnect();
+        for (const n of nodes) n.disconnect();
+      };
     },
   };
 }

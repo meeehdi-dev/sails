@@ -2,15 +2,22 @@
 const rotl = (x: number, r: number): number => (x << r) | (x >>> (32 - r));
 
 function mix(h: number, k: number): number {
-  k = Math.imul(k, 0xcc9e2d51); k = rotl(k, 15); k = Math.imul(k, 0x1b873593);
-  h ^= k; h = rotl(h, 13);
+  k = Math.imul(k, 0xcc9e2d51);
+  k = rotl(k, 15);
+  k = Math.imul(k, 0x1b873593);
+  h ^= k;
+  h = rotl(h, 13);
   return (Math.imul(h, 5) + 0xe6546b64) | 0;
 }
 
 /** Murmur3-style hash of three integers -> uint32. */
 export function hash3(a: number, b: number, c: number): number {
   let h = mix(mix(mix(0x9747b28c, a | 0), b | 0), c | 0);
-  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
   return h >>> 0;
 }
 
