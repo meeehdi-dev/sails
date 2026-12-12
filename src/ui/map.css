@@ -1,0 +1,104 @@
+/* Map layer: sits under the shell (z 10). Tokens replicate .sh in shell.css. */
+.mp {
+  --ink: #0e1a2b;
+  --foam: #e9f1f3;
+  --mist: #a9bccb;
+  --lamp: #ffbe6b;
+  --line: rgba(233, 241, 243, 0.22);
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  font:
+    300 16px/1.5 Jost,
+    'Avenir Next',
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+  color: var(--foam);
+  user-select: none;
+}
+.mp[hidden] {
+  display: none;
+}
+.mp * {
+  box-sizing: border-box;
+}
+.mp canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  pointer-events: none;
+}
+.mp.open canvas {
+  pointer-events: auto;
+  cursor: grab;
+}
+.mp.open canvas:active {
+  cursor: grabbing;
+}
+/* Same edge spacing as .sh-hints; 150px circle. */
+.mp-hit {
+  position: absolute;
+  left: clamp(16px, 3vw, 40px);
+  bottom: clamp(14px, 3vh, 32px);
+  width: 150px;
+  height: 150px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.mp.open .mp-hit {
+  display: none;
+}
+.mp :focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 4px;
+}
+.mp-speed {
+  position: absolute;
+  left: calc(clamp(16px, 3vw, 40px) + 150px + 12px);
+  bottom: clamp(14px, 3vh, 32px);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 8px rgba(14, 26, 43, 0.9);
+  opacity: 0.85;
+}
+.mp.open .mp-speed {
+  display: none;
+}
+.mp-close {
+  position: absolute;
+  top: clamp(14px, 3vh, 32px);
+  right: clamp(16px, 3vw, 40px);
+  display: none;
+  padding: 6px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  font-size: 17px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    border-color 0.25s,
+    color 0.25s;
+}
+.mp.open .mp-close {
+  display: block;
+}
+.mp-close:hover {
+  border-color: var(--lamp);
+  color: #fff;
+}
+/* The shell's hint line sits above this layer; hide it under the full map. */
+body:has(.mp.open) .sh-hints {
+  opacity: 0 !important;
+}

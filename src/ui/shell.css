@@ -260,7 +260,7 @@
 .sh-hints {
   position: absolute;
   left: clamp(16px, 3vw, 40px);
-  bottom: clamp(14px, 3vh, 32px);
+  bottom: calc(clamp(14px, 3vh, 32px) + 150px + 12px); /* above the 150px minimap (map.css) */
   margin: 0;
   font-size: 14px;
   letter-spacing: 0.04em;

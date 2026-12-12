@@ -21,7 +21,9 @@ import { createSky } from './sky/sky.ts';
 import { createDebugUI } from './ui/debug.ts';
 import { createDiscovery, REARM_DIST } from './world/discovery.ts';
 import { loadDiscovered, markDiscovered } from './discovered.ts';
+import { createMap } from './ui/map.ts';
 import { createShell } from './ui/shell.ts';
+import { cityById, type AtlasCity } from './world/atlas.ts';
 import { G, NOISE_PERIOD, TIME_PERIOD } from './uniforms.ts';
 import { createIslands } from './world/islands.ts';
 import { liveIslands, nearestCity, nearestIsland, type NearestCity } from './world/query.ts';
@@ -185,11 +187,13 @@ for (const e of GESTURES) window.addEventListener(e, unlock, true);
 const discovery = createDiscovery();
 const nearCity = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 let discoverySeed = -1;
+const map = createMap();
 
 const shell = createShell({
   initialSettings: settings,
   hasSave: save.world !== null,
   getSeed: () => seed,
+  onEscape: () => map.close(),
   onStart() {
     unlock();
     begin();
@@ -273,12 +277,18 @@ function frame(now: number): void {
   if (playing) {
     if (discoverySeed !== seed) {
       discoverySeed = seed;
-      discovery.reset(loadDiscovered(seed));
+      const found = loadDiscovered(seed);
+      discovery.reset(found);
+      map.setCities(found.map((id) => cityById(id, seed, params.city)).filter((c): c is AtlasCity => c !== null));
     }
     const ev = discovery.update(nearestCity(boat.x, boat.z, nearCity, REARM_DIST) ? nearCity : null);
-    if (ev) {
+    if (ev?.kind === 'left') shell.announce(null, 'Open sea');
+    else if (ev) {
       const first = ev.kind === 'discovered';
-      if (first) markDiscovered(seed, ev.id);
+      if (first) {
+        markDiscovered(seed, ev.id);
+        map.addCity({ id: ev.id, name: ev.name, x: nearCity.x, z: nearCity.z });
+      }
       shell.announce(first ? 'Island discovered' : null, ev.name, THEMES[ev.theme].label);
     }
   }
@@ -341,6 +351,7 @@ function frame(now: number): void {
   r.setShadowFocus(boat.x - ox, boat.z - oz, ox, oz);
   r.render(ocean.mesh);
   ui.update(dt, boat.speed, seed, boat.x, boat.z);
+  map.update(playing, boat.x, boat.z, boat.yaw, boat.speed);
 }
 
 frame(performance.now()); // first frame before the loading screen goes away

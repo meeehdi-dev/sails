@@ -8,7 +8,7 @@ export const ENTER_DIST = 150;
 export const REARM_DIST = 350;
 
 export interface DiscoveryEvent {
-  kind: 'discovered' | 'approach';
+  kind: 'discovered' | 'approach' | 'left';
   id: string;
   name: string;
   theme: ThemeId;
@@ -25,20 +25,26 @@ export function createDiscovery(): Discovery {
   const seen = new Set<string>();
   const event: DiscoveryEvent = { kind: 'approach', id: '', name: '', theme: 'celtic' as ThemeId };
   let locked: string | null = null; // the city we already announced and haven't left
+  let atCity = false; // an enter fired and no 'left' yet
   return {
     reset(known) {
       seen.clear();
       for (const id of known) seen.add(id);
       locked = null;
+      atCity = false;
     },
     update(city) {
       if (!city || city.dist > REARM_DIST) {
         locked = null;
-        return null;
+        if (!atCity) return null;
+        atCity = false;
+        event.kind = 'left';
+        return event;
       }
       if (locked !== null && locked !== city.id) locked = null; // another city is nearest now
       if (locked === city.id || city.dist > ENTER_DIST) return null;
       locked = city.id;
+      atCity = true;
       event.kind = seen.has(city.id) ? 'approach' : 'discovered';
       event.id = city.id;
       event.name = city.name;

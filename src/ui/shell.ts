@@ -11,6 +11,7 @@
  *     getSeed: () => world.seed,
  *     onStart: () => audio.unlock(),                 // user gesture: title -> playing
  *     onNewSea: () => { reseed(); audio.unlock(); }, // new seed, then playing (no onStart call)
+ *     onEscape: () => map.close(),                   // optional: return true to consume Esc (e.g. close an overlay) instead of pausing
  *     onPause: () => { paused = true; autosave.flush(); },
  *     onResume: () => { paused = false; },
  *     onSettingsChange: (s) => { settings = s; applyQuality(s); writeSave({ ...save, settings: s, savedAt: Date.now() }); },
@@ -36,6 +37,8 @@ export interface ShellOptions {
   onResume(): void;
   onSettingsChange(settings: Settings): void;
   getSeed(): number;
+  /** Checked first when playing; return true to consume Esc (no pause). */
+  onEscape?(): boolean;
   initialSettings: Settings;
   hasSave: boolean;
 }
@@ -56,7 +59,7 @@ export interface Shell {
   destroy(): void;
 }
 
-const HINT_TEXT = 'W/S throttle · A/D steer · drag to look · scroll to zoom · L lamp · Esc pause';
+const HINT_TEXT = 'W/S throttle · A/D steer · drag to look · scroll to zoom · L lamp · Tab map · Esc pause';
 const HINT_MS = 8000;
 
 const KIND_TITLES: readonly [Credit['kind'], string][] = [
@@ -462,8 +465,9 @@ export function createShell(opts: ShellOptions): Shell {
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat) return;
     if (e.code === 'Escape') {
-      if (state === 'playing') doPause();
-      else if (state === 'paused') resume();
+      if (state === 'playing') {
+        if (!opts.onEscape?.()) doPause();
+      } else if (state === 'paused') resume();
       else if (state === 'settings') closeSettings();
       else if (state === 'credits') closeCredits();
       else return;

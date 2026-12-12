@@ -25,9 +25,9 @@ test('hysteresis: stays locked between enter and re-arm distance', () => {
 test('re-arms beyond the re-arm distance (or no city); then approach', () => {
   const d = createDiscovery();
   d.update(c('a', 100));
-  assert.equal(d.update(c('a', REARM_DIST + 1)), null);
+  assert.equal(d.update(c('a', REARM_DIST + 1))?.kind, 'left');
   assert.equal(d.update(c('a', 100))?.kind, 'approach');
-  assert.equal(d.update(null), null);
+  assert.equal(d.update(null)?.kind, 'left');
   assert.equal(d.update(c('a', 100))?.kind, 'approach');
 });
 
@@ -44,4 +44,41 @@ test('reset switches the known set and re-arms', () => {
   assert.equal(d.update(c('a', 100))?.kind, 'discovered');
   d.reset(['a']);
   assert.equal(d.update(c('a', 100))?.kind, 'approach');
+});
+
+test('left: never before an enter; once past re-arm distance or on null', () => {
+  const d = createDiscovery();
+  assert.equal(d.update(null), null);
+  assert.equal(d.update(c('a', REARM_DIST + 1)), null);
+  d.update(c('a', 100));
+  assert.equal(d.update(c('a', REARM_DIST)), null);
+});
+
+test('left fires once, and not between enter and re-arm distance', () => {
+  const d = createDiscovery();
+  d.update(c('a', 100));
+  assert.equal(d.update(c('a', 200)), null);
+  assert.equal(d.update(c('a', REARM_DIST)), null);
+  assert.equal(d.update(c('a', REARM_DIST + 1))?.kind, 'left');
+  assert.equal(d.update(c('a', REARM_DIST + 1)), null);
+  d.update(c('a', 100));
+  assert.equal(d.update(null)?.kind, 'left');
+  assert.equal(d.update(null), null);
+});
+
+test('city to city gives no left; reset clears', () => {
+  const d = createDiscovery();
+  d.update(c('a', 100));
+  assert.equal(d.update(c('b', 100))?.kind, 'discovered');
+  d.reset([]);
+  assert.equal(d.update(null), null);
+});
+
+test('left event names the city that was left', () => {
+  const d = createDiscovery();
+  d.update(c('a', 100));
+  const e = d.update(null);
+  assert.equal(e?.kind, 'left');
+  assert.equal(e?.id, 'a');
+  assert.equal(e?.name, 'A');
 });
