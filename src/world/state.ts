@@ -4,13 +4,15 @@ export interface Point {
   z: number;
 }
 
-/** Everything needed to restore a session: the world is a pure function of the seed. */
+/** The one shared sea. Permanent once the server ships: changing it breaks all server data. `?seed` is dev-only and never saved. */
+export const WORLD_SEED = 0x5a115ea1;
+
+/** Everything needed to restore a session: the world is a pure function of the seed; the hour comes from the world clock. */
 export interface WorldSnapshot {
   seed: number;
   x: number;
   z: number;
   yaw: number;
-  hour: number;
 }
 
 export const WORLD_SPAWN: Point = { x: 0, z: 0 };

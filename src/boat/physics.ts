@@ -19,6 +19,8 @@ export interface BoatState {
   belly: number;
   /** Simulation time, advanced by stepBoat. */
   t: number;
+  /** World-clock seconds (shared by all players): the caller sets it each frame, stepBoat advances it. Drives the wind. */
+  worldSec: number;
 }
 export interface BoatInput {
   /** -1..1 (S..W): changes the throttle setting. */
@@ -65,6 +67,7 @@ export function createBoat(x = 0, z = 0, yaw = 0): BoatState {
     sailPhi: 0.5,
     belly: 0,
     t: 0,
+    worldSec: 0,
   };
 }
 
@@ -83,7 +86,7 @@ export function stepBoat(
 
   const sy = Math.sin(s.yaw),
     cy = Math.cos(s.yaw);
-  windAt(t, wind);
+  windAt(s.worldSec, wind);
   const wx = wind.x,
     wz = wind.z; // direction the wind blows toward
   const lx = wx * cy - wz * sy; // wind in boat space
@@ -123,6 +126,7 @@ export function stepBoat(
   s.rollV += (18 * (rollT - s.roll) - 4 * s.rollV) * dt;
   s.roll += s.rollV * dt;
   s.t += dt;
+  s.worldSec += dt;
 }
 
 /** Push the hull out of a circle and drop the inward velocity, so the boat slides along the shore. */

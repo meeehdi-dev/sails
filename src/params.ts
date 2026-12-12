@@ -8,12 +8,14 @@ export interface Params {
   debug: boolean;
   /** Skip the title screen and start sailing (dev / screenshots). */
   autostart: boolean;
+  /** ?hour=<0..24>: debug clock offset (the clock keeps running from there). */
   hour: number | null;
-  /** ?moon=<0..1>: starting lunar phase (0 new, 0.5 full; debug / screenshots). */
+  /** ?moon=<0..1>: debug clock offset to this lunar phase (0 new, 0.5 full). */
   moon: number | null;
   x: number | null;
   z: number | null;
   yaw: number | null;
+  /** ?seed=<n|text>: dev-only world; never saved. */
   seed: number | null;
   /** Camera orbit pitch. */
   pitch: number | null;

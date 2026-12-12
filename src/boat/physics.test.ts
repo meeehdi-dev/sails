@@ -91,3 +91,15 @@ test('wind: following it is faster than sailing against it; upwind is never belo
   assert.ok(up > 4.9, `upwind ${up}`);
   assert.ok(down <= MAX_SPEED + 1e-6);
 });
+
+test('wind follows worldSec, not the local sim time', () => {
+  const sail = (worldSec: number) => {
+    const b = createBoat(0, 0, 0);
+    b.throttle = 1;
+    b.worldSec = worldSec;
+    for (let i = 0; i < 600; i++) stepBoat(b, { throttle: 0, steer: 0 }, DT, () => 0);
+    return b;
+  };
+  assert.deepEqual(sail(5000), sail(5000));
+  assert.notEqual(sail(0).sailPhi, sail(5000).sailPhi);
+});

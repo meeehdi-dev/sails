@@ -90,11 +90,13 @@ export function createDebugUI(
     state.hour,
     (v) => {
       state.hour = v;
+      state.auto = false; // dragging the slider takes over from the world clock
+      follow.checked = false;
     },
     clock,
   );
   const timeOut = time.nextElementSibling as HTMLElement;
-  check('Auto cycle', state.auto, (v) => {
+  const follow = check('Follow world clock', state.auto, (v) => {
     state.auto = v;
   });
   const lampBox = check('Lamp (L)', lamp.lampOn, (v) => {
@@ -164,6 +166,7 @@ export function createDebugUI(
         n = 0;
       }
       lampBox.checked = lamp.lampOn;
+      follow.checked = state.auto;
       time.value = String(state.hour);
       timeOut.textContent = clock(state.hour);
     },

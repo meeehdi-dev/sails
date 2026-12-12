@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { WORLD_SEED } from './state.ts';
 import { setWindSeed, windAt, windBase } from './wind.ts';
 
 test('wind: unit direction, strength in 0.3..1, varies slowly', () => {
@@ -18,6 +19,21 @@ test('wind: unit direction, strength in 0.3..1, varies slowly', () => {
     assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.05, 'direction changes slowly');
   }
   assert.ok(hi - lo > 0.4, 'strength varies');
+});
+
+test('wind: pinned values for WORLD_SEED (regression guard: every player shares this wind)', () => {
+  setWindSeed(WORLD_SEED);
+  const w = { x: 0, z: 0, strength: 0 };
+  const pins: [number, number, number, number][] = [
+    [0, 0.528992, -0.848627, 0.498659],
+    [1000, 0.38949, -0.921031, 0.645265],
+    [86400.5, 0.499793, -0.866145, 0.32244],
+    [170000000, 0.781961, -0.623327, 0.929141],
+  ];
+  for (const [t, x, z, s] of pins) {
+    windAt(t, w);
+    assert.ok(Math.abs(w.x - x) < 1e-6 && Math.abs(w.z - z) < 1e-6 && Math.abs(w.strength - s) < 1e-6, `t=${t}`);
+  }
 });
 
 test('wind: seeded per world, deterministic, prevailing angle covers the circle', () => {

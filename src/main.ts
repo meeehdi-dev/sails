@@ -36,7 +36,9 @@ import { parseSpecies } from './wildlife/spawn.ts';
 import { THEMES } from './world/themes.ts';
 import { createOrigin, rebase, recenter, type Shift } from './world/origin.ts';
 import { bindSession, getSnapshot } from './world/session.ts';
-import { WORLD_SPAWN, type WorldSnapshot } from './world/state.ts';
+import { WORLD_SEED, WORLD_SPAWN, type WorldSnapshot } from './world/state.ts';
+import { debugOffsetMs, worldClock, type WorldClock } from './world/clock.ts';
+import { randomStart } from './world/start.ts';
 
 // Colors are authored in display space and passed straight through (no sRGB conversion).
 ColorManagement.enabled = false;
@@ -45,25 +47,28 @@ const container = document.getElementById('app');
 if (!container) throw new Error('#app missing');
 
 const params = parseParams(location.search);
-const LUNAR_DAYS = 8; // the moon cycles through its phases every 8 game days
-const DAY_SECONDS = 240; // auto-cycle: a full day in 4 minutes
 const STEP = 1 / 60,
   MAX_STEPS = 5;
 
-// Boot: save -> settings -> start world (URL params win when given, else the saved world, else a random sea at the spawn).
+// Boot: save -> settings -> start world (URL params win when given, else the saved world, else a random point on the shared sea).
 const save = loadSave();
 let settings: Settings = save.settings;
-const urlWorld = [params.seed, params.x, params.z, params.yaw, params.hour].some((v) => v !== null);
-const randomSeed = (): number => (Math.random() * 2 ** 32) >>> 0;
+const urlWorld = [params.seed, params.x, params.z, params.yaw].some((v) => v !== null);
+// A ?seed other than the shared one is a dev session: its world is never saved.
+const devSeed = params.seed !== null && params.seed !== WORLD_SEED;
+const freshStart = (): WorldSnapshot => ({
+  seed: WORLD_SEED,
+  ...randomStart(Math.random),
+  yaw: Math.random() * Math.PI * 2,
+});
 const start: WorldSnapshot = urlWorld
   ? {
-      seed: params.seed ?? randomSeed(),
+      seed: params.seed ?? WORLD_SEED,
       x: params.x ?? WORLD_SPAWN.x,
       z: params.z ?? WORLD_SPAWN.z,
       yaw: params.yaw ?? 0,
-      hour: params.hour ?? 17.5,
     }
-  : (save.world ?? { seed: randomSeed(), x: WORLD_SPAWN.x, z: WORLD_SPAWN.z, yaw: 0, hour: 17.5 });
+  : (save.world ?? freshStart());
 
 // The sim runs in world coordinates (doubles); rendering uses local = world - origin (floating origin).
 const origin = createOrigin(start.x, start.z);
@@ -93,7 +98,11 @@ const input = createInput(r.gl.domElement, params.pitch ?? DEFAULT_PITCH);
 if (params.dist !== null) input.camDist = params.dist; // ?dist=<m>: orbit distance
 input.orbitYaw = params.camyaw ?? 0; // ?camyaw=<rad>: fixed orbit for screenshots
 const cam = createChaseCamera(r.camera, start.yaw);
-const clock = { hour: start.hour, moon: params.moon ?? 0.5, auto: params.hour === null };
+// The hour and moon come from the shared world clock; ?hour / ?moon set a fixed debug offset (S22 adds the server offset).
+const clockOffsetMs = debugOffsetMs(Date.now(), params.hour, params.moon);
+const world: WorldClock = { worldSec: 0, hour: 0, day: 0, moon: 0, night: false };
+worldClock(Date.now() + clockOffsetMs, world);
+const clock = { hour: world.hour, moon: world.moon, auto: true };
 const ui = createDebugUI(params.debug, clock, input, r);
 const audio = createAudio();
 const audioState = makeAudioState();
@@ -131,7 +140,7 @@ applySettings(settings);
 
 let started = false; // false until the first start: nothing to save yet
 bindSession({
-  getSnapshot: (): WorldSnapshot => ({ seed, x: boat.x, z: boat.z, yaw: boat.yaw, hour: clock.hour }),
+  getSnapshot: (): WorldSnapshot => ({ seed, x: boat.x, z: boat.z, yaw: boat.yaw }),
   applySnapshot(s) {
     seed = s.seed;
     seedWind();
@@ -140,7 +149,6 @@ bindSession({
     boat.yaw = s.yaw;
     boat.speed = 0;
     boat.yawRate = 0;
-    clock.hour = s.hour;
     recenter(origin, s.x, s.z);
     wake.t.fill(-1e9);
     islands.setWorld(seed, WORLD_SPAWN);
@@ -150,7 +158,7 @@ bindSession({
 });
 
 const autosave = createAutosave(
-  () => (started ? getSnapshot() : null),
+  () => (started && !devSeed ? getSnapshot() : null),
   () => settings,
 );
 // Wildlife: created at the first start (its GLBs load lazily after that); events are for the audio/music hooks.
@@ -225,7 +233,12 @@ const shell = createShell({
   onSettingsChange(s) {
     settings = s;
     applySettings(s);
-    writeSave({ version: 1, settings: s, world: started ? getSnapshot() : save.world, savedAt: Date.now() });
+    writeSave({
+      version: 1,
+      settings: s,
+      world: started && !devSeed ? getSnapshot() : save.world,
+      savedAt: Date.now(),
+    });
   },
 });
 
@@ -246,7 +259,7 @@ function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   T += dt;
-  // The world stays alive in the pause menus (multiplayer later): only player input is gated. The title freezes the clock and pins the boat.
+  // The world stays alive in the pause menus (multiplayer later): only player input is gated. The title pins the boat; the world clock always runs.
   const playing = shell.state === 'playing';
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
@@ -259,10 +272,12 @@ function frame(now: number): void {
       runMusic(music.update(musicT, clock.hour, ambience.quiet, cityAudio.near));
     }
   }
-  if (live && clock.auto) {
-    clock.hour = (clock.hour + (dt * 24) / DAY_SECONDS) % 24;
-    clock.moon = (clock.moon + dt / (DAY_SECONDS * LUNAR_DAYS)) % 1;
+  worldClock(Date.now() + clockOffsetMs, world);
+  if (clock.auto) {
+    clock.hour = world.hour;
+    clock.moon = world.moon;
   }
+  boat.worldSec = world.worldSec; // wind (physics and visuals) runs on world time: the same for every player
 
   // input → fixed-step sim (world coordinates)
   input.poll();
@@ -304,7 +319,7 @@ function frame(now: number): void {
     else if (ev) {
       const first = ev.kind === 'discovered';
       if (first) {
-        markDiscovered(seed, ev.id, { at: Date.now(), hour: clock.hour, moon: clock.moon });
+        if (!devSeed) markDiscovered(seed, ev.id, { at: Date.now(), hour: clock.hour, moon: clock.moon });
         map.addCity({ id: ev.id, name: ev.name, theme: ev.theme, x: nearCity.x, z: nearCity.z });
       }
       shell.announce(first ? 'Island discovered' : null, ev.name, THEMES[ev.theme].label);
@@ -333,7 +348,7 @@ function frame(now: number): void {
   model.updateLamp(input.lampOn, T, sky.env.lampFade);
   islands.setNight(sky.env.lampFade);
   ocean.follow(boat.x - ox, boat.z - oz);
-  windAt(boat.t, wind); // same clock as the boat physics
+  windAt(boat.worldSec, wind); // same clock as the boat physics
   sky.updateClouds(boat.x, boat.z, ox, oz, wind, dt);
   trails.update(
     dt,

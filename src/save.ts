@@ -1,6 +1,6 @@
 // localStorage persistence: one JSON blob under `sails:v1`. Never throws.
 import { sanitizeSettings, type Settings } from './settings.ts';
-import type { WorldSnapshot } from './world/state.ts';
+import { WORLD_SEED, type WorldSnapshot } from './world/state.ts';
 
 export const SAVE_KEY = 'sails:v1';
 
@@ -20,10 +20,11 @@ const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 export function sanitizeWorld(raw: unknown): WorldSnapshot | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const w = raw as Record<string, unknown>;
-  const { seed, x, z, yaw, hour } = w;
-  if (!fin(seed) || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) return null;
-  if (!fin(x) || !fin(z) || !fin(yaw) || !fin(hour)) return null;
-  return { seed, x, z, yaw, hour: ((hour % 24) + 24) % 24 };
+  const { seed, x, z, yaw } = w;
+  // Saves from other seeds (the old per-player seas) reset to a fresh start on the shared sea. The saved hour is ignored: the clock is global.
+  if (seed !== WORLD_SEED) return null;
+  if (!fin(x) || !fin(z) || !fin(yaw)) return null;
+  return { seed, x, z, yaw };
 }
 
 export function loadSave(storage: Storage = localStorage): SaveData {

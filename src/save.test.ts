@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SAVE_KEY, createAutosave, defaultSave, loadSave, writeSave, type SaveData } from './save.ts';
 import { DEFAULT_SETTINGS } from './settings.ts';
+import { WORLD_SEED } from './world/state.ts';
 
 class MemStorage {
   m = new Map<string, string>();
@@ -13,7 +14,7 @@ class MemStorage {
   }
 }
 const mem = (): Storage => new MemStorage() as unknown as Storage;
-const world = { seed: 42, x: 1, z: -2, yaw: 0.5, hour: 18 };
+const world = { seed: WORLD_SEED, x: 1, z: -2, yaw: 0.5 };
 
 test('round-trip', () => {
   const s = mem();
@@ -33,19 +34,26 @@ test('empty, corrupted and wrong version fall back to defaults', () => {
 });
 test('bad world numbers drop the world only', () => {
   const s = mem();
-  for (const bad of [{ x: NaN }, { z: Infinity }, { seed: -1 }, { seed: 2 ** 32 }, { seed: 1.5 }, { hour: '3' }]) {
+  for (const bad of [{ x: NaN }, { z: Infinity }, { seed: -1 }, { seed: 2 ** 32 }, { seed: 1.5 }, { seed: 42 }]) {
     s.setItem(SAVE_KEY, JSON.stringify({ version: 1, settings: { quality: 'low' }, world: { ...world, ...bad } }));
     const l = loadSave(s);
     assert.equal(l.world, null);
     assert.equal(l.settings.quality, 'low');
   }
-  s.setItem(SAVE_KEY, '{"version":1,"world":{"seed":1,"x":1e999,"z":0,"yaw":0,"hour":1}}');
+  s.setItem(SAVE_KEY, '{"version":1,"world":{"seed":' + WORLD_SEED + ',"x":1e999,"z":0,"yaw":0}}');
   assert.equal(loadSave(s).world, null);
 });
-test('hour wraps into 0..24', () => {
+test('old saves: other seed resets the world, settings stay, hour is ignored', () => {
   const s = mem();
-  s.setItem(SAVE_KEY, JSON.stringify({ version: 1, world: { ...world, hour: 25 } }));
-  assert.equal(loadSave(s).world?.hour, 1);
+  s.setItem(
+    SAVE_KEY,
+    JSON.stringify({ version: 1, settings: { quality: 'low' }, world: { ...world, seed: 42, hour: 3 } }),
+  );
+  const l = loadSave(s);
+  assert.equal(l.world, null);
+  assert.equal(l.settings.quality, 'low');
+  s.setItem(SAVE_KEY, JSON.stringify({ version: 1, world: { ...world, hour: 3 } }));
+  assert.deepEqual(loadSave(s).world, world);
 });
 test('quota error is swallowed', () => {
   const s = {
