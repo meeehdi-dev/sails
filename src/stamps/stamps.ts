@@ -1,6 +1,7 @@
 // Stampbook content: a stamp per discovered city (per seed) plus global bonus stamps (requests, bottles, festivals, secrets).
 import { MAX_DATE, loadDiscovered } from '../discovered.ts';
 import { readGlobal, writeGlobal } from '../store.ts';
+import { SECRET_KINDS, SECRET_NAMES } from '../world/secrets.ts';
 import { cityById } from '../world/atlas.ts';
 import { worldClock, type WorldClock } from '../world/clock.ts';
 import type { ThemeId } from '../world/themes.ts';
@@ -69,6 +70,12 @@ const BONUS_NAME: Record<BonusKind, string> = {
   secret: 'Secret spot',
 };
 
+/** Secret stamp ids start with the spot kind (`wreck:...`). */
+const secretName = (id: string): string => {
+  const k = SECRET_KINDS.find((x) => id.startsWith(`${x}:`));
+  return k ? SECRET_NAMES[k] : BONUS_NAME.secret;
+};
+
 const clockOf = (at: number): WorldClock => worldClock(at, { worldSec: 0, hour: 0, day: 0, moon: 0, night: false });
 
 /** All stamps, unordered (the layout orders them). `force` is the ?city theme override. */
@@ -94,7 +101,7 @@ export function collectStamps(seed: number, force: ThemeId | null = null, storag
       key: `${b.kind}:${b.id}`,
       kind: b.kind,
       id: b.id,
-      name: BONUS_NAME[b.kind],
+      name: b.kind === 'secret' ? secretName(b.id) : BONUS_NAME[b.kind],
       theme: null,
       at: b.at,
       hour: w.hour,

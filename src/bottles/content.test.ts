@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PHRASES } from '../shared/phrases.ts';
 import { mulberry32 } from '../world/rng.ts';
+import { resolveHint } from '../world/secrets.ts';
 import {
   TEMPLATE_IDS,
   bottleText,
@@ -27,8 +28,8 @@ test('phrase ids are unique', () => {
 });
 
 test('about 20 templates, every kind present, all text resolves', () => {
-  assert.ok(TEMPLATE_IDS.length >= 19 && TEMPLATE_IDS.length <= 24);
-  for (const k of ['letter', 'song', 'light'])
+  assert.ok(TEMPLATE_IDS.length >= 19 && TEMPLATE_IDS.length <= 28);
+  for (const k of ['letter', 'song', 'light', 'hint'])
     assert.ok(
       TEMPLATE_IDS.some((t) => templateKind(t) === k),
       k,
@@ -55,8 +56,34 @@ test('forced kinds, and a light with no city in range falls back to a letter', (
   assert.ok(light > 0);
 });
 
-test('a forced hint falls back to a letter until S11', () => {
-  assert.equal(makeBottle(mulberry32(1), { seed: 7, x: 0, z: 0, kind: 'hint' }).kind, 'letter');
+test('hint bottles resolve to a real spot, survive the sanitizer and read well; with none in range they become letters', () => {
+  const rng = mulberry32(8);
+  let hints = 0;
+  for (let i = 0; i < 200; i++) {
+    const x = (rng() - 0.5) * 30000,
+      z = (rng() - 0.5) * 30000;
+    const b = makeBottle(rng, { seed: 7, x, z, kind: 'hint' });
+    assert.ok(b.kind === 'hint' || b.kind === 'letter');
+    if (b.kind !== 'hint') continue;
+    hints++;
+    assert.ok('params' in b.body && resolveHint(b.body.params, 7));
+    assert.deepEqual(sanitizeBottle(JSON.parse(JSON.stringify(b))), b);
+    const t = bottleText(b)!;
+    assert.ok(t.lines.every((l) => !l.includes('{') && !l.includes('undefined')));
+  }
+  assert.ok(hints > 50, String(hints));
+  assert.equal(
+    sanitizeBottle({
+      id: 'h1',
+      kind: 'hint',
+      source: 'local',
+      body: {
+        templateId: 'hint-wreck-city',
+        params: { spot: 'x', ref: '1,1,0', dir: 'north', dist: 'a short sail', name: 'A' },
+      },
+    }),
+    null,
+  );
 });
 
 test('some templates are special', () => {

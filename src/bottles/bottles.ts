@@ -41,6 +41,8 @@ export interface BottleDeps {
   cityTheme: ThemeId | null;
   /** City ids already visited (a light bottle points somewhere new). */
   known(): readonly string[];
+  /** Hidden spots already found (a hint bottle points somewhere new). */
+  secrets(): readonly string[];
   /** The point birds should circle by day, or null. */
   setOrbit(site: FlockSite | null, warm: boolean): void;
   /** Local coordinates (world - origin), like the listener. */
@@ -203,6 +205,7 @@ export function createBottles(scene: Scene, deps: BottleDeps): Bottles {
       z: bz,
       kind: deps.forceKind,
       known: deps.known(),
+      secrets: deps.secrets(),
       force: deps.cityTheme,
     });
 

@@ -40,7 +40,16 @@ import { createDebugUI } from './ui/debug.ts';
 import { createDiscovery, REARM_DIST } from './world/discovery.ts';
 import { loadDiscovered, markDiscovered } from './discovered.ts';
 import { createMap, type MapMark } from './ui/map.ts';
-import { chartGhost, chartIsle, chartVisited, demoCharts, loadCharts, saveCharts, type Charts } from './charts.ts';
+import {
+  chartGhost,
+  chartIsle,
+  chartSecret,
+  chartVisited,
+  demoCharts,
+  loadCharts,
+  saveCharts,
+  type Charts,
+} from './charts.ts';
 import { createCharting, islandById } from './world/charting.ts';
 import { SHORE } from './world/shore.ts';
 import { loadProfile, saveProfile } from './profile.ts';
@@ -51,11 +60,21 @@ import { createFinds } from './bottles/finds.ts';
 import { loadLog } from './bottles/log.ts';
 import { createLetter } from './ui/letter.ts';
 import { createStampbook } from './ui/stampbook.ts';
-import { collectStamps } from './stamps/stamps.ts';
+import { addBonus, collectStamps } from './stamps/stamps.ts';
 import { demoStamps } from './stamps/demo.ts';
 import { cityById, type AtlasCity } from './world/atlas.ts';
 import { G, NOISE_PERIOD, TIME_PERIOD } from './uniforms.ts';
 import { createIslands } from './world/islands.ts';
+import { createSecrets } from './render/secrets.ts';
+import {
+  SECRET_NAMES,
+  VISIT_R,
+  nearestSecret,
+  secretById,
+  secretStampId,
+  secretsNear,
+  type Secret,
+} from './world/secrets.ts';
 import { liveIslands, nearestCity, nearestIsland, type NearestCity } from './world/query.ts';
 import { createWildlife, type Wildlife } from './wildlife/wildlife.ts';
 import { parseSpecies } from './wildlife/spawn.ts';
@@ -96,6 +115,12 @@ const start: WorldSnapshot = urlWorld
     }
   : (save.world ?? freshStart());
 
+// ?debug&secret=<kind>: start 16 m south of the nearest hidden spot of that kind, facing it.
+if (params.secret) {
+  const sp = nearestSecret(start.x, start.z, params.secret, start.seed, 24, params.city);
+  if (sp) Object.assign(start, { x: sp.x, z: sp.z + 16, yaw: 0 });
+}
+
 // The sim runs in world coordinates (doubles); rendering uses local = world - origin (floating origin).
 const origin = createOrigin(start.x, start.z);
 const shift: Shift = { x: 0, z: 0 };
@@ -116,6 +141,7 @@ seedWind();
 const ocean = createOcean(r.scene, r.underRT);
 const islands = createIslands(r.scene, origin, seed, WORLD_SPAWN, params.city);
 const beacons = createBeacons(r.scene, seed, params.city);
+const secrets = createSecrets(r.scene, origin, seed, params.city);
 const model = createBoatModel(r.scene);
 const boat = createBoat(start.x, start.z, start.yaw);
 const wake = createWake();
@@ -139,6 +165,7 @@ const cityAudio = createCityAudio(audio);
 const ambience = createAmbience(audio, nearestIsland);
 const weatherAudio = createWeatherAudio(audio);
 islands.update(boat.x, boat.z, true);
+secrets.update(boat.x, boat.z, true);
 
 // Music: the director decides, the engine plays.
 const musicTracks: readonly MusicTrack[] = catalog.music;
@@ -185,12 +212,14 @@ bindSession({
     wake.t.fill(-1e9);
     islands.setWorld(seed, WORLD_SPAWN);
     islands.update(boat.x, boat.z, true);
+    secrets.setWorld(seed);
+    secrets.update(boat.x, boat.z, true);
     cam.snap(s.yaw);
   },
 });
 
 const autosave = createAutosave(
-  () => (started && !devSeed ? getSnapshot() : null),
+  () => (started && !devSeed && !params.secret ? getSnapshot() : null),
   () => settings,
 );
 // Wildlife: created at the first start (its GLBs load lazily after that); events are for the audio/music hooks.
@@ -249,11 +278,17 @@ const nearCity = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radiu
 let discoverySeed = -1;
 const map = createMap();
 const charting = createCharting();
-let charts: Charts = { ghost: [], visited: [], isles: [] };
+let charts: Charts = { ghost: [], visited: [], isles: [], secrets: [] };
 const CHARTING_DT = 0.25; // charting checks run at ~4 Hz
 let chartingT = 0;
+const nearSecrets: Secret[] = [];
 // Mark arrays live here and are handed to the map by reference; an event appends or removes one entry.
-const chartMarks = { visited: [] as MapMark[], ghost: [] as MapMark[], silhouette: [] as MapMark[] };
+const chartMarks = {
+  visited: [] as MapMark[],
+  ghost: [] as MapMark[],
+  silhouette: [] as MapMark[],
+  secret: [] as MapMark[],
+};
 const markOf = (id: string, silhouette: boolean): MapMark | null => {
   const i = islandById(id, seed);
   if (!i) return null;
@@ -265,12 +300,27 @@ function resetChartMarks(): void {
   chartMarks.visited = marksOf(charts.visited);
   chartMarks.ghost = marksOf(charts.ghost);
   chartMarks.silhouette = marksOf(charts.isles, true);
-  for (const l of ['visited', 'ghost', 'silhouette'] as const) map.setMarks(l, chartMarks[l]);
+  chartMarks.secret = charts.secrets
+    .map((id) => secretById(id, seed, params.city))
+    .filter((q): q is Secret => q !== null)
+    .map((q) => ({ id: q.id, x: q.x, z: q.z }));
+  for (const l of ['visited', 'ghost', 'silhouette', 'secret'] as const) map.setMarks(l, chartMarks[l]);
 }
 function addChartMark(layer: 'visited' | 'ghost' | 'silhouette', id: string): void {
   const m = markOf(id, layer === 'silhouette');
   if (m) chartMarks[layer].push(m);
   map.setMarks(layer, chartMarks[layer]); // same array: refreshes the legend
+}
+/** Visiting a hidden spot: a mark on the chart and a bonus stamp (a ?debug&secret session saves nothing). */
+function foundSecret(q: Secret): void {
+  if (!chartSecret(charts, q.id)) return;
+  const save = !devSeed && !params.chartsDemo && !params.secret;
+  if (save) saveCharts(seed, charts);
+  chartMarks.secret.push({ id: q.id, x: q.x, z: q.z });
+  map.setMarks('secret', chartMarks.secret);
+  const id = secretStampId(q, seed);
+  if (save && addBonus({ kind: 'secret', id, at: Date.now() })) stampbook.markNew(`secret:${id}`);
+  shell.announce('Hidden spot found', SECRET_NAMES[q.kind]);
 }
 function dropGhostMark(id: string): void {
   const i = chartMarks.ghost.findIndex((m) => m.id === id);
@@ -327,6 +377,7 @@ const bottles = createBottles(r.scene, {
   getSeed: () => seed,
   cityTheme: params.city,
   known: () => charts.visited,
+  secrets: () => charts.secrets,
   setOrbit: (site, warm) => wildlife?.setOrbit(site, warm),
   play(sound, lx, y, lz) {
     const buf = bottleSounds[sound];
@@ -371,7 +422,7 @@ const shell = createShell({
     writeSave({
       version: 1,
       settings: s,
-      world: started && !devSeed ? getSnapshot() : save.world,
+      world: started && !devSeed && !params.secret ? getSnapshot() : save.world,
       savedAt: Date.now(),
     });
   },
@@ -449,6 +500,7 @@ function frame(now: number): void {
   // bow vertical speed (bow is 2.2 m ahead); at rest a wave only laps the hull, so the splash scales with speed
   dropLvl = drop.step(dt, boat.heaveV + boat.pitchV * 2.2) * (0.12 + 0.88 * Math.min(1, Math.abs(boat.speed) / 4)); // 4 m/s: a typical cruise
   islands.update(boat.x, boat.z); // no-op unless the boat changed cell
+  secrets.update(boat.x, boat.z);
   if (live) {
     if (discoverySeed !== seed) {
       discoverySeed = seed;
@@ -494,12 +546,14 @@ function frame(now: number): void {
       }
     }
     if (changed && !devSeed && !params.chartsDemo) saveCharts(seed, charts);
+    for (const q of secretsNear(boat.x, boat.z, VISIT_R, seed, nearSecrets, params.city)) foundSecret(q);
   }
 
   // floating origin: everything below is local = world - origin
   if (rebase(origin, boat.x, boat.z, shift)) {
     cam.shift(shift.x, shift.z);
     islands.reposition();
+    secrets.reposition();
   }
   const ox = origin.x,
     oz = origin.z;

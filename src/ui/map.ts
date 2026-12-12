@@ -20,7 +20,7 @@ export interface MapMark {
   z: number;
   r?: number;
 }
-export type MapLayer = 'first' | 'visited' | 'others' | 'ghost' | 'silhouette' | 'search' | 'reveal';
+export type MapLayer = 'first' | 'visited' | 'others' | 'ghost' | 'silhouette' | 'search' | 'reveal' | 'secret';
 
 interface LegendEntry {
   layer: MapLayer;
@@ -45,6 +45,7 @@ const LEGEND: readonly LegendEntry[] = [
     label: 'Revealed',
     svg: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" opacity=".5"/>'),
   },
+  { layer: 'secret', label: 'Hidden spot', svg: svg(`<path d="${CHART_PATHS.cross}"/>`) },
 ];
 
 export interface SailsMap {
@@ -111,6 +112,7 @@ export function createMap(): SailsMap {
     silhouette: [],
     search: [],
     reveal: [],
+    secret: [],
   };
   const cities: MapCity[] = [];
   const byId = new Map<string | number, number>();
@@ -249,6 +251,14 @@ export function createMap(): SailsMap {
     ctx.setLineDash(DASH_NONE);
   }
 
+  /** Positions a 24x24 icon on mark `m` at scale `k` (transform set); false when it is off screen. */
+  function iconPlace(v: MapView, m: MapMark, k: number): boolean {
+    toScreen(v, m.x, m.z, pt);
+    if (!onScreen(pt, 16)) return false;
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, (pt.x - 12 * k) * dpr, (pt.y - 12 * k) * dpr);
+    return true;
+  }
+
   // Area marks and ghosts sit under the city icons.
   function drawUnder(v: MapView, k: number): void {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -284,9 +294,7 @@ export function createMap(): SailsMap {
     }
     list = marks.ghost;
     for (let i = 0; i < list.length; i++) {
-      toScreen(v, list[i]!.x, list[i]!.z, pt);
-      if (!onScreen(pt, 16)) continue;
-      ctx.setTransform(dpr * k, 0, 0, dpr * k, (pt.x - 12 * k) * dpr, (pt.y - 12 * k) * dpr);
+      if (!iconPlace(v, list[i]!, k)) continue;
       ctx.globalAlpha = 0.5;
       ctx.strokeStyle = FOAM;
       ctx.lineWidth = 2;
@@ -314,6 +322,19 @@ export function createMap(): SailsMap {
       ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
+    // secrets: a small ink cross, like an X on a treasure chart
+    list = marks.secret;
+    for (let i = 0; i < list.length; i++) {
+      if (!iconPlace(v, list[i]!, k)) continue;
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = HALO;
+      ctx.lineWidth = 4.5;
+      ctx.stroke(CHARTS.cross);
+      ctx.strokeStyle = LAMP;
+      ctx.lineWidth = 2.2;
+      ctx.stroke(CHARTS.cross);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
   }
 

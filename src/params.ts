@@ -4,6 +4,7 @@ import { QUALITIES, type Quality } from './settings.ts';
 import { THEME_IDS, type ThemeId } from './world/themes.ts';
 import { WEATHER_STATES, type WeatherState } from './sky/weather.ts';
 import { parseSeed } from './world/rng.ts';
+import { SECRET_KINDS, type SecretKind } from './world/secrets.ts';
 
 /** Every field is null when the URL doesn't give it. */
 export interface Params {
@@ -45,6 +46,8 @@ export interface Params {
   bottleDist: number | null;
   /** ?debug&bottleopen (with ?bottle): the found letter opens at once, as if picked up (screenshots). */
   bottleOpen: boolean;
+  /** ?debug&secret=cove|wreck|arch: start beside the nearest hidden spot of that kind (never saved). */
+  secret: SecretKind | null;
   /** ?city=<themeId>: force every city island to this theme (debug). */
   city: ThemeId | null;
 }
@@ -79,6 +82,7 @@ export function parseParams(search: string): Params {
     bottle: q.has('debug') && q.has('bottle') ? (BOTTLE_KINDS.find((k) => k === q.get('bottle')) ?? 'any') : null,
     bottleDist: q.has('debug') ? num('bottledist') : null,
     bottleOpen: q.has('debug') && q.has('bottleopen'),
+    secret: q.has('debug') ? (SECRET_KINDS.find((k) => k === q.get('secret')) ?? null) : null,
     city: THEME_IDS.find((v) => v === q.get('city')) ?? null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
   };

@@ -1,5 +1,6 @@
 // PURE random start: a point near the spawn in open water, so every new player starts somewhere different.
 import { SPAWN_CLEAR, islandsNear, type IslandData } from './gen.ts';
+import { secretsNear, secretSolids } from './secrets.ts';
 import { WORLD_SPAWN, WORLD_SEED, type Point } from './state.ts';
 
 export const START_RANGE = 8000;
@@ -12,7 +13,15 @@ export function randomStart(rng: () => number, seed: number = WORLD_SEED): Point
       d = Math.sqrt(rng()) * START_RANGE;
     const x = WORLD_SPAWN.x + Math.cos(a) * d,
       z = WORLD_SPAWN.z + Math.sin(a) * d;
-    if (islandsNear(x, z, SPAWN_CLEAR, seed, scratch).length === 0) return { x, z };
+    if (islandsNear(x, z, SPAWN_CLEAR, seed, scratch).length > 0) continue;
+    // not inside a hidden spot's solids either (a wreck or arch is open water, so islands alone don't catch it)
+    if (
+      secretsNear(x, z, SPAWN_CLEAR + 40, seed, []).some((q) =>
+        secretSolids(q).some((c) => Math.hypot(c.x - x, c.z - z) < c.r + SPAWN_CLEAR / 2),
+      )
+    )
+      continue;
+    return { x, z };
   }
   return { x: WORLD_SPAWN.x, z: WORLD_SPAWN.z };
 }

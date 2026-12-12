@@ -4,6 +4,7 @@ import { MAX_PHRASES, isPhraseId, phraseText } from '../shared/phrases.ts';
 import { validateName } from '../shared/names.ts';
 import { cityById } from '../world/atlas.ts';
 import { islandsNear } from '../world/gen.ts';
+import { DIRS, DISTS, isSecretId, makeHint, type RefKind, type SecretKind } from '../world/secrets.ts';
 import { THEMES, THEME_IDS, type ThemeId } from '../world/themes.ts';
 
 export const BOTTLE_KINDS = ['letter', 'hint', 'song', 'light'] as const;
@@ -27,6 +28,9 @@ interface Template {
   /** `{name}` placeholders are filled from the bottle's params. */
   lines: readonly string[];
   sign?: string;
+  /** Hint templates: the kind of spot and of reference they describe. */
+  spot?: SecretKind;
+  ref?: RefKind;
   /** A rare find: earns a bonus stamp. */
   special?: boolean;
   weight: number;
@@ -192,8 +196,73 @@ const TEMPLATES: readonly Template[] = [
   },
 ];
 
-const BY_ID = new Map<string, Template>(TEMPLATES.map((t) => [t.id, t]));
-export const TEMPLATE_IDS: readonly string[] = TEMPLATES.map((t) => t.id);
+/** Hints name the reference: `{name}` is the city; light hints add `{color}`. `{dist}` and `{dir}` are vague by design. */
+const H = (spot: SecretKind, ref: RefKind, title: string, lines: string[], sign: string): Template => ({
+  id: `hint-${spot}-${ref}`,
+  kind: 'hint',
+  title,
+  lines,
+  sign,
+  spot,
+  ref,
+  weight: 1,
+});
+const HINTS: readonly Template[] = [
+  H(
+    'cove',
+    'city',
+    'A whispered place',
+    [
+      'There is a little cove with a beach of its own, {dist} {dir} of {name}.',
+      'Nobody goes there. That is the point.',
+    ],
+    'a beachcomber',
+  ),
+  H(
+    'cove',
+    'light',
+    'A whispered place',
+    [
+      'Past the {color} light of {name}, {dist} {dir}, a cove hides behind the rocks.',
+      'The sand is warm even at dusk.',
+    ],
+    'a beachcomber',
+  ),
+  H(
+    'wreck',
+    'city',
+    'Where the old ship sleeps',
+    ['An old ship sleeps {dist} {dir} of {name}, half under the water.', 'She does not mind visitors.'],
+    'a salvager, long retired',
+  ),
+  H(
+    'wreck',
+    'light',
+    'Where the old ship sleeps',
+    ['Where the old ship sleeps: {dist} {dir} of the {color} light of {name}.', 'Mind her ribs.'],
+    'a salvager, long retired',
+  ),
+  H(
+    'arch',
+    'city',
+    'The stone doorway',
+    ['The sea cut a doorway in the rock, {dist} {dir} of {name}.', 'Sail through it at sunset if you can.'],
+    'a quiet ferryman',
+  ),
+  H(
+    'arch',
+    'light',
+    'The stone doorway',
+    [
+      'Look {dist} {dir} of the {color} light of {name} for a stone doorway standing in the sea.',
+      'It has been there longer than the light.',
+    ],
+    'a quiet ferryman',
+  ),
+];
+
+const BY_ID = new Map<string, Template>([...TEMPLATES, ...HINTS].map((t) => [t.id, t]));
+export const TEMPLATE_IDS: readonly string[] = [...TEMPLATES, ...HINTS].map((t) => t.id);
 export const templateKind = (id: string): BottleKind | null => BY_ID.get(id)?.kind ?? null;
 
 /** True for rare finds (they earn a bonus stamp). */
@@ -204,7 +273,7 @@ const ID_RE = /^[\w:.-]{1,64}$/,
   KEY_RE = /^[a-z]{1,12}$/,
   ISLAND_RE = /^-?\d{1,9},-?\d{1,9},\d{1,3}$/,
   MAX_PARAM = 40,
-  MAX_PARAMS = 4;
+  MAX_PARAMS = 6;
 
 const placeholders = (t: Template): string[] =>
   t.lines.flatMap((l) => [...l.matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]!)).filter((k) => k !== 'place'); // {place} comes from params.theme
@@ -232,6 +301,16 @@ function sanitizeBody(raw: unknown, kind: BottleKind): BottleBody | null {
   if (!t || !params || t.kind !== kind || !placeholders(t).every((p) => p in params)) return null;
   if (kind === 'song' && !THEME_IDS.includes(params.theme as ThemeId)) return null;
   if (kind === 'light' && !ISLAND_RE.test(params.island ?? '')) return null;
+  if (
+    kind === 'hint' &&
+    !(
+      isSecretId(params.spot ?? '') &&
+      ISLAND_RE.test(params.ref ?? '') &&
+      DIRS.some((d) => d === params.dir) &&
+      DISTS.some((d) => d === params.dist)
+    )
+  )
+    return null;
   return { templateId: t.id, params };
 }
 
@@ -281,14 +360,17 @@ export interface MakeCtx {
   kind?: BottleKind | 'any' | null;
   /** City ids to skip for a light bottle (already visited). */
   known?: readonly string[];
+  /** Secret ids already found (a hint points somewhere new). */
+  secrets?: readonly string[];
   /** Debug ?city theme override (names the city the way the game shows it). */
   force?: ThemeId | null;
 }
 
 const KIND_ODDS: readonly (readonly [BottleKind, number])[] = [
-  ['letter', 0.65],
-  ['song', 0.85],
-  ['light', 1],
+  ['letter', 0.6],
+  ['song', 0.78],
+  ['light', 0.9],
+  ['hint', 1],
 ];
 const LIGHT_RANGE = 5000;
 
@@ -301,8 +383,13 @@ export function makeBottle(rng: () => number, ctx: MakeCtx): Bottle {
   const r = rng();
   let kind: BottleKind =
     ctx.kind && ctx.kind !== 'any' ? ctx.kind : (KIND_ODDS.find(([, p]) => r < p)?.[0] ?? 'letter');
-  if (kind === 'hint') kind = 'letter'; // hint templates arrive with S11
   const params: Record<string, string> = {};
+  let hint: ReturnType<typeof makeHint> = null;
+  if (kind === 'hint') {
+    hint = makeHint(ctx.x, ctx.z, ctx.seed, rng, ctx.secrets, ctx.force ?? null);
+    if (hint) Object.assign(params, hint.params);
+    else kind = 'letter'; // no unfound spot in range
+  }
   if (kind === 'light') {
     const known = new Set(ctx.known ?? []);
     const cities = islandsNear(ctx.x, ctx.z, LIGHT_RANGE, ctx.seed, []).filter(
@@ -313,7 +400,9 @@ export function makeBottle(rng: () => number, ctx: MakeCtx): Bottle {
     else kind = 'letter';
   }
   if (kind === 'song') params.theme = pick(THEME_IDS, rng);
-  const pool = TEMPLATES.filter((t) => t.kind === kind);
+  const pool = hint
+    ? HINTS.filter((t) => t.spot === hint.spotKind && t.ref === hint.refKind)
+    : TEMPLATES.filter((t) => t.kind === kind);
   let w = rng() * pool.reduce((s, t) => s + t.weight, 0);
   let t = pool[0]!;
   for (const c of pool) {
