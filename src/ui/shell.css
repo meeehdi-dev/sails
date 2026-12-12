@@ -150,6 +150,23 @@
   border-color: var(--lamp);
   color: #fff;
 }
+/* Inline (not flex) so title-row buttons keep their shared text baseline. */
+.sh-ico {
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.45em;
+  vertical-align: -0.08em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.75;
+  transition: opacity 0.25s;
+}
+.sh-btn:hover .sh-ico {
+  opacity: 1;
+}
 .sh-btn.main {
   font-size: 30px;
   border-bottom-color: var(--lamp);
@@ -178,15 +195,6 @@
   font-weight: 200;
   font-size: 40px;
   letter-spacing: 0.12em;
-}
-.sh-seed {
-  font-size: 15px;
-  color: var(--mist);
-  padding: 4px 0;
-  font-variant-numeric: tabular-nums;
-}
-.sh-seed:hover {
-  color: var(--foam);
 }
 .sh-help {
   margin: 8px 0 0;
@@ -272,23 +280,6 @@
 .sh-hints.on {
   opacity: 0.85;
 }
-.sh-toast {
-  position: absolute;
-  left: 50%;
-  bottom: 8vh;
-  transform: translateX(-50%);
-  padding: 6px 16px;
-  border-radius: 999px;
-  background: rgba(14, 26, 43, 0.85);
-  border: 1px solid var(--line);
-  font-size: 14px;
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.sh-toast.on {
-  opacity: 1;
-}
-
 /* Discovery banner: top-centre, painted-sign type, fades and drifts down into place. */
 .sh-banner {
   position: absolute;

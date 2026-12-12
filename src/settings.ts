@@ -8,6 +8,8 @@ export interface Settings {
   quality: Quality;
   dprCap: number;
   volume: { master: number; ambience: number; sfx: number; music: number };
+  /** Silences everything without touching the volume sliders. */
+  muted: boolean;
   invertOrbit?: boolean;
   showHints: boolean;
   /** Boat catalog id. */
@@ -18,6 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 'high',
   dprCap: 2,
   volume: { master: 0.5, ambience: 1, sfx: 1, music: 1 },
+  muted: false,
   showHints: true,
   boat: DEFAULT_BOAT,
 };
@@ -40,6 +43,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       sfx: num(v.sfx, 0, 1, d.volume.sfx),
       music: num(v.music, 0, 1, d.volume.music),
     },
+    muted: bool(o.muted, d.muted),
     showHints: bool(o.showHints, d.showHints),
     boat: isBoatId(o.boat) ? o.boat : d.boat,
   };

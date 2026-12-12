@@ -33,7 +33,7 @@ import { createWildlife, type Wildlife } from './wildlife/wildlife.ts';
 import { parseSpecies } from './wildlife/spawn.ts';
 import { THEMES } from './world/themes.ts';
 import { createOrigin, rebase, recenter, type Shift } from './world/origin.ts';
-import { applySnapshot, bindSession, getSnapshot } from './world/session.ts';
+import { bindSession, getSnapshot } from './world/session.ts';
 import { WORLD_SPAWN, type WorldSnapshot } from './world/state.ts';
 
 // Colors are authored in display space and passed straight through (no sRGB conversion).
@@ -111,7 +111,7 @@ function applySettings(s: Settings): void {
   r.shadows = params.shadows ?? q !== 'low';
   ocean.setQuality(q);
   islands.setQuality(q);
-  audio.setVolumes(s.volume);
+  audio.setVolumes(s.muted ? { ...s.volume, master: 0 } : s.volume);
   boatLoad = model.setBoat(s.boat);
 }
 let boatLoad: Promise<void> = Promise.resolve();
@@ -198,15 +198,8 @@ const map = createMap();
 const shell = createShell({
   initialSettings: settings,
   hasSave: save.world !== null,
-  getSeed: () => seed,
   onEscape: () => map.close(),
   onStart() {
-    unlock();
-    begin();
-  },
-  onNewSea() {
-    applySnapshot({ seed: randomSeed(), x: WORLD_SPAWN.x, z: WORLD_SPAWN.z, yaw: 0, hour: clock.hour });
-    shell.setSeed(seed);
     unlock();
     begin();
   },

@@ -8,16 +8,13 @@
  *   const shell = createShell({
  *     initialSettings: settings,
  *     hasSave: save.world !== null,
- *     getSeed: () => world.seed,
  *     onStart: () => audio.unlock(),                 // user gesture: title -> playing
- *     onNewSea: () => { reseed(); audio.unlock(); }, // new seed, then playing (no onStart call)
  *     onEscape: () => map.close(),                   // optional: return true to consume Esc (e.g. close an overlay) instead of pausing
  *     onPause: () => { paused = true; autosave.flush(); },
  *     onResume: () => { paused = false; },
  *     onSettingsChange: (s) => { settings = s; applyQuality(s); writeSave({ ...save, settings: s, savedAt: Date.now() }); },
  *   });
  *   // after the first frame renders:  shell.ready();
- *   // after reseeding:                shell.setSeed(world.seed);
  *   // the sim should run only while shell.state === 'playing'.
  *
  * The shell never calls writeSave itself; persistence is the integrator's job. It only handles Esc/Enter/Space
@@ -26,17 +23,16 @@
 import { BOATS, boatEntry } from '../boat/catalog.ts';
 import { credits, type Credit } from '../assets/catalog.ts';
 import { DPR_CAPS, QUALITIES, sanitizeSettings, type Settings } from '../settings.ts';
+import { MENU_ICONS, type MenuIcon } from './shell-icons.ts';
 import './shell.css';
 
 export type ShellState = 'loading' | 'title' | 'playing' | 'paused' | 'settings' | 'credits';
 
 export interface ShellOptions {
   onStart(): void;
-  onNewSea(): void;
   onPause(): void;
   onResume(): void;
   onSettingsChange(settings: Settings): void;
-  getSeed(): number;
   /** Checked first when playing; return true to consume Esc (no pause). */
   onEscape?(): boolean;
   initialSettings: Settings;
@@ -52,8 +48,6 @@ export interface Shell {
   readonly state: ShellState;
   /** True on the title and on screens opened from it (options, credits): the boat keeps floating, ambience keeps playing. */
   readonly atTitle: boolean;
-  /** Refresh the displayed seed (call after reseeding). */
-  setSeed(seed: number): void;
   /** Top-centre banner, only while playing (dropped otherwise); replaces the current one. Kicker null = name only. */
   announce(kicker: string | null, name: string, sub?: string): void;
   destroy(): void;
@@ -119,21 +113,38 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   if (text !== undefined) e.textContent = text;
   return e;
 }
-function button(label: string, cls: string, onClick: () => void): HTMLButtonElement {
-  const b = el('button', `sh-btn ${cls}`, label);
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function button(label: string, cls: string, onClick: () => void, icon?: MenuIcon): HTMLButtonElement {
+  const b = el('button', `sh-btn ${cls}`);
   b.type = 'button';
+  if (icon) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'sh-ico');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.appendChild(document.createElementNS(SVG_NS, 'path'));
+    b.appendChild(svg);
+    setIcon(b, icon);
+  }
+  b.appendChild(el('span', undefined, label));
   b.addEventListener('click', (e) => {
     e.stopPropagation();
     onClick();
   });
   return b;
 }
+function setIcon(b: HTMLButtonElement, icon: MenuIcon): void {
+  b.querySelector('path')?.setAttribute('d', MENU_ICONS[icon]);
+}
+/** Button text lives in a span so the icon survives relabeling. */
+function setLabel(b: HTMLButtonElement, text: string): void {
+  b.querySelector('span')!.textContent = text;
+}
 
 export function createShell(opts: ShellOptions): Shell {
   let settings = sanitizeSettings(opts.initialSettings);
   let state: ShellState = 'loading';
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
-  let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let bannerTimer: ReturnType<typeof setTimeout> | undefined;
   let hasSave = opts.hasSave;
 
@@ -180,21 +191,29 @@ export function createShell(opts: ShellOptions): Shell {
   cycler.addEventListener('click', (e) => e.stopPropagation()); // clicking the label must not start the game
   title.appendChild(cycler);
   const titleRow = el('div', 'sh-row');
-  const startBtn = button('Set sail', 'main', () => start(false));
-  const newSeaBtn = button('New sea', 'quiet', () => start(true));
-  const optionsBtn = button('Options', 'quiet', () => openSettings('title'));
-  const creditsBtn = button('Credits', 'quiet', () => openCredits('title'));
-  titleRow.append(startBtn, newSeaBtn, optionsBtn, creditsBtn);
+  const startBtn = button('Set sail', 'main', () => start(), 'sail');
+  const optionsBtn = button('Options', 'quiet', () => openSettings('title'), 'settings');
+  const creditsBtn = button('Credits', 'quiet', () => openCredits('title'), 'credits');
+  titleRow.append(startBtn, optionsBtn, creditsBtn);
   title.appendChild(titleRow);
 
   // pause
   const pause = mkLayer('sh-pause', 'Paused');
   const pcol = el('div', 'sh-col');
-  const resumeBtn = button('Resume', 'main', () => resume());
-  const settingsBtn = button('Settings', '', () => openSettings('paused'));
-  const seedBtn = button('', 'quiet sh-seed', () => void copySeed());
-  const pauseCreditsBtn = button('Credits', '', () => openCredits('paused'));
-  pcol.append(el('h2', undefined, 'paused'), resumeBtn, settingsBtn, pauseCreditsBtn, seedBtn);
+  const resumeBtn = button('Resume', 'main', () => resume(), 'play');
+  const settingsBtn = button('Settings', '', () => openSettings('paused'), 'settings');
+  const pauseCreditsBtn = button('Credits', '', () => openCredits('paused'), 'credits');
+  const muteBtn = button(
+    '',
+    '',
+    () => {
+      settings.muted = !settings.muted;
+      renderMute();
+      emit();
+    },
+    'sound',
+  );
+  pcol.append(el('h2', undefined, 'paused'), resumeBtn, settingsBtn, muteBtn, pauseCreditsBtn);
   pause.appendChild(pcol);
 
   // settings
@@ -289,7 +308,7 @@ export function createShell(opts: ShellOptions): Shell {
     slider('sh-vu', 'Music', 'music'),
     hintsField,
   );
-  const backBtn = button('Back', 'quiet', () => closeSettings());
+  const backBtn = button('Back', 'quiet', () => closeSettings(), 'back');
   scol.appendChild(backBtn);
   panel.appendChild(scol);
 
@@ -308,7 +327,7 @@ export function createShell(opts: ShellOptions): Shell {
   // credits (opened from title or pause; Esc / Back returns there)
   let creditsFrom: 'title' | 'paused' = 'title';
   const creditsLayer = mkLayer('sh-credits', 'Credits');
-  const creditsBack = button('Back', 'quiet', () => closeCredits());
+  const creditsBack = button('Back', 'quiet', () => closeCredits(), 'back');
   const creditsScroll = el('div', 'sh-credits-scroll');
   creditsScroll.tabIndex = 0; // keyboard scrolling (arrows, PgUp/PgDn, Space)
   creditsScroll.setAttribute('aria-label', 'Credits');
@@ -351,11 +370,9 @@ export function createShell(opts: ShellOptions): Shell {
     go(creditsFrom, creditsFrom === 'title' ? creditsBtn : pauseCreditsBtn);
   }
 
-  // hints + toast
+  // hints + banner
   const hints = el('p', 'sh-hints', HINT_TEXT);
   hints.setAttribute('aria-hidden', 'true');
-  const toast = el('div', 'sh-toast');
-  toast.setAttribute('role', 'status');
   const banner = el('div', 'sh-banner');
   banner.setAttribute('role', 'status');
   banner.setAttribute('aria-live', 'polite');
@@ -363,15 +380,9 @@ export function createShell(opts: ShellOptions): Shell {
     bName = el('p', 'sh-banner-name'),
     bSub = el('p', 'sh-banner-sub');
   banner.append(bKicker, bName, bSub);
-  root.append(hints, toast, banner);
+  root.append(hints, banner);
   document.body.appendChild(root);
 
-  function say(msg: string): void {
-    toast.textContent = msg;
-    toast.classList.add('on');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove('on'), 1800);
-  }
   function hideBanner(): void {
     clearTimeout(bannerTimer);
     banner.classList.remove('on');
@@ -388,18 +399,9 @@ export function createShell(opts: ShellOptions): Shell {
     banner.classList.add('on');
     bannerTimer = setTimeout(() => banner.classList.remove('on'), kicker ? 5000 : 3000);
   }
-  async function copySeed(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(String(opts.getSeed()));
-      say('Seed copied');
-    } catch {
-      say('Could not copy the seed');
-    }
-  }
   function renderTitle(): void {
     note.textContent = hasSave ? 'Pick up where you left off.' : 'An endless sea. No destination.';
-    startBtn.textContent = hasSave ? 'Keep sailing' : 'Set sail';
-    newSeaBtn.hidden = !hasSave;
+    setLabel(startBtn, hasSave ? 'Keep sailing' : 'Set sail');
   }
   function renderBoat(): void {
     boatName.textContent = boatEntry(settings.boat).name;
@@ -407,9 +409,9 @@ export function createShell(opts: ShellOptions): Shell {
       i.checked = i.value === settings.boat;
     });
   }
-  function renderSeed(): void {
-    seedBtn.textContent = `Sea ${opts.getSeed()} · copy`;
-    seedBtn.setAttribute('aria-label', `Copy seed ${opts.getSeed()}`);
+  function renderMute(): void {
+    setLabel(muteBtn, settings.muted ? 'Unmute' : 'Mute');
+    setIcon(muteBtn, settings.muted ? 'muted' : 'sound');
   }
 
   function go(next: ShellState, focusOverride?: HTMLElement): void {
@@ -420,7 +422,6 @@ export function createShell(opts: ShellOptions): Shell {
     pause.classList.toggle('on', next === 'paused');
     panel.classList.toggle('on', next === 'settings');
     creditsLayer.classList.toggle('on', next === 'credits');
-    if (next === 'paused') renderSeed();
     const focus =
       next === 'title'
         ? startBtn
@@ -441,10 +442,9 @@ export function createShell(opts: ShellOptions): Shell {
     hints.classList.add('on');
     hintTimer = setTimeout(() => hints.classList.remove('on'), HINT_MS);
   }
-  function start(newSea: boolean): void {
+  function start(): void {
     if (state !== 'title') return;
-    if (newSea) opts.onNewSea();
-    else opts.onStart();
+    opts.onStart();
     hasSave = true;
     go('playing');
     showHints();
@@ -477,7 +477,7 @@ export function createShell(opts: ShellOptions): Shell {
       const t = e.target;
       if (t instanceof HTMLElement && t.closest('button, input')) return;
       e.preventDefault();
-      start(false);
+      start();
     }
   };
   const onVis = (): void => {
@@ -487,6 +487,7 @@ export function createShell(opts: ShellOptions): Shell {
   document.addEventListener('visibilitychange', onVis);
   renderTitle();
   renderBoat();
+  renderMute();
 
   return {
     ready() {
@@ -497,10 +498,10 @@ export function createShell(opts: ShellOptions): Shell {
     },
     begin() {
       this.ready();
-      start(false);
+      start();
     },
     sceneClick() {
-      start(false);
+      start();
     },
     get state() {
       return state;
@@ -512,15 +513,11 @@ export function createShell(opts: ShellOptions): Shell {
         (state === 'credits' && creditsFrom === 'title')
       );
     },
-    setSeed() {
-      if (state === 'paused') renderSeed();
-    },
     announce,
     destroy() {
       removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', onVis);
       clearTimeout(hintTimer);
-      clearTimeout(toastTimer);
       clearTimeout(bannerTimer);
       root.remove();
     },

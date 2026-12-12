@@ -12,8 +12,10 @@ test('clamps and ignores bad fields', () => {
     dprCap: 9,
     volume: { master: -1, ambience: NaN, sfx: 0.3 },
     showHints: 'yes',
+    muted: 1,
     invertOrbit: true,
   });
+  assert.equal(s.muted, false);
   assert.equal(s.quality, DEFAULT_SETTINGS.quality);
   assert.equal(s.dprCap, 2);
   assert.deepEqual(s.volume, {
@@ -26,7 +28,8 @@ test('clamps and ignores bad fields', () => {
   assert.equal(s.invertOrbit, true);
 });
 test('valid input is kept; defaults are not shared', () => {
-  const s = sanitizeSettings({ quality: 'low', dprCap: 1.5, showHints: false });
+  const s = sanitizeSettings({ quality: 'low', dprCap: 1.5, showHints: false, muted: true });
+  assert.equal(s.muted, true);
   assert.equal(s.quality, 'low');
   assert.equal(s.dprCap, 1.5);
   assert.equal(s.showHints, false);

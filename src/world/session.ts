@@ -15,7 +15,3 @@ export function getSnapshot(): WorldSnapshot {
   if (!bound) throw new Error('session not ready');
   return bound.getSnapshot();
 }
-export function applySnapshot(s: WorldSnapshot): void {
-  if (!bound) throw new Error('session not ready');
-  bound.applySnapshot(s);
-}
