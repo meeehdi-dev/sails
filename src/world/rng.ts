@@ -48,3 +48,23 @@ export function parseSeed(raw: string): number {
   if (/^\d{1,10}$/.test(s) && Number(s) < 2 ** 32) return Number(s);
   return seedFromString(s);
 }
+
+const lattice = (x: number, y: number, z: number, seed: number): number => hash3(x ^ seed, y, z) / 4294967296;
+
+/** Smooth 3D value noise in [0, 1) (seeded, deterministic). */
+export function noise3(x: number, y: number, z: number, seed = 0): number {
+  const xi = Math.floor(x),
+    yi = Math.floor(y),
+    zi = Math.floor(z);
+  const s = (t: number): number => t * t * (3 - 2 * t);
+  const u = s(x - xi),
+    v = s(y - yi),
+    w = s(z - zi);
+  const l = (a: number, b: number, t: number): number => a + (b - a) * t;
+  const c = (dx: number, dy: number, dz: number): number => lattice(xi + dx, yi + dy, zi + dz, seed);
+  return l(
+    l(l(c(0, 0, 0), c(1, 0, 0), u), l(c(0, 1, 0), c(1, 1, 0), u), v),
+    l(l(c(0, 0, 1), c(1, 0, 1), u), l(c(0, 1, 1), c(1, 1, 1), u), v),
+    w,
+  );
+}

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cellRng, hash3, mulberry32, parseSeed, seedFromString } from './rng.ts';
+import { cellRng, hash3, mulberry32, noise3, parseSeed, seedFromString } from './rng.ts';
 
 test('hash3 is deterministic, uint32, and sensitive to every input', () => {
   assert.equal(hash3(1, 2, 3), hash3(1, 2, 3));
@@ -38,4 +38,15 @@ test('parseSeed: integers verbatim, strings hashed', () => {
   assert.equal(parseSeed('hello'), seedFromString('hello'));
   assert.notEqual(parseSeed('hello'), parseSeed('world'));
   assert.equal(parseSeed('99999999999'), seedFromString('99999999999')); // too big: hashed
+});
+
+test('noise3 is deterministic, in [0, 1), continuous, and seeded', () => {
+  assert.equal(noise3(1.3, 2.7, -4.1, 5), noise3(1.3, 2.7, -4.1, 5));
+  assert.notEqual(noise3(1.3, 2.7, -4.1, 5), noise3(1.3, 2.7, -4.1, 6));
+  for (let i = 0; i < 500; i++) {
+    const x = i * 0.137 - 30,
+      n = noise3(x, x * 0.5, -x, 1);
+    assert.ok(n >= 0 && n < 1);
+    assert.ok(Math.abs(n - noise3(x + 1e-4, x * 0.5, -x, 1)) < 1e-2, `jump at ${x}`);
+  }
 });

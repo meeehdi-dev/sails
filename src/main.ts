@@ -304,8 +304,7 @@ function frame(now: number): void {
   model.updateLamp(input.lampOn, T, sky.env.lampFade);
   islands.setNight(sky.env.lampFade);
   ocean.follow(boat.x - ox, boat.z - oz);
-  sky.clouds.position.set(boat.x - ox, 0, boat.z - oz); // no parallax: it would pop at rebases
-  sky.clouds.rotation.y = T * 0.004;
+  sky.updateClouds(boat.x, boat.z, ox, oz, T);
 
   // camera
   if (params.camyaw !== null) input.idle = 0;
