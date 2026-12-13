@@ -58,6 +58,8 @@ import { createCharting, islandById } from './world/charting.ts';
 import { SHORE } from './world/shore.ts';
 import { loadProfile, saveProfile } from './profile.ts';
 import { createOnline } from './net/online.ts';
+import { createGestureHud } from './players/hud.ts';
+import { HUD_R, createRemotes } from './players/remote.ts';
 import { serverConfig } from './net/client.ts';
 import { createClockFeed, loadOffset } from './net/clocksync.ts';
 import { outbox } from './net/outbox.ts';
@@ -240,6 +242,8 @@ let boatLoad: Promise<void> = Promise.resolve();
 if (params.boat) settings = { ...settings, boat: params.boat }; // ?boat=<id> wins at boot only
 applySettings(settings);
 
+// The next position fix may jump (first fix, load, teleport): the server accepts that once a minute.
+let tpPending = true;
 let started = false; // false until the first start: nothing to save yet
 bindSession({
   getSnapshot: (): WorldSnapshot => ({ seed, x: boat.x, z: boat.z, yaw: boat.yaw }),
@@ -248,6 +252,7 @@ bindSession({
     seedWind();
     beacons.setSeed(seed);
     festive.setSeed(seed);
+    tpPending = true;
     boat.x = s.x;
     boat.z = s.z;
     boat.yaw = s.yaw;
@@ -308,6 +313,7 @@ const unlock = (): void => {
       startMusic();
       void loadBottleSounds();
       void loadFishSounds();
+      loadHorn();
       if (audio.graph()?.ctx.state === 'running') removeGestures();
     })
     .catch(() => {});
@@ -703,6 +709,36 @@ const online = createOnline({
   onStatus: (s) => shell.setNetStatus(s),
   onRegistered: () => (recoveryNotice = true),
 });
+// Live presence (S24): other players' boats, their gestures, and ours.
+let hornBuf: AudioBuffer | null = null;
+const loadHorn = (): void =>
+  void audio
+    .loadBuffer(catalog.audio['boat-horn']!.url)
+    .then((b) => void (hornBuf = b))
+    .catch(() => {});
+const playHorn = (x: number, y: number, z: number): void => {
+  if (hornBuf) audio.playOneShot(hornBuf, { x, y, z, gain: 0.9 });
+  else if (audio.graph()) loadHorn();
+};
+const remotes = createRemotes({
+  scene: r.scene,
+  camera: r.camera,
+  height: waveHeight,
+  horn: playHorn,
+  anchored: (name) => queueBanner(null, `Anchored alongside ${name}`),
+});
+online.subscribe((m) => {
+  if (seed === WORLD_SEED) remotes.handle(m, performance.now());
+});
+const gestureHud = createGestureHud({
+  enabled: () => input.enabled,
+  use(kind) {
+    online.send({ t: 'gesture', kind });
+    remotes.selfGesture(kind, performance.now());
+  },
+  now: () => performance.now(),
+});
+let posT = 0;
 const cabinItems = createCabinItems();
 if (claimsOn) handleClaims(outbox, online, applyClaim);
 const shell = createShell({
@@ -984,10 +1020,40 @@ function frame(now: number): void {
   packWake(wake, T, ocean.wake, ox, oz);
   model.apply(boat, ox, oz);
   bowSpray.update(dt, boat, dropLvl, ox, oz);
+  const flash = remotes.selfFlash(now);
+  remotes.update({
+    nowMs: now,
+    dt,
+    t: boat.t,
+    x: boat.x,
+    z: boat.z,
+    speed: boat.speed,
+    y: model.group.position.y,
+    ox,
+    oz,
+    playing,
+  });
+  gestureHud.update(playing && remotes.nearest.dist <= HUD_R);
+  posT += dt;
+  if (live && posT >= 0.2 && seed === WORLD_SEED) {
+    posT = 0;
+    const tp = tpPending;
+    tpPending = false;
+    online.send({
+      t: 'pos',
+      tp,
+      x: boat.x,
+      z: boat.z,
+      yaw: boat.yaw,
+      speed: boat.speed,
+      boat: settings.boat,
+      lamp: flash >= 0 ? flash === 1 : input.lampOn,
+    });
+  }
 
   // environment
   sky.update(clock.hour, clock.moon, weather);
-  model.updateLamp(input.lampOn, T, sky.env.lampFade);
+  model.updateLamp(flash >= 0 ? flash === 1 : input.lampOn, T, sky.env.lampFade);
   islands.setNight(sky.env.lampFade);
   beacons.update(dt, boat.x, boat.z, world.worldSec, sky.env.lampFade, weather.mist, ox, oz);
   festive.update(dt, boat.x, boat.z, world.worldSec, sky.env.lampFade, festivals, ox, oz);

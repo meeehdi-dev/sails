@@ -1,0 +1,83 @@
+/* Remote boats: name tags and little emote bubbles (DOM labels positioned from the 3D scene), and the gesture HUD. */
+.pl-tag,
+.pl-bubble {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9;
+  margin: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.pl-tag.on,
+.pl-bubble.on {
+  opacity: 1;
+}
+.pl-tag {
+  padding: 0.2em 0.8em 0.25em;
+  border-radius: 999px;
+  background: rgba(14, 26, 43, 0.55);
+  color: #e9f1f3;
+  font:
+    600 19px/1.1 Caveat,
+    'Avenir Next',
+    cursive;
+  text-shadow: 0 0 8px rgba(14, 26, 43, 0.8);
+}
+.pl-bubble {
+  padding: 0.15em 0.55em 0.2em;
+  border-radius: 14px;
+  background: rgba(233, 241, 243, 0.92);
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.pl-hud {
+  position: fixed;
+  left: clamp(12px, 2vw, 28px);
+  bottom: 64px;
+  z-index: 10;
+  display: flex;
+  gap: 8px;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  font:
+    400 15px/1.2 Jost,
+    'Avenir Next',
+    system-ui,
+    sans-serif;
+}
+.pl-hud.on {
+  opacity: 1;
+}
+.pl-hud[hidden] {
+  display: none;
+}
+.pl-hud button {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0.3em 0.9em;
+  border: 1px solid rgba(233, 241, 243, 0.28);
+  border-radius: 999px;
+  background: rgba(14, 26, 43, 0.62);
+  color: #e9f1f3;
+  font: inherit;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.pl-hud button:hover,
+.pl-hud button:focus-visible {
+  border-color: #ffbe6b;
+  outline: none;
+}
+.pl-hud kbd {
+  font: inherit;
+  font-size: 12px;
+  opacity: 0.65;
+}

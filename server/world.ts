@@ -5,6 +5,7 @@ import { WS_MAX_BYTES, isToken, parseClientMsg, type ServerMsg } from '../src/sh
 import { worldClock, type WorldClock } from '../src/world/clock.ts';
 import { sha256 } from './auth.ts';
 import { pathOf, type Ctx } from './http.ts';
+import { Presence, type Entry } from './presence.ts';
 import { RateLimiter } from './ratelimit.ts';
 
 /** World clock at wall-clock `ms`. */
@@ -21,6 +22,10 @@ export interface WsOptions {
   /** Per-socket message budget: burst and refill per second. */
   msgBurst: number;
   msgPerSec: number;
+  /** Presence snapshot interval. */
+  snapMs: number;
+  /** Snapshots and gestures are skipped for a socket with more than this queued (a slow reader must not grow memory). */
+  maxBuffered: number;
 }
 
 const DEFAULTS: WsOptions = {
@@ -30,6 +35,8 @@ const DEFAULTS: WsOptions = {
   maxPerIp: 8,
   msgBurst: 20,
   msgPerSec: 10,
+  snapMs: 200,
+  maxBuffered: 64 * 1024,
 };
 
 const reject = (socket: { end(s: string): void }, line: string): void =>
@@ -44,12 +51,15 @@ function sameHost(origin: string, host: string | undefined): boolean {
   }
 }
 
-/** `/ws` stub: first-message `auth` (never a URL token, which would leak into logs), answers pings. Features arrive in S24. */
+/** `/ws`: first-message `auth` (never a URL token, which would leak into logs), pings, live presence and gestures. */
 export function attachWs(server: HttpServer, ctx: Ctx, opts: Partial<WsOptions> = {}): WebSocketServer {
   const o = { ...DEFAULTS, ...opts };
   const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_BYTES });
   const perIp = new Map<string, number>();
   const alive = new WeakSet<WebSocket>();
+  const presence = new Presence(ctx.positions, ctx.now);
+  const snaps = setInterval(() => presence.tick(), o.snapMs);
+  snaps.unref();
 
   const beat = setInterval(() => {
     for (const ws of wss.clients) {
@@ -62,7 +72,10 @@ export function attachWs(server: HttpServer, ctx: Ctx, opts: Partial<WsOptions> 
     }
   }, o.heartbeatMs);
   beat.unref();
-  wss.on('close', () => clearInterval(beat));
+  wss.on('close', () => {
+    clearInterval(beat);
+    clearInterval(snaps);
+  });
 
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {}); // resets before/while upgrading must not crash the process
@@ -77,13 +90,17 @@ export function attachWs(server: HttpServer, ctx: Ctx, opts: Partial<WsOptions> 
     perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
     wss.handleUpgrade(req, socket, head, (ws) => {
       let playerId: string | null = null;
+      let me: Entry | null = null;
       const msgLimit = new RateLimiter({ capacity: o.msgBurst, perSec: o.msgPerSec });
-      const send = (m: ServerMsg): void => ws.send(JSON.stringify(m));
+      const send = (m: ServerMsg): void => {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m));
+      };
       alive.add(ws);
       ws.on('pong', () => alive.add(ws));
       const timer = setTimeout(() => ws.close(4408, 'auth timeout'), o.authTimeoutMs);
       ws.on('close', () => {
         clearTimeout(timer);
+        if (me) presence.remove(me);
         const n = (perIp.get(ip) ?? 1) - 1;
         if (n <= 0) perIp.delete(ip);
         else perIp.set(ip, n);
@@ -100,9 +117,15 @@ export function attachWs(server: HttpServer, ctx: Ctx, opts: Partial<WsOptions> 
             return ws.close(4401, 'unauthorized');
           }
           playerId = p.id;
+          me = presence.add(p.id, p.name, (msg) => {
+            if ((msg.t === 'snap' || msg.t === 'gesture') && ws.bufferedAmount > o.maxBuffered) return;
+            send(msg);
+          });
           clearTimeout(timer);
           send({ t: 'welcome', id: p.id, name: p.name, now: ctx.now() });
         } else if (m.t === 'ping') send({ t: 'pong', n: m.n, now: ctx.now() });
+        else if (me && m.t === 'pos') presence.update(me, m, m.tp);
+        else if (me && m.t === 'gesture') presence.gesture(me, m.kind);
       });
     });
   });

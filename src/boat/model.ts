@@ -45,7 +45,7 @@ const maskMat = new MeshBasicMaterial({
 });
 
 /** Flat cap (boat space) over the hull interior at `y`, shrunk by `inset`; it stencils the ocean out of the hull. */
-function addWaterMask(holder: Group, pts: readonly P2[], y: number, inset = 0.04): Mesh {
+function maskGeometry(pts: readonly P2[], y: number, inset = 0.04): BufferGeometry {
   const poly = insetConvex(convexHull(pts), inset),
     pos: number[] = [],
     idx: number[] = [];
@@ -54,6 +54,11 @@ function addWaterMask(holder: Group, pts: readonly P2[], y: number, inset = 0.04
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
+  return g;
+}
+
+/** A mask mesh over `g` (not owned by it: shared geometry is fine). */
+function addWaterMask(holder: Group, g: BufferGeometry): Mesh {
   const m = new Mesh(g, maskMat);
   m.layers.set(MASK_LAYER);
   m.renderOrder = MASK_ORDER;
@@ -144,8 +149,15 @@ const underSail = (o: Object3D): boolean => {
   return false;
 };
 
-function buildGlb(e: BoatEntry, inst: Instance): Current {
-  const holder = new Group();
+/** What a boat's geometry says about its deck: the hull mask, the lamp post and the deck height under any (x, z). */
+interface Probe {
+  gun: number;
+  maskGeo: BufferGeometry;
+  deckAt(x: number, z: number): number;
+}
+
+/** Measures a boat instance already under `holder`; the mask geometry is built fresh (the caller owns or caches it). */
+function probe(e: BoatEntry, inst: Instance, holder: Group): Probe {
   inst.root.position.y = e.y ?? 0;
   holder.add(inst.root);
   // water mask: every vertex under the gunwale (the sail/mast/bowsprit above it are ignored), projected to the boat's XZ plane
@@ -161,18 +173,28 @@ function buildGlb(e: BoatEntry, inst: Instance): Current {
       if (v.y <= gun) pts.push([v.x, v.z]);
     }
   });
-  const mask = addWaterMask(holder, pts, gun);
-  const flutter = e.sail ? (inst.root.getObjectByName('Sail') ?? undefined) : undefined;
   // the deck top under (x, z): a ray from just above the gunwale down onto the boat (outlines skipped)
   const solids: Mesh[] = [];
   inst.root.traverse((o) => {
     if (o instanceof Mesh && (o.material as ShaderMaterial).side !== BackSide && !underSail(o)) solids.push(o);
   });
   const ray = new Raycaster(new Vector3(0, gun + 1, 0), new Vector3(0, -1, 0));
-  const deckAt = (x: number, z: number): number => {
-    ray.ray.origin.set(x, gun + 1, z);
-    return ray.intersectObjects(solids, false)[0]?.point.y ?? gun;
+  return {
+    gun,
+    maskGeo: maskGeometry(pts, gun),
+    deckAt(x, z) {
+      ray.ray.origin.set(x, gun + 1, z);
+      return ray.intersectObjects(solids, false)[0]?.point.y ?? gun;
+    },
   };
+}
+
+function buildGlb(e: BoatEntry, inst: Instance): Current {
+  const holder = new Group();
+  const pr = probe(e, inst, holder),
+    deckAt = (x: number, z: number): number => pr.deckAt(x, z);
+  const mask = addWaterMask(holder, pr.maskGeo);
+  const flutter = e.sail ? (inst.root.getObjectByName('Sail') ?? undefined) : undefined;
   const [lx, lz] = e.lamp ?? [-0.4, 1.9],
     footY = deckAt(lx, lz);
   const deck = (e.cargo ?? DEFAULT_CARGO).map(([x, z]) => new Vector3(x, deckAt(x, z), z));
@@ -180,6 +202,77 @@ function buildGlb(e: BoatEntry, inst: Instance): Current {
   const lantern = addLantern(holder, new Vector3(lx, footY + LAMP_H, lz), footY);
   markShadow(lantern.root);
   return { holder, mask, inst, flutter, lantern, deck };
+}
+
+// ---- Remote boats: clones that share geometry and materials; a bulb that glows, no light ----
+
+/** Per boat id, measured once on the first clone: the shared mask geometry and the lamp spot. */
+interface Shape {
+  maskGeo: BufferGeometry;
+  lamp: Vector3;
+  foot: number;
+}
+const shapes = new Map<string, Shape>();
+const bulbOn = toonMat(0xffc060, { emissive: 0xffa040 }),
+  bulbOff = toonMat(0xffc060, { emissive: 0x1a1008 });
+const postMat = toonMat(DARK),
+  capMat = toonMat(0x2a2a33);
+let lampGeo: { bulb: BufferGeometry; cap: BufferGeometry } | null = null;
+
+export interface RemoteBoat {
+  /** Place it: position and rotation belong to the caller. */
+  group: Group;
+  setLamp(on: boolean): void;
+  /** Frees per-instance data; geometry and materials are shared and stay. */
+  dispose(): void;
+}
+
+/** A clone of boat `id` for another player; null when its model fails to load (the default boat is tried first). */
+export async function createRemoteBoat(id: string): Promise<RemoteBoat | null> {
+  const e = boatEntry(isBoatId(id) ? id : DEFAULT_BOAT),
+    key = catalog.models[e.model];
+  if (!key) return null;
+  let inst: Instance;
+  try {
+    inst = instantiate(await loadModel(key.url), { outline: e.outline, sheet: 'Sail', doubleSided: true });
+  } catch {
+    return e.id === DEFAULT_BOAT ? null : createRemoteBoat(DEFAULT_BOAT);
+  }
+  const group = new Group(),
+    holder = new Group();
+  group.add(holder);
+  let shape = shapes.get(e.id);
+  if (!shape) {
+    const p = probe(e, inst, holder), // measured once per boat type; later clones only need the root placed
+      [lx, lz] = e.lamp ?? [-0.4, 1.9],
+      foot = p.deckAt(lx, lz);
+    shapes.set(e.id, (shape = { maskGeo: p.maskGeo, lamp: new Vector3(lx, foot + LAMP_H, lz), foot }));
+  } else {
+    inst.root.position.y = e.y ?? 0;
+    holder.add(inst.root);
+  }
+  addWaterMask(holder, shape.maskGeo);
+  const { lamp, foot } = shape;
+  lampGeo ??= { bulb: new IcosahedronGeometry(0.17, 1), cap: new ConeGeometry(0.22, 0.2, 6) };
+  const post = new Mesh(new CylinderGeometry(0.04, 0.05, lamp.y - 0.15 - (foot - 0.06), 5), postMat);
+  post.position.set(lamp.x, (foot - 0.06 + lamp.y - 0.15) / 2, lamp.z);
+  const bulb = new Mesh(lampGeo.bulb, bulbOff),
+    cap = new Mesh(lampGeo.cap, capMat);
+  bulb.position.copy(lamp);
+  cap.position.set(lamp.x, lamp.y + 0.25, lamp.z);
+  holder.add(post, bulb, cap);
+  markShadow(holder);
+  return {
+    group,
+    setLamp(on) {
+      bulb.material = on ? bulbOn : bulbOff;
+    },
+    dispose() {
+      post.geometry.dispose();
+      disposeInstance(inst);
+      group.removeFromParent();
+    },
+  };
 }
 
 /** Boat, local forward = -Z. Empty until the first setBoat load finishes. */
