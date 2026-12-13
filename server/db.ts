@@ -130,6 +130,8 @@ export interface Db {
   catchStat(species: string): CatchStat | null;
   /** Every species with catches, with the first catcher's current name. */
   catchStats(): (CatchStat & { name: string | null })[];
+  /** Consistent copy of the whole database to a new file (`VACUUM INTO`; the file must not exist). */
+  snapshot(file: string): void;
   close(): void;
 }
 
@@ -206,28 +208,30 @@ const MIGRATIONS: string[] = [
   'CREATE INDEX catches_player ON catches (player_id, at)',
 ];
 
+function schemaVersion(db: DatabaseSync): number {
+  const v = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+  return v === 0 && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'players'").get() ? 1 : v; // 1: pre-versioning DB
+}
+
+/** Immediate transaction + re-check, so two processes starting on one file (rolling deploy) cannot apply a step twice. */
 function migrate(db: DatabaseSync): void {
-  const row = db.prepare('PRAGMA user_version').get() as { user_version: number };
-  let v = row.user_version;
-  if (v === 0 && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'players'").get()) v = 1; // pre-versioning DB
-  for (; v < MIGRATIONS.length; v++) {
-    db.exec('BEGIN');
-    try {
-      db.exec(MIGRATIONS[v]!);
-      db.exec(`PRAGMA user_version = ${v + 1}`);
-      db.exec('COMMIT');
-    } catch (e) {
-      db.exec('ROLLBACK');
-      throw e;
-    }
+  if (schemaVersion(db) >= MIGRATIONS.length) return;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (let v = schemaVersion(db); v < MIGRATIONS.length; v++) db.exec(MIGRATIONS[v]!);
+    db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
   }
-  if (row.user_version === 0 && v === 1) db.exec('PRAGMA user_version = 1');
 }
 
 /** Opens (and migrates) the database; ":memory:" for tests. */
 export function openDb(path: string): Db {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
+  db.exec('PRAGMA busy_timeout = 5000');
   db.exec('PRAGMA journal_mode = WAL');
   migrate(db);
   const insert = db.prepare(
@@ -362,6 +366,7 @@ export function openDb(path: string): Db {
     playerByRecovery: (h) => (byRecovery.get(h) as Player | undefined) ?? null,
     setName: (id, name, now) => void rename.run(name, now, id),
     setToken: (id, h) => void retoken.run(h, id),
+    snapshot: (file) => void db.prepare('VACUUM INTO ?').run(file),
     close: () => db.close(),
   };
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
 import { BOTTLE_DAILY_MAX } from '../src/shared/bottles.ts';
 import { findIsland, parseCells } from '../src/shared/discoveries.ts';
 import { bottlesIn, foundBottle, throwBottle } from './bottles.ts';
@@ -94,9 +95,8 @@ export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = 
     positions: new Map(),
     clientIp(req) {
       if (config.trustProxy) {
-        const xff = req.headers['x-forwarded-for'];
-        const last = (Array.isArray(xff) ? xff.join(',') : (xff ?? '')).split(',').at(-1)?.trim();
-        if (last) return last; // the hop our own proxy appended; earlier entries are client-supplied
+        const cf = req.headers['cf-connecting-ip']; // set by Cloudflare, which overwrites client-supplied copies
+        if (typeof cf === 'string' && isIP(cf.trim()) !== 0) return cf.trim();
       }
       return req.socket.remoteAddress ?? 'unknown';
     },

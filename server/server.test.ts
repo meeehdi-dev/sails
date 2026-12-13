@@ -297,3 +297,17 @@ describe('world', () => {
     assert.equal(Math.round(c.hour), 12);
   });
 });
+
+describe('clientIp', () => {
+  const req = (h: Record<string, string>) =>
+    ({ headers: h, socket: { remoteAddress: '10.0.0.9' } }) as unknown as import('node:http').IncomingMessage;
+  const mk = (trustProxy: boolean) => makeCtx(openDb(':memory:'), { ...cfg, trustProxy }, () => {});
+  it('uses a valid cf-connecting-ip only with TRUST_PROXY, ignores X-Forwarded-For', () => {
+    const on = mk(true);
+    assert.equal(on.clientIp(req({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '1.1.1.1' })), '203.0.113.7');
+    assert.equal(on.clientIp(req({ 'cf-connecting-ip': '2001:db8::1' })), '2001:db8::1');
+    assert.equal(on.clientIp(req({ 'cf-connecting-ip': 'nope', 'x-forwarded-for': '1.1.1.1' })), '10.0.0.9');
+    assert.equal(on.clientIp(req({})), '10.0.0.9');
+    assert.equal(mk(false).clientIp(req({ 'cf-connecting-ip': '203.0.113.7' })), '10.0.0.9');
+  });
+});

@@ -1,0 +1,27 @@
+# Static client (Coolify app 2). Build arg VITE_SERVER_URL is baked into the bundle (Coolify: build-time variable).
+#
+# GAME ASSETS: public/assets (~70 MB audio/models) is git-ignored and made by `pnpm assets` (blender, ffmpeg and
+# git-ignored source downloads), so a git-based Coolify build never has them. Either:
+#   - set build arg ASSETS_URL to a .tar.gz of the public/assets directory (extracted to dist/assets), or
+#   - leave it empty: the client builds, but model/audio requests 404 until the owner picks a shipping option.
+FROM node:26-bookworm-slim AS build
+RUN npm install -g pnpm@10.33.3
+WORKDIR /app
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile --ignore-scripts
+COPY . .
+ARG VITE_SERVER_URL
+ARG ASSETS_URL
+RUN test -n "$VITE_SERVER_URL" || (echo 'VITE_SERVER_URL build arg is required' >&2; exit 1)
+RUN pnpm build
+RUN if [ -n "$ASSETS_URL" ]; then \
+      mkdir -p dist/assets && node -e "fetch(process.argv[1]).then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()}).then(b=>require('fs').writeFileSync('/tmp/a.tgz',Buffer.from(b)))" "$ASSETS_URL" \
+      && tar -xzf /tmp/a.tgz -C dist/assets; \
+    fi
+
+FROM caddy:2-alpine
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/dist /srv
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["wget","-q","-O","/dev/null","http://127.0.0.1:3000/"]

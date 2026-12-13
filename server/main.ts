@@ -1,5 +1,7 @@
 // Sails server: `node server/main.ts` (Node type stripping). Config comes from env, see README of S21 in the roadmap.
 import { createServer } from 'node:http';
+import { dirname, join } from 'node:path';
+import { scheduleBackups } from './backup.ts';
 import { openDb } from './db.ts';
 import { pruneBottles } from './bottles.ts';
 import { pruneOld } from './lanterns.ts';
@@ -10,7 +12,8 @@ const log: LogFn = (level, msg, extra) =>
   console[level === 'info' ? 'log' : level](JSON.stringify({ t: new Date().toISOString(), level, msg, ...extra }));
 
 const port = Number(process.env.PORT ?? 8787);
-const db = openDb(process.env.DB_PATH ?? './data/sails.db');
+const dbPath = process.env.DB_PATH ?? './data/sails.db';
+const db = openDb(dbPath);
 const ctx = makeCtx(
   db,
   {
@@ -34,6 +37,11 @@ const prune = setInterval(() => (pruneOld(db, Date.now()), pruneBottles(db, Date
 prune.unref();
 pruneOld(db, Date.now());
 pruneBottles(db, Date.now());
+
+// BACKUP_DIR=off disables; default is `backups/` next to the DB. Copies stay on the same volume until ops moves them off-host.
+const backupDir = process.env.BACKUP_DIR ?? join(dirname(dbPath), 'backups');
+if (backupDir !== 'off' && dbPath !== ':memory:')
+  scheduleBackups(db, backupDir, Number(process.env.BACKUP_KEEP ?? 7) || 7, log);
 
 const server = createServer(handler(ctx));
 const wss = attachWs(server, ctx);

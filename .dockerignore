@@ -1,0 +1,9 @@
+node_modules
+dist
+data
+.git
+demo
+public/assets
+coverage
+*.log
+.env*
