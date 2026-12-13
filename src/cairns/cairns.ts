@@ -36,9 +36,12 @@ import {
   FALLBACK_NAME,
   FOUNDING,
   newStoneId,
+  loadCache,
   loadOwn,
   mergeStones,
+  saveCache,
   saveOwn,
+  type RemoteCache,
   type OwnStone,
   type OwnStones,
   type RemoteStone,
@@ -89,6 +92,10 @@ export interface CairnDeps {
   dragDist(): number;
   /** Focus begins: drop any held movement keys. */
   releaseKeys(): void;
+  /** A stone was placed on a cairn (post it); the id is the one the server echoes. */
+  onPlace(cairnId: string, stoneId: string): void;
+  /** A gentle message (a refused stone). */
+  notice(text: string): void;
   /** ?debug&cairn=<n>: every cairn is shown with n stones from fake names (never saved). */
   demo: number | null;
   /** ?debug&cairnfocus=<0..1>: focus starts at once and the climb is held at that fraction. */
@@ -110,6 +117,12 @@ export interface Cairns {
   apply(camera: PerspectiveCamera): void;
   /** The dock prompt was used. */
   use(): void;
+  /** Bumped by every ack and reject: a fetch that started before the latest one is stale and must be ignored. */
+  readonly epoch: number;
+  /** A queued stone was accepted: it now lives in the server's stack (the next fetch confirms its place). */
+  ack(cairnId: string, stoneId: string): void;
+  /** The server refused a queued stone: take it off the pile; `twice` also says why, gently. */
+  reject(cairnId: string, stoneId: string, twice: boolean): void;
   /** S26: the server's stack for a cairn (replaces the previous one). */
   setRemote(cairnId: string, stones: readonly RemoteStone[]): void;
   dispose(): void;
@@ -210,7 +223,11 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
 
   // --- state -----------------------------------------------------------------------------------------------------
   let own: OwnStones | null = null;
-  const remote = new Map<string, readonly RemoteStone[]>();
+  let remoteMap: RemoteCache | null = null;
+  /** The last server stack per cairn (persisted when we persist: acknowledged stones stay visible offline). */
+  const remote = (): RemoteCache =>
+    (remoteMap ??= deps.persist() && deps.getSeed() === WORLD_SEED ? loadCache() : new Map());
+  let epoch = 0;
   let id = '',
     site: CairnSite | null = null,
     stack: Stack = createStack(''),
@@ -234,6 +251,13 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
     return out;
   };
   const ownOf = (cid: string): OwnStone[] => (own ??= loadOwn()).get(cid) ?? [];
+  function dropOwn(cid: string, sid: string): void {
+    own = own ?? loadOwn();
+    const l = (own.get(cid) ?? []).filter((o) => o.id !== sid);
+    if (l.length) own.set(cid, l);
+    else own.delete(cid);
+    if (deps.persist()) saveOwn(own);
+  }
   const compose = (i: number, lift: number): void => {
     _e.set(stack.pitch[i]!, -stack.yaw[i]!, stack.roll[i]!, 'YXZ');
     _m.compose(
@@ -328,7 +352,7 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
   /** (Re)build the stack for the active cairn from its stone list. */
   function load(): void {
     const own_ = seedOk && deps.demo === null ? ownOf(id) : [];
-    stones = deps.demo !== null ? demoStones(deps.demo) : mergeStones(own_, remote.get(id) ?? []);
+    stones = deps.demo !== null ? demoStones(deps.demo) : mergeStones(own_, remote().get(id) ?? []);
     stack = createStack(id);
     growStack(stack, stones.length);
     for (const l of layers) if (l) l.stone.count = l.ink.count = 0;
@@ -390,13 +414,14 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
   function place(): void {
     if (!site || !canPlace(stones)) return;
     const o: OwnStone = { id: newStoneId(), at: Date.now(), by: deps.name() ?? FALLBACK_NAME };
-    if (deps.persist() && deps.demo === null && seedOk) {
+    if (deps.demo === null && seedOk) {
+      // always kept in memory (load() rebuilds the pile from it); written to storage only when the stone will be posted
       own ??= loadOwn();
-      const l = [...(own.get(id) ?? []), o];
-      own.set(id, l);
-      saveOwn(own);
+      own.set(id, [...(own.get(id) ?? []), o]);
+      if (deps.persist()) saveOwn(own);
     }
     append({ id: o.id, by: o.by, at: o.at, mine: true });
+    deps.onPlace(id, o.id);
     drop = 0;
     dropped = false;
     announce(`Stone added to the cairn. ${stones.length} stones.`);
@@ -568,8 +593,30 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
       return focus;
     },
     use: place,
+    get epoch() {
+      return epoch;
+    },
+    ack(cid, sid) {
+      epoch++;
+      const l = ownOf(cid).find((o) => o.id === sid);
+      if (!l) return;
+      dropOwn(cid, sid);
+      const r = remote().get(cid) ?? [];
+      if (!r.some((x) => x.id === sid)) remote().set(cid, [...r, { id: sid, by: l.by, at: l.at, mine: true }]);
+      if (deps.persist()) saveCache(remote());
+      if (cid === id) load();
+    },
+    reject(cid, sid, twice) {
+      epoch++;
+      if (!ownOf(cid).some((o) => o.id === sid)) return;
+      dropOwn(cid, sid);
+      if (cid === id) load();
+      if (twice) deps.notice('The cairn already carries your last stone. Let someone else add one.');
+    },
     setRemote(cid, list) {
-      remote.set(cid, list);
+      remote().delete(cid); // re-insert last: the cache keeps the most recent cairns
+      remote().set(cid, list);
+      if (deps.persist()) saveCache(remote());
       if (cid === id) load();
     },
     update(dt, boat, ox, oz, playing, city, camera) {

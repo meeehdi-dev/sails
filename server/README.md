@@ -24,3 +24,14 @@ Per-IP rate limits and WebSocket connection caps key on the client IP. Behind a 
 ## Lanterns
 
 `POST /v1/lanterns` (once per player per in-game night, night only, at an existing dock; the body's `night` must match the receipt night) and `GET /v1/lanterns?cells=` (unexpired, 7 days, bounded). Expired rows are pruned at boot and hourly by `server/main.ts`.
+
+## Cairns
+
+Every city island with a dock has one cairn (`:id` is the island id, URL-encoded; anything else is 404 on GET, 422 on POST).
+
+- `GET /v1/cairns/:id` (token optional): `{ total, stones }`. `total` counts every stone ever placed (the founding stone excluded); `stones` is the newest 500, oldest first, each `{ id, by, at, you }` with `by` the placer's current name, `at` rounded to the day and `you` true for your own. The client draws all `total` stones and shows the older ones unnamed.
+- `POST /v1/cairns/:id/stones {id}` (token): the id is client-made (`[A-Za-z0-9_-]{8,40}`). Returns `{ seq }`; `seq` is global and autoincrement, and the stack order is `seq` order.
+- **Rule:** nobody places two stones in a row on one cairn (another player's stone in between is enough). Retrying the same id by the same player returns the same `seq` with 200.
+- **Rate limit:** burst 5, then one per 20 s, per player (every POST counts, refused ones too); 429 with `Retry-After`.
+- **409 meanings:** `Not twice in a row` (you placed the last stone: the client drops its stone and says so) or `Id taken` (the stone id belongs to someone else or another cairn: dropped silently). 422: bad id or unknown cairn (dropped silently).
+- **Atomicity:** the "last stone" check and the insert are two statements, safe because the server is a single process and `node:sqlite` calls are synchronous (no `await` between them). Running several processes needs a transaction or a conditional insert first.

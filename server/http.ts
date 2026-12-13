@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { findIsland, parseCells } from '../src/shared/discoveries.ts';
+import { cairnOf, placeStone } from './cairns.ts';
 import { lanternsIn, release } from './lanterns.ts';
 import { validateName } from '../src/shared/names.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
@@ -36,6 +37,8 @@ export interface Ctx {
   discoveryLimitStrict: RateLimiter;
   /** Lantern releases, per player. */
   lanternLimit: RateLimiter;
+  /** Cairn stones, per player. */
+  cairnLimit: RateLimiter;
   /** Last known boat position per player id; the WebSocket session (S24) fills it. */
   positions: Map<string, PlayerPos>;
   clientIp(req: IncomingMessage): string;
@@ -67,6 +70,7 @@ export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = 
     discoveryLimit: new RateLimiter({ capacity: 20, perSec: 0.5 }),
     discoveryLimitStrict: new RateLimiter({ capacity: 10, perSec: 1 / 20 }),
     lanternLimit: new RateLimiter({ capacity: 5, perSec: 1 / 60 }),
+    cairnLimit: new RateLimiter({ capacity: 5, perSec: 1 / 20 }),
     positions: new Map(),
     clientIp(req) {
       if (config.trustProxy) {
@@ -221,6 +225,27 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     const cells = parseCells(new URL(req.url ?? '', 'http://x').searchParams.get('cells'));
     if (!cells) throw new HttpError(422, 'Bad cells');
     return { status: 200, body: { lanterns: lanternsIn(ctx.db, cells, now, me?.id ?? null) } };
+  }
+  const cairn = /^\/v1\/cairns\/([^/]+)(\/stones)?$/.exec(path);
+  const cairnId = (): string => {
+    try {
+      return decodeURIComponent(cairn![1]!);
+    } catch {
+      throw new HttpError(404, 'Unknown cairn');
+    }
+  };
+  if (cairn && !cairn[2] && method === 'GET') {
+    const me = req.headers.authorization ? authed(ctx, req) : null;
+    const r = cairnOf(ctx.db, cairnId(), me?.id ?? null);
+    if (!r.ok) throw new HttpError(r.status, r.error);
+    return { status: 200, body: r.body };
+  }
+  if (cairn && cairn[2] && method === 'POST') {
+    const p = authed(ctx, req);
+    limit(ctx.cairnLimit, p.id, now);
+    const r = placeStone(ctx.db, p.id, cairnId(), await readJson(req, ctx.config.maxBodyBytes), now);
+    if (!r.ok) throw new HttpError(r.status, r.error);
+    return { status: 200, body: { seq: r.seq } };
   }
   throw new HttpError(
     path.startsWith('/v1/') ? 405 : 404,

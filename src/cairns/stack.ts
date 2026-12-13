@@ -60,6 +60,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** "Tomás · 2 Dec 2026", or "placed by the villagers" for the founding stone. */
 export function stoneLabel(s: Stone): string {
   if (s.by === null) return 'placed by the villagers';
+  if (s.by === '') return 'placed long ago by a passing sailor'; // older than the server names
   const d = new Date(s.at);
   return `${s.by} · ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }

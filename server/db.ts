@@ -29,6 +29,14 @@ export interface LanternRow {
   night: number;
 }
 
+export interface CairnStoneRow {
+  seq: number;
+  cairnId: string;
+  stoneId: string;
+  playerId: string;
+  at: number;
+}
+
 export interface Db {
   createPlayer(p: Player, tokenHash: string, recoveryHash: string, now: number): void;
   playerByToken(tokenHash: string): Player | null;
@@ -47,6 +55,14 @@ export interface Db {
   lanternsIn(x0: number, x1: number, z0: number, z1: number, since: number): (LanternRow & { name: string })[];
   /** Deletes lanterns released before `before`; returns how many. */
   pruneLanterns(before: number): number;
+  cairnStoneById(stoneId: string): CairnStoneRow | null;
+  /** The newest stone of a cairn (null for an empty cairn). */
+  cairnLast(cairnId: string): CairnStoneRow | null;
+  cairnCount(cairnId: string): number;
+  /** The newest `limit` stones, oldest first, with the placer's current name. */
+  cairnTail(cairnId: string, limit: number): (CairnStoneRow & { name: string })[];
+  /** Appends a stone and returns its seq; null when the stone id exists. */
+  insertCairnStone(cairnId: string, stoneId: string, playerId: string, at: number): number | null;
   close(): void;
 }
 
@@ -78,6 +94,14 @@ const MIGRATIONS: string[] = [
   ) STRICT`,
   'CREATE INDEX lanterns_released_at ON lanterns (released_at)',
   'CREATE INDEX lanterns_x ON lanterns (x, released_at)',
+  `CREATE TABLE cairn_stones (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    cairn_id TEXT NOT NULL,
+    stone_id TEXT NOT NULL UNIQUE,
+    player_id TEXT NOT NULL REFERENCES players(id),
+    at INTEGER NOT NULL
+  ) STRICT`,
+  'CREATE INDEX cairn_stones_cairn ON cairn_stones (cairn_id, seq)',
 ];
 
 function migrate(db: DatabaseSync): void {
@@ -128,7 +152,26 @@ export function openDb(path: string): Db {
      WHERE l.x BETWEEN ? AND ? AND l.z BETWEEN ? AND ? AND l.released_at >= ? ORDER BY l.released_at DESC LIMIT ${LANTERN_QUERY_MAX}`,
   );
   const lPrune = db.prepare('DELETE FROM lanterns WHERE released_at < ?');
+  const CSEL = 'SELECT c.seq, c.cairn_id AS cairnId, c.stone_id AS stoneId, c.player_id AS playerId, c.at';
+  const cById = db.prepare(`${CSEL} FROM cairn_stones c WHERE c.stone_id = ?`);
+  const cLast = db.prepare(`${CSEL} FROM cairn_stones c WHERE c.cairn_id = ? ORDER BY c.seq DESC LIMIT 1`);
+  const cCount = db.prepare('SELECT COUNT(*) AS n FROM cairn_stones WHERE cairn_id = ?');
+  const cTail = db.prepare(
+    `${CSEL}, p.name AS name FROM cairn_stones c JOIN players p ON p.id = c.player_id
+     WHERE c.cairn_id = ? ORDER BY c.seq DESC LIMIT ?`,
+  );
+  const cInsert = db.prepare(
+    'INSERT OR IGNORE INTO cairn_stones (cairn_id, stone_id, player_id, at) VALUES (?, ?, ?, ?)',
+  );
   return {
+    cairnStoneById: (id) => (cById.get(id) as unknown as CairnStoneRow | undefined) ?? null,
+    cairnLast: (c) => (cLast.get(c) as unknown as CairnStoneRow | undefined) ?? null,
+    cairnCount: (c) => Number((cCount.get(c) as { n: number | bigint }).n),
+    cairnTail: (c, limit) => (cTail.all(c, limit) as unknown as (CairnStoneRow & { name: string })[]).reverse(),
+    insertCairnStone: (c, s, p, at) => {
+      const r = cInsert.run(c, s, p, at);
+      return Number(r.changes) > 0 ? Number(r.lastInsertRowid) : null;
+    },
     lanternById: (id) => (lById.get(id) as unknown as LanternRow | undefined) ?? null,
     insertLantern: (l) =>
       Number(lInsert.run(l.id, l.playerId, l.x, l.z, l.heading, l.releasedAt, l.seed, l.night).changes) > 0,

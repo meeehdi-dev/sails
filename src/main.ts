@@ -91,6 +91,8 @@ import { createCatchCard } from './ui/catchcard.ts';
 import { createPrompt } from './ui/prompt.ts';
 import { createLanterns, LANTERN_PROMPT } from './lanterns/lanterns.ts';
 import { fetchLanterns, handleLanterns, postLantern } from './net/sharedlanterns.ts';
+import { loadOwn } from './cairns/store.ts';
+import { fetchCairn, handleStones, postStone, requeueStones } from './net/sharedcairns.ts';
 import { createCairns, CAIRN_PROMPT, CAIRN_RANGE } from './cairns/cairns.ts';
 import { createLetter } from './ui/letter.ts';
 import { createStampbook } from './ui/stampbook.ts';
@@ -640,7 +642,7 @@ const cairns = createCairns(r.scene, {
   audio,
   getSeed: () => seed,
   force: params.city,
-  persist: () => !noSave,
+  persist: () => cairnsOn(),
   name: () => profile.name,
   showPrompt: (id, label) => prompt.show(id, label),
   hidePrompt: (id) => prompt.hide(id),
@@ -649,9 +651,44 @@ const cairns = createCairns(r.scene, {
   enabled: () => shell.state === 'playing' && !telescope.active && !overlayOpen(),
   dragDist: () => input.dragDist,
   releaseKeys: () => input.reset(),
+  onPlace: (cid, sid) => {
+    if (cairnsOn()) postStone(outbox, cid, sid);
+  },
+  notice: (text) => shell.announce(null, text),
   demo: params.cairn,
   focusDemo: params.cairnFocus,
 });
+// Cairns online: dev seeds, no-save sessions, demo piles, forced themes and debug teleports stay local.
+const cairnsOn = (): boolean =>
+  seed === WORLD_SEED &&
+  !noSave &&
+  params.cairn === null &&
+  params.city === null &&
+  !(params.debug && (params.x !== null || params.z !== null || params.secret !== null));
+const cairnFetched = new Map<string, number>();
+let cairnNear = false,
+  cairnFetching = false,
+  cairnFocusWas = false,
+  cairnNextTry = 0;
+/** The server's stack for the cairn you are near: on arrival, on focus and every 3 minutes; at most one try per 30 s, failures included. */
+function refreshCairn(): void {
+  const focusEdge = cairns.focused && !cairnFocusWas;
+  cairnFocusWas = cairns.focused;
+  const cid = cairnNear ? nearCairn.id : '';
+  if (!cid || cairnFetching || !cairnsOn() || online.status !== 'online') return;
+  const now = Date.now(),
+    last = cairnFetched.get(cid);
+  if (now < cairnNextTry || (last !== undefined && !focusEdge && now - last < 180_000)) return;
+  cairnNextTry = now + 30_000;
+  cairnFetching = true;
+  const epoch = cairns.epoch;
+  void fetchCairn(online, cid).then((list) => {
+    cairnFetching = false;
+    if (!list || epoch !== cairns.epoch) return; // an ack or refusal landed meanwhile: this answer may predate it
+    cairnFetched.set(cid, Date.now());
+    cairns.setRemote(cid, list);
+  });
+}
 // Telescope (T): found stars shine in the sky; a twinkling hidden star is the hint to look for it.
 const overlayOpen = (): boolean =>
   letter.isOpen || drawer.isOpen || stampbook.isOpen || fishLog.isOpen || map.isOpen || catchCard.isOpen;
@@ -775,6 +812,17 @@ let posT = 0;
 const cabinItems = createCabinItems();
 if (claimsOn) handleClaims(outbox, online, applyClaim);
 if (lanternsPostOn()) handleLanterns(outbox, online, (id, at, sd) => lanterns.ack(id, at, sd));
+if (cairnsOn()) {
+  handleStones(outbox, online, (cid, sid, res) => {
+    if (res === 'ok') cairns.ack(cid, sid);
+    else {
+      cairns.reject(cid, sid, res === 'twice');
+      cairnFetched.delete(cid); // the pile changed under us: look again soon
+    }
+  });
+  // saved stones the server never acknowledged (a restart, a dropped entry) go up again; enqueue is idempotent by stone id
+  requeueStones(outbox, loadOwn());
+}
 const shell = createShell({
   items: cabinItems,
   initialSettings: settings,
@@ -1119,16 +1167,10 @@ function frame(now: number): void {
   }
   telescope.update(dt, world.worldSec, weather, sky.env.stars);
   telescope.apply();
-  cairns.update(
-    dt,
-    boat,
-    ox,
-    oz,
-    playing,
-    nearestCity(boat.x, boat.z, nearCairn, CAIRN_RANGE) ? nearCairn : null,
-    r.camera,
-  );
+  cairnNear = nearestCity(boat.x, boat.z, nearCairn, CAIRN_RANGE);
+  cairns.update(dt, boat, ox, oz, playing, cairnNear ? nearCairn : null, r.camera);
   cairns.apply(r.camera);
+  refreshCairn();
   garden.tick(
     dt,
     playing &&
