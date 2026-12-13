@@ -75,12 +75,13 @@ import { createFishLog } from './ui/fishlog.ts';
 import { createFishZoo } from './render/fishzoo.ts';
 import { DOCK_LEAVE } from './requests/dock.ts';
 import { createCargo } from './requests/cargo.ts';
-import { createRequests } from './requests/requests-ui.ts';
+import { createRequests, PROMPT_DELIVER } from './requests/requests-ui.ts';
 import { createFishing, FISH_SOUNDS, type FishSound, type Landed } from './fishing/fishing.ts';
 import { recordCatch } from './fishing/log.ts';
 import { catchSentence } from './fishing/text.ts';
 import { createCatchCard } from './ui/catchcard.ts';
 import { createPrompt } from './ui/prompt.ts';
+import { createLanterns, LANTERN_PROMPT } from './lanterns/lanterns.ts';
 import { createLetter } from './ui/letter.ts';
 import { createStampbook } from './ui/stampbook.ts';
 import { addBonus, collectStamps } from './stamps/stamps.ts';
@@ -310,6 +311,7 @@ for (const e of GESTURES) window.addEventListener(e, unlock, true);
 
 const discovery = createDiscovery();
 const nearDock = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
+const nearLantern = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 const nearCity = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 let discoverySeed = -1;
 const map = createMap();
@@ -500,7 +502,17 @@ const prompt = createPrompt({
     !stampbook.isOpen &&
     !fishLog.isOpen &&
     !map.isOpen,
-  use: (id) => requests.use(id),
+  use: (id) => (id === LANTERN_PROMPT ? lanterns.use() : requests.use(id)),
+});
+const lanterns = createLanterns(r.scene, {
+  getSeed: () => seed,
+  force: params.city,
+  persist: () => !noSave,
+  showPrompt: (id, label) => prompt.show(id, label),
+  hidePrompt: (id) => prompt.hide(id),
+  deliveryBusy: () => letter.isOpen || prompt.id === PROMPT_DELIVER,
+  restorePrompt: () => requests.repaint(),
+  demo: params.lanterns,
 });
 // Telescope (T): found stars shine in the sky; a twinkling hidden star is the hint to look for it.
 const overlayOpen = (): boolean =>
@@ -879,6 +891,19 @@ function frame(now: number): void {
       boat.speed,
       nearestCity(boat.x, boat.z, nearDock, DOCK_LEAVE) ? nearDock : null,
       playing,
+    );
+  if (live)
+    lanterns.update(
+      T,
+      boat,
+      ox,
+      oz,
+      world.worldSec,
+      world.night,
+      sky.env.lampFade,
+      playing,
+      nearestCity(boat.x, boat.z, nearLantern, DOCK_LEAVE) ? nearLantern : null,
+      r.camera,
     );
   cargo.update(dt);
   prompt.update();

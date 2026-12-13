@@ -58,6 +58,8 @@ export interface Requests {
   use(id: string): void;
   /** Rebuild marks and cargo (seed change, a city discovered). */
   refresh(): void;
+  /** Show the prompt for the current dock again (another system borrowed the prompt slot). */
+  repaint(): void;
   /** For the letters drawer. */
   list(): ActiveInfo[];
 }
@@ -219,6 +221,9 @@ export function createRequests(d: RequestsDeps): Requests {
       else if (id === PROMPT_DELIVER) useDeliver();
     },
     refresh,
+    repaint() {
+      if (dockId !== null) showPrompt();
+    },
     list() {
       const seed = d.getSeed();
       return mine().map((r) => {
