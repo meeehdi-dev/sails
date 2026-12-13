@@ -1,7 +1,7 @@
 // Online session: time sync, registration (reusing the profile name), name PATCH, WebSocket and outbox drain.
 // Offline is the default and the fallback: every failure just leaves the status 'offline' and retries later, quietly.
-// The recovery code is never deleted here except when the server says it does not know it (404).
-import { parsePlayerRes, parseTimeRes, isRecoveryCode, type ServerMsg } from '../shared/protocol.ts';
+// Identity is the stored token: when the server rejects it (401), the next pass registers a new player with the same name.
+import { parsePlayerRes, parseTimeRes, type ServerMsg } from '../shared/protocol.ts';
 import { createClient, backoffDelay, type Client, type ClientResult, type ServerConfig } from './client.ts';
 import { estimateOffset, saveOffset, type ClockFeed, type TimeSample } from './clocksync.ts';
 import { OUTBOX_KEY, type Outbox } from './outbox.ts';
@@ -20,8 +20,6 @@ export interface OnlineDeps {
   clock: ClockFeed;
   outbox: Outbox;
   onStatus(s: NetStatus): void;
-  /** First registration of this browser: a recovery code now exists. */
-  onRegistered?(): void;
   /** Injected for tests. */
   client?: Client;
   socket?: GameSocket;
@@ -30,16 +28,12 @@ export interface OnlineDeps {
   autoStart?: boolean;
 }
 
-export type RecoverResult = { ok: true; name: string } | { ok: false; error: string };
-
 export interface Online {
   readonly status: NetStatus;
   /** One full pass now (time, account, socket, outbox); joins a pass already running. Never throws. */
   sync(): Promise<void>;
   /** The profile name changed (or was just chosen): register or PATCH when possible. */
   nameChanged(): void;
-  /** Restores an identity from a recovery code. On success the profile holds the server's name and a fresh token. */
-  recover(code: string): Promise<RecoverResult>;
   /** An authenticated call (the token goes along when there is one); null while offline or in offline-only mode. */
   api(method: 'GET' | 'POST', path: string, body?: unknown): Promise<ClientResult | null>;
   /** Typed WebSocket API for S24. */
@@ -68,7 +62,7 @@ export function createOnline(d: OnlineDeps): Online {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let drainTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Serializes everything that changes the identity (register, re-auth, rename, restore). */
+  /** Serializes everything that changes the identity (register, re-auth, rename). */
   let lock: Promise<unknown> = Promise.resolve();
   /** The name the server holds for this token, to know when a PATCH is due. */
   let serverName: string | null = null;
@@ -81,6 +75,14 @@ export function createOnline(d: OnlineDeps): Online {
   const save = (): void => d.saveProfile(p);
   const refresh = (): void => {
     if (d.readProfile) Object.assign(p, d.readProfile());
+  };
+
+  /** Another tab may have registered since this token was rejected: only clear it if it is still the stored one. */
+  const dropToken = (rejected: string | null): void => {
+    refresh();
+    if (p.token !== rejected) return;
+    p.token = null;
+    save();
   };
 
   const compute = (): NetStatus =>
@@ -107,8 +109,8 @@ export function createOnline(d: OnlineDeps): Online {
       getToken: () => p.token,
       onState: () => update(),
       onUnauthorized() {
-        p.token = null; // keeps `recovery`: the next pass recovers instead of registering a stranger
-        save();
+        const rejected = p.token;
+        dropToken(rejected); // the next pass registers again under the same name
         schedule(0);
       },
     });
@@ -133,53 +135,28 @@ export function createOnline(d: OnlineDeps): Online {
     return true;
   }
 
-  /** POST /recover with a code. ok: token set on the profile; 404 and other failures are returned for the caller to judge. */
-  async function recoverCall(c: Client, code: string) {
-    const r = await c.request('POST', '/v1/players/recover', { body: { code } });
-    const res = r.ok ? parsePlayerRes(r.data) : null;
-    if (res?.token) {
-      p.playerId = res.id;
-      p.token = res.token;
-      p.recovery = code;
-      serverName = res.name;
-      save();
-      return { ok: true as const, res };
-    }
-    return { ok: false as const, status: r.ok ? -1 : r.status, error: r.ok ? 'Unexpected reply.' : r.error };
-  }
-
   /** Registers, re-authenticates or renames. Throws on transient failures (the pass then goes offline and retries). */
   async function syncAccount(c: Client): Promise<void> {
     refresh();
     if (!p.name) return;
     for (let guard = 0; guard < 3; guard++) {
-      if (!p.token && p.recovery) {
-        const r = await recoverCall(c, p.recovery);
-        if (!r.ok) {
-          if (r.status !== 404) throw new Error(`recover ${r.status}`);
-          p.recovery = null; // the server forgot this code (wiped database): only now is it dead
-          save();
-        }
-      }
       if (!p.token) {
         const r = await c.request('POST', '/v1/players', { body: { name: p.name } });
         const res = r.ok ? parsePlayerRes(r.data) : null;
         if (!res?.token) throw new Error(r.ok ? 'bad register response' : `register ${r.status} ${r.error}`);
         p.playerId = res.id;
         p.token = res.token;
-        p.recovery = res.recovery;
         serverName = res.name;
         save();
         log('registered');
-        d.onRegistered?.();
       }
       if (serverName === p.name) return;
-      const r = await c.request('PATCH', '/v1/players/me', { token: p.token, body: { name: p.name } });
+      const token = p.token;
+      const r = await c.request('PATCH', '/v1/players/me', { token, body: { name: p.name } });
       if (r.ok) serverName = parsePlayerRes(r.data)?.name ?? p.name;
       else if (r.status === 401) {
-        p.token = null;
-        save();
-        continue; // recover (or register) and try the rename again
+        dropToken(token);
+        continue; // register again and try the rename again
       } else if (r.status === 422) serverName = p.name; // the server refuses this name for good: don't loop
       else throw new Error(`rename ${r.status}`);
       return;
@@ -268,31 +245,6 @@ export function createOnline(d: OnlineDeps): Online {
     nameChanged() {
       if (d.config) schedule(0);
     },
-    recover: (code) =>
-      !client
-        ? Promise.resolve({ ok: false, error: 'Offline mode: restoring needs the server.' })
-        : exclusive(async (): Promise<RecoverResult> => {
-            // runs after any in-flight register finished, so its fresh identity is replaced, not raced
-            const c = code.trim().toUpperCase().replace(/[\s-]/g, '');
-            const norm = c.length === 20 ? (c.match(/.{5}/g) ?? []).join('-') : '';
-            if (!isRecoveryCode(norm)) return { ok: false, error: 'That is not a recovery code.' };
-            const r = await recoverCall(client, norm);
-            if (!r.ok)
-              return {
-                ok: false,
-                error:
-                  r.status === 404
-                    ? 'Unknown recovery code.'
-                    : r.status === 0
-                      ? 'Cannot reach the server.'
-                      : r.error || 'Could not restore.',
-              };
-            p.name = r.res.name;
-            save();
-            socket.close();
-            schedule(0);
-            return { ok: true, name: r.res.name };
-          }),
     api: (method, path, body) =>
       !client || !httpOk
         ? Promise.resolve(null)

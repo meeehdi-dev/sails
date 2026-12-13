@@ -7,7 +7,7 @@ import { openDb } from './db.ts';
 
 const setup = () => {
   const db = openDb(':memory:');
-  for (const n of ['ada', 'bo']) db.createPlayer({ id: n, name: n }, `tok-${n}`, `rec-${n}`, 1);
+  for (const n of ['ada', 'bo']) db.createPlayer({ id: n, name: n }, `tok-${n}`, 1);
   return { db, a: 'ada', b: 'bo' };
 };
 const common = SPECIES.find((s) => s.rarity === 'common')!;

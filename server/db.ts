@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -32,11 +33,9 @@ export interface CatchStat {
 }
 
 export interface Db {
-  createPlayer(p: Player, tokenHash: string, recoveryHash: string, now: number): void;
+  createPlayer(p: Player, tokenHash: string, now: number): void;
   playerByToken(tokenHash: string): Player | null;
-  playerByRecovery(recoveryHash: string): Player | null;
   setName(id: string, name: string, now: number): void;
-  setToken(id: string, tokenHash: string): void;
   /** First claim wins; later claims for the same island change nothing. */
   claimDiscovery(islandId: string, playerId: string, at: number): void;
   discoveryOf(islandId: string): Discovery | null;
@@ -167,9 +166,7 @@ export function openDb(path: string): Db {
     'INSERT INTO players (id, name, token_hash, recovery_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
   );
   const byToken = db.prepare('SELECT id, name FROM players WHERE token_hash = ?');
-  const byRecovery = db.prepare('SELECT id, name FROM players WHERE recovery_hash = ?');
   const rename = db.prepare('UPDATE players SET name = ?, updated_at = ? WHERE id = ?');
-  const retoken = db.prepare('UPDATE players SET token_hash = ? WHERE id = ?');
   const claim = db.prepare('INSERT OR IGNORE INTO discoveries (island_id, player_id, at) VALUES (?, ?, ?)');
   const SELECT_D =
     'SELECT d.island_id AS id, d.player_id AS playerId, p.name AS name, d.at AS at FROM discoveries d JOIN players p ON p.id = d.player_id';
@@ -232,11 +229,11 @@ export function openDb(path: string): Db {
     discoveryOf: (i) => (one.get(i) as unknown as Discovery | undefined) ?? null,
     discoveriesIn: (cells) =>
       cells.flatMap(([cx, cz]) => inCell.all(`${cx},${cz},`, `${cx},${cz}-`) as unknown as Discovery[]),
-    createPlayer: (p, tokenHash, recoveryHash, now) => void insert.run(p.id, p.name, tokenHash, recoveryHash, now, now),
+    // recovery_hash is NOT NULL UNIQUE in existing databases and no longer used: store a random throwaway until D1 drops it.
+    createPlayer: (p, tokenHash, now) =>
+      void insert.run(p.id, p.name, tokenHash, randomBytes(32).toString('hex'), now, now),
     playerByToken: (h) => (byToken.get(h) as Player | undefined) ?? null,
-    playerByRecovery: (h) => (byRecovery.get(h) as Player | undefined) ?? null,
     setName: (id, name, now) => void rename.run(name, now, id),
-    setToken: (id, h) => void retoken.run(h, id),
     snapshot: (file) => void db.prepare('VACUUM INTO ?').run(file),
     close: () => db.close(),
   };

@@ -557,7 +557,9 @@ body:has(.mp.open) .sh-mute {
   font-size: 14px;
   color: #ff9d8a;
 }
-.sh-field + .sh-err {
+.sh-field + .sh-err,
+.sh-field + .sh-help,
+.sh-help + .sh-err {
   margin-top: -8px;
 }
 .sh-namedlg .sh-col {
@@ -642,17 +644,4 @@ body:has(.mp.open) .sh-mute {
 .sh-net[data-s='offline'] {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--mist);
-}
-.sh-acct {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-}
-.sh-code {
-  flex: 1;
-  font-size: 15px;
-  letter-spacing: 0.04em;
-  user-select: all;
-  overflow-wrap: anywhere;
 }

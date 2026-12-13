@@ -1,4 +1,4 @@
-// Player profile (global store). `playerId`, `token` and `recovery` stay null until the first online registration (S22). Never throws.
+// Player profile (global store). `playerId` and `token` stay null until the first online registration (S22). Never throws.
 import { readGlobal, writeGlobal } from './store.ts';
 import { validateName } from './shared/names.ts';
 
@@ -9,8 +9,6 @@ export interface Profile {
   name: string | null;
   playerId: string | null;
   token: string | null;
-  /** Shown once at registration; lets the player restore this identity in another browser. Secret. */
-  recovery: string | null;
 }
 
 const MAX_FIELD = 200;
@@ -19,7 +17,7 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 
 export function sanitizeProfile(raw: unknown): Profile {
   const o = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const n = validateName(o.name);
-  return { name: n.ok ? n.name : null, playerId: str(o.playerId), token: str(o.token), recovery: str(o.recovery) };
+  return { name: n.ok ? n.name : null, playerId: str(o.playerId), token: str(o.token) };
 }
 
 export function loadProfile(storage?: Storage | null): Profile {

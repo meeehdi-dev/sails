@@ -676,7 +676,6 @@ garden.onChange((w) => {
 });
 
 const profile = loadProfile();
-let recoveryNotice = false; // shown once, at the next moment the player is sailing
 const online = createOnline({
   config: serverConfig(import.meta.env, location.search, location),
   profile,
@@ -685,7 +684,6 @@ const online = createOnline({
   clock: params.hour !== null || params.moon !== null || params.festival ? createClockFeed(0) : clockFeed,
   outbox,
   onStatus: (s) => shell.setNetStatus(s),
-  onRegistered: () => (recoveryNotice = true),
 });
 // Live presence (S24): other players' boats, their gestures, and ours.
 let hornBuf: AudioBuffer | null = null;
@@ -748,8 +746,6 @@ const shell = createShell({
     saveProfile(profile);
     online.nameChanged();
   },
-  getRecovery: () => profile.recovery,
-  onRestore: (code) => online.recover(code),
   hasSave: save.world !== null,
   onEscape: () => map.close(),
   onStart() {
@@ -861,10 +857,6 @@ function frame(now: number): void {
   T += dt;
   // The world stays alive in the pause menus (multiplayer later): only player input is gated. The title pins the boat; the world clock always runs.
   const playing = shell.state === 'playing';
-  if (recoveryNotice && playing) {
-    recoveryNotice = false;
-    shell.announce(null, 'Your sailor is saved', 'A recovery code is waiting in Settings.');
-  }
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
   input.enabled = playing && !cairns.focused && !stampbook.isOpen && !fishLog.isOpen && !letter.isOpen;

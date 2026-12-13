@@ -101,10 +101,6 @@ export function parseClientMsg(raw: string): ClientMsg | null {
 
 // ---- Server responses and server messages, as the client reads them ----
 
-/** Recovery codes look like "K7QMD-2XHVA-PN4TC-8RWJB" (see server/auth.ts). */
-const RECOVERY_RE = /^[A-Z2-9]{5}(-[A-Z2-9]{5}){3}$/;
-export const isRecoveryCode = (v: unknown): v is string => typeof v === 'string' && RECOVERY_RE.test(v);
-
 const ID_MAX = 64;
 const obj = (v: unknown): Record<string, unknown> | null =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
@@ -119,13 +115,11 @@ export function parseTimeRes(v: unknown): number | null {
 export interface PlayerRes {
   id: string;
   name: string;
-  /** Present on register and recover. */
-  token: string | null;
   /** Present on register only. */
-  recovery: string | null;
+  token: string | null;
 }
 
-/** `POST /v1/players`, `POST /v1/players/recover`, `PATCH /v1/players/me`. */
+/** `POST /v1/players`, `PATCH /v1/players/me`. */
 export function parsePlayerRes(v: unknown): PlayerRes | null {
   const o = obj(v);
   const pid = id(o?.id);
@@ -135,7 +129,6 @@ export function parsePlayerRes(v: unknown): PlayerRes | null {
     id: pid,
     name: n.name,
     token: isToken(o.token) ? o.token : null,
-    recovery: isRecoveryCode(o.recovery) ? o.recovery : null,
   };
 }
 

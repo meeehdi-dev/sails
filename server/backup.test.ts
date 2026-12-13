@@ -12,7 +12,7 @@ describe('backup', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sails-bk-'));
     const src = join(dir, 'live.db');
     const db = openDb(src);
-    db.createPlayer({ id: 'p1', name: 'Ann' }, 'th', 'rh', 1);
+    db.createPlayer({ id: 'p1', name: 'Ann' }, 'th', 1);
     const bk = join(dir, 'backups');
     for (const d of ['20200101', '20200102', '20200103']) {
       backupNow(db, bk, 3, Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6)), () => {});
@@ -42,7 +42,7 @@ describe('migrations', () => {
   it('a second process opening the same file is a no-op', () => {
     const f = join(mkdtempSync(join(tmpdir(), 'sails-mg-')), 'a.db');
     const a = openDb(f);
-    a.createPlayer({ id: 'p1', name: 'Ann' }, 'th', 'rh', 1);
+    a.createPlayer({ id: 'p1', name: 'Ann' }, 'th', 1);
     const b = openDb(f);
     assert.equal(b.playerByToken('th')?.name, 'Ann');
     a.close();

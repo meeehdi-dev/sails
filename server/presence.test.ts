@@ -37,7 +37,7 @@ async function start(opts: Partial<WsOptions> = {}) {
   let n = 0;
   async function client(name: string) {
     const token = String(n++).padStart(43, 't');
-    ctx.db.createPlayer({ id: name, name }, sha256(token), sha256('r' + name), 0);
+    ctx.db.createPlayer({ id: name, name }, sha256(token), 0);
     const ws = new WebSocket(url);
     const got: ServerMsg[] = [];
     ws.on('message', (d) => got.push(JSON.parse((d as Buffer).toString()) as ServerMsg));

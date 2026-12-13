@@ -6,7 +6,7 @@ import { cairnOf, placeStone } from './cairns.ts';
 import { CATCH_POS_FRESH_MS, fishOf, recordCatch } from './catches.ts';
 import { validateName } from '../src/shared/names.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
-import { bearer, newRecoveryCode, newToken, normalizeRecoveryCode, sha256 } from './auth.ts';
+import { bearer, newToken, sha256 } from './auth.ts';
 import type { Db, Player } from './db.ts';
 import { RateLimiter } from './ratelimit.ts';
 
@@ -32,7 +32,7 @@ export interface Ctx {
   ipLimit: RateLimiter;
   /** Authenticated requests, per token. */
   tokenLimit: RateLimiter;
-  /** Registration and recovery, per client IP (strict: these mint or reset credentials). */
+  /** Registration, per client IP (strict: this mints credentials). */
   signupLimit: RateLimiter;
   /** Discovery claims with a recent nearby position, per token. */
   discoveryLimit: RateLimiter;
@@ -172,19 +172,9 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     limit(ctx.signupLimit, ctx.clientIp(req), now);
     const name = nameOf(await readJson(req, ctx.config.maxBodyBytes));
     const id = randomUUID(),
-      token = newToken(),
-      recovery = newRecoveryCode();
-    ctx.db.createPlayer({ id, name }, sha256(token), sha256(normalizeRecoveryCode(recovery)!), now);
-    return { status: 201, body: { id, name, token, recovery } };
-  }
-  if (path === '/v1/players/recover' && method === 'POST') {
-    limit(ctx.signupLimit, ctx.clientIp(req), now);
-    const code = normalizeRecoveryCode((await readJson(req, ctx.config.maxBodyBytes)).code);
-    const p = code && ctx.db.playerByRecovery(sha256(code));
-    if (!p) throw new HttpError(404, 'Unknown recovery code');
-    const token = newToken();
-    ctx.db.setToken(p.id, sha256(token)); // the old token stops working
-    return { status: 200, body: { id: p.id, name: p.name, token } };
+      token = newToken();
+    ctx.db.createPlayer({ id, name }, sha256(token), now);
+    return { status: 201, body: { id, name, token } };
   }
   if (path === '/v1/players/me' && method === 'PATCH') {
     const p = authed(ctx, req);
@@ -255,6 +245,8 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     if (!r.ok) throw new HttpError(r.status, r.error);
     return { status: 200, body: { first: r.first, count: r.count } };
   }
+  // The removed recovery route answers 404 (as an unknown code did) so old cached clients drop their code and register again.
+  if (path === '/v1/players/recover') throw new HttpError(404, 'Not found');
   // Removed features: 410 is final for the client's outbox (405/404 would retry forever), so old queued entries drop.
   if (/^\/v1\/(lanterns|bottles|sky)(\/|$)/.test(path)) throw new HttpError(410, 'Gone');
   throw new HttpError(

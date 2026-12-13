@@ -42,7 +42,7 @@ describe('server', () => {
     });
   const register = async (name: string) => {
     const r = await call('/v1/players', { method: 'POST', body: JSON.stringify({ name }) });
-    return { r, j: (await r.json()) as { id: string; token: string; recovery: string; name: string } };
+    return { r, j: (await r.json()) as { id: string; token: string; name: string } };
   };
 
   it('serves health and time', async () => {
@@ -62,13 +62,17 @@ describe('server', () => {
       assert.equal((await call(path, { method: m })).status, 410);
   });
 
+  it('answers the removed recover route with 404 so old clients re-register', async () => {
+    fresh();
+    assert.equal((await call('/v1/players/recover', { method: 'POST', body: '{}' })).status, 404);
+  });
+
   it('registers, authenticates and renames', async () => {
     fresh();
     const { r, j } = await register('  Ada   Lovelace ');
     assert.equal(r.status, 201);
     assert.equal(j.name, 'Ada Lovelace');
     assert.match(j.token, /^[A-Za-z0-9_-]{43}$/);
-    assert.match(j.recovery, /^([A-Z2-9]{5}-){3}[A-Z2-9]{5}$/);
     // only hashes are stored
     assert.equal(ctx.db.playerByToken(j.token), null);
     const patch = (name: string, token?: string) =>
@@ -88,28 +92,6 @@ describe('server', () => {
     assert.equal((await register('Same Name')).r.status, 201);
     const bad = await call('/v1/players', { method: 'POST', body: JSON.stringify({ name: 5 }) });
     assert.equal(bad.status, 422);
-  });
-
-  it('recovers with a new token and revokes the old one', async () => {
-    fresh();
-    const { j } = await register('Recover Me');
-    const rec = await call('/v1/players/recover', {
-      method: 'POST',
-      body: JSON.stringify({ code: j.recovery.toLowerCase().replaceAll('-', ' ') }),
-    });
-    assert.equal(rec.status, 200);
-    const n = (await rec.json()) as { id: string; token: string };
-    assert.equal(n.id, j.id);
-    assert.notEqual(n.token, j.token);
-    const me = (token: string) =>
-      call('/v1/players/me', { method: 'PATCH', body: JSON.stringify({ name: 'Recovered' }) }, token);
-    assert.equal((await me(j.token)).status, 401);
-    assert.equal((await me(n.token)).status, 200);
-    const wrong = await call('/v1/players/recover', {
-      method: 'POST',
-      body: JSON.stringify({ code: 'AAAAA-AAAAA-AAAAA-AAAAA' }),
-    });
-    assert.equal(wrong.status, 404);
   });
 
   it('caps the body size', async () => {
@@ -267,7 +249,7 @@ describe('websocket limits', () => {
   it('closes sockets that flood messages or send big frames', async () => {
     const { url, stop, ctx } = await start({ msgBurst: 4, msgPerSec: 0.001 });
     const token = 'z'.repeat(43);
-    ctx.db.createPlayer({ id: 'p1', name: 'Flooder' }, sha256(token), sha256('r'), 0);
+    ctx.db.createPlayer({ id: 'p1', name: 'Flooder' }, sha256(token), 0);
     const w = await open(url);
     const done = closed(w);
     w.send(JSON.stringify({ t: 'auth', token }));

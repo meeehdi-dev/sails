@@ -11,7 +11,7 @@ const mem = (): Storage => {
 };
 
 test('empty and garbage give an unset profile', () => {
-  const none = { name: null, playerId: null, token: null, recovery: null };
+  const none = { name: null, playerId: null, token: null };
   assert.deepEqual(loadProfile(mem()), none);
   for (const g of [null, 5, 'x', [], { name: 'f.u.c.k', playerId: 3, token: '' }])
     assert.deepEqual(sanitizeProfile(g), none);
@@ -19,6 +19,6 @@ test('empty and garbage give an unset profile', () => {
 
 test('round trip normalizes the name and caps fields', () => {
   const s = mem();
-  assert.equal(saveProfile({ name: '  Ada  ', playerId: 'p1', token: 't'.repeat(500), recovery: 'R' }, s), true);
-  assert.deepEqual(loadProfile(s), { name: 'Ada', playerId: 'p1', token: null, recovery: 'R' });
+  assert.equal(saveProfile({ name: '  Ada  ', playerId: 'p1', token: 't'.repeat(500) }, s), true);
+  assert.deepEqual(loadProfile(s), { name: 'Ada', playerId: 'p1', token: null });
 });
