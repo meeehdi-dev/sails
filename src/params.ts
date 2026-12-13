@@ -45,10 +45,6 @@ export interface Params {
   /** ?debug&cairn=<n>: every cairn is filled with n demo stones from fake names (never saved); ?cairnfocus=<0..1> enters focus at once, the climb held at that fraction. */
   cairn: number | null;
   cairnFocus: number | null;
-  /** ?debug&lanterns=<n>: n demo lanterns float around the boat (never saved). */
-  lanterns: number;
-  /** ?debug&lanternrelease: release a lantern at the first dock prompt (and post it even when teleported). */
-  lanternRelease: boolean;
   /** ?debug&secret=cove|wreck|arch: start beside the nearest hidden spot of that kind (never saved). */
   secret: SecretKind | null;
   /** ?debug&cabin: start sailing and open the cabin (pause menu) at once (screenshots). */
@@ -70,12 +66,6 @@ export interface Params {
   almanac: boolean;
   /** ?debug&festival=<themeId>: the world clock jumps to 23:00 on that theme's festival night (never saved). */
   festival: ThemeId | null;
-  /** ?debug&twinkle: a hidden star twinkles now (any hour, any weather). */
-  twinkle: boolean;
-  /** ?debug&telescope[=hold]: the telescope is raised on start (hold: aimed at the star, progress stuck at 60 %). */
-  telescope: 'open' | 'hold' | 'wide' | null;
-  /** ?debug&sky=<n>: n stars already found, filling constellations in order (never saved). */
-  sky: number | null;
   /** ?city=<themeId>: force every city island to this theme (debug). */
   city: ThemeId | null;
 }
@@ -116,8 +106,6 @@ export function parseParams(search: string): Params {
     stampbook: q.has('stampbook') ? Math.max(1, Math.floor(num('stampbook') ?? 0)) - 1 : null,
     cairn: q.has('debug') && q.has('cairn') ? Math.min(20000, Math.max(1, Math.floor(num('cairn') ?? 1))) : null,
     cairnFocus: q.has('debug') && q.has('cairnfocus') ? Math.min(1, Math.max(0, num('cairnfocus') ?? 1)) : null,
-    lanterns: q.has('debug') ? Math.min(96, Math.max(0, Math.floor(num('lanterns') ?? 0))) : 0,
-    lanternRelease: q.has('debug') && q.has('lanternrelease'),
     secret: q.has('debug') ? (SECRET_KINDS.find((k) => k === q.get('secret')) ?? null) : null,
     cabin: q.has('debug') && (q.has('cabin') || q.has('plantpanel')),
     fish: q.has('debug') ? (q.get('fish') === 'bite' ? 'bite' : q.get('fish') === 'cast' ? 'cast' : null) : null,
@@ -128,16 +116,6 @@ export function parseParams(search: string): Params {
     plant: q.has('debug') && q.has('plant') ? parsePlant(q.get('plant') ?? '') : null,
     plantPanel: q.has('debug') && q.has('plantpanel'),
     almanac: q.has('debug') && q.has('almanac'),
-    twinkle: q.has('debug') && (q.has('twinkle') || q.has('telescope')),
-    telescope:
-      q.has('debug') && q.has('telescope')
-        ? q.get('telescope') === 'hold'
-          ? 'hold'
-          : q.get('telescope') === 'wide'
-            ? 'wide'
-            : 'open'
-        : null,
-    sky: q.has('debug') && q.has('sky') ? Math.max(0, Math.floor(num('sky') ?? 0)) : null,
     festival: q.has('debug') ? (THEME_IDS.find((v) => v === q.get('festival')) ?? null) : null,
     // a forced festival also forces the city theme, so the town you sail up to is the one celebrating
     city:

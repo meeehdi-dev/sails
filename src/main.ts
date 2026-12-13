@@ -35,9 +35,6 @@ import type { Settings } from './settings.ts';
 import type { ThemeId } from './world/themes.ts';
 import { createRain } from './sky/rain.ts';
 import { createSky } from './sky/sky.ts';
-import { createSkyStars } from './sky/skystars.ts';
-import { createTelescope } from './sky/telescope.ts';
-import { demoSky, loadSky, mergeSky, saveSky } from './sky/skylog.ts';
 import { createWindTrails } from './sky/trails.ts';
 import { setWindSeed, windAt, windWeather, windBase, type Wind } from './world/wind.ts';
 import { createDebugUI } from './ui/debug.ts';
@@ -78,7 +75,6 @@ import { demoFish } from './fishing/demo.ts';
 import { SPECIES as FISH_SPECIES } from './fishing/species.ts';
 import { createFishLog } from './ui/fishlog.ts';
 import { createFishZoo } from './render/fishzoo.ts';
-import { DOCK_LEAVE } from './world/dock.ts';
 import { createFishing, FISH_SOUNDS, type FishSound, type Landed } from './fishing/fishing.ts';
 import { recordCatch } from './fishing/log.ts';
 import { catchSentence } from './fishing/text.ts';
@@ -94,11 +90,8 @@ import {
 } from './net/sharedfish.ts';
 import { createCatchCard } from './ui/catchcard.ts';
 import { createPrompt } from './ui/prompt.ts';
-import { createLanterns, LANTERN_PROMPT } from './lanterns/lanterns.ts';
-import { fetchLanterns, handleLanterns, postLantern } from './net/sharedlanterns.ts';
 import { loadOwn } from './cairns/store.ts';
 import { fetchCairn, handleStones, postStone, requeueStones } from './net/sharedcairns.ts';
-import { fetchSky, handleStars, pendingStars, postStar, requeueStars } from './net/sharedsky.ts';
 import { createCairns, CAIRN_PROMPT, CAIRN_RANGE } from './cairns/cairns.ts';
 import { createLetter } from './ui/letter.ts';
 import { createStampbook } from './ui/stampbook.ts';
@@ -177,7 +170,6 @@ const r = createRenderer(container);
 r.sunShadow = params.sunShadow;
 r.lampShadow = params.lampShadow;
 const sky = createSky(r.scene);
-const skyStars = createSkyStars(r.scene);
 const trails = createWindTrails(r.scene);
 const rain = createRain(r.scene);
 const wind: Wind = { x: 0, z: 0, strength: 0 };
@@ -334,7 +326,6 @@ const removeGestures = (): void => {
 for (const e of GESTURES) window.addEventListener(e, unlock, true);
 
 const discovery = createDiscovery();
-const nearLantern = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 const nearCity = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 let discoverySeed = -1;
 const map = createMap();
@@ -479,11 +470,9 @@ const bookOpts = {
     if (open) void loadStampSounds();
   },
 };
-const skyLog = params.sky !== null ? demoSky(params.sky, WORLD_SEED, Date.now()) : loadSky();
 const stampbook = createStampbook({
   ...bookOpts,
   getWorldSec: () => world.worldSec,
-  getSky: () => ({ log: skyLog, seed }),
   getStamps: () => (params.debug && params.stampbook !== null ? demoStamps() : collectStamps(seed, params.city)),
 });
 const fishLog = createFishLog({
@@ -575,7 +564,6 @@ const fishing = createFishing({
   },
   enabled: () =>
     shell.state === 'playing' &&
-    !telescope.active &&
     !cairns.focused &&
     !letter.isOpen &&
     !stampbook.isOpen &&
@@ -599,49 +587,8 @@ const prompt = createPrompt({
     !stampbook.isOpen &&
     !fishLog.isOpen &&
     !map.isOpen,
-  use: (id) => (id === LANTERN_PROMPT ? lanterns.use() : cairns.use()),
+  use: () => cairns.use(),
 });
-const lanterns = createLanterns(r.scene, {
-  getSeed: () => seed,
-  force: params.city,
-  persist: () => !noSave,
-  showPrompt: (id, label) => prompt.show(id, label),
-  hidePrompt: (id) => prompt.hide(id),
-  letterOpen: () => letter.isOpen,
-  demo: params.lanterns,
-  autoRelease: params.lanternRelease,
-  onRelease(l, cityId) {
-    if (lanternsPostOn()) postLantern(outbox, l, cityId);
-  },
-});
-// Lanterns online: dev seeds, no-save sessions, debug teleports and a debug clock never post (the server would refuse a daytime one).
-const lanternsPostOn = (): boolean =>
-  seed === WORLD_SEED &&
-  !noSave &&
-  params.hour === null &&
-  params.moon === null &&
-  params.city === null &&
-  (params.lanternRelease || !(params.debug && (params.x !== null || params.z !== null || params.secret !== null)));
-let lanternsFetchAt = 0,
-  lanternsFetchCell = '',
-  lanternsFetching = false,
-  lanternsNextTry = 0;
-/** Others' lanterns around the boat: on entering a new cell or every 3 minutes; offline does nothing. */
-function refreshLanterns(): void {
-  if (lanternsFetching || seed !== WORLD_SEED || online.status !== 'online') return;
-  const key = `${Math.floor(boat.x / 512)},${Math.floor(boat.z / 512)}`;
-  const now = Date.now();
-  if (now < lanternsNextTry || (key === lanternsFetchCell && now - lanternsFetchAt < 180_000)) return;
-  lanternsNextTry = now + 30_000;
-  lanternsFetching = true;
-  void fetchLanterns(online, cellsAround(boat.x, boat.z, 2)).then((list) => {
-    lanternsFetching = false;
-    if (!list) return;
-    lanternsFetchAt = Date.now();
-    lanternsFetchCell = key;
-    lanterns.setRemote(list);
-  });
-}
 // Cairns: a stone pile beside each city dock; the dock prompt adds a stone, C (or a tap) focuses the pile.
 const nearCairn = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 const cairns = createCairns(r.scene, {
@@ -654,7 +601,7 @@ const cairns = createCairns(r.scene, {
   showPrompt: (id, label) => prompt.show(id, label),
   hidePrompt: (id) => prompt.hide(id),
   slotFree: () => prompt.id === null || prompt.id === CAIRN_PROMPT,
-  enabled: () => shell.state === 'playing' && !telescope.active && !overlayOpen(),
+  enabled: () => shell.state === 'playing' && !overlayOpen(),
   dragDist: () => input.dragDist,
   releaseKeys: () => input.reset(),
   onPlace: (cid, sid) => {
@@ -695,61 +642,8 @@ function refreshCairn(): void {
     cairns.setRemote(cid, list);
   });
 }
-// Shared constellations: finds go through the outbox; the server's found stars merge into the log, polled every ~2 min at night.
-// ?hour / ?moon / ?festival shift the clock: their finds would be judged at the wrong time, so they stay local
-const skyOn = (): boolean =>
-  seed === WORLD_SEED &&
-  !noSave &&
-  params.sky === null &&
-  params.hour === null &&
-  params.moon === null &&
-  !params.festival;
-let skyFetching = false,
-  skyNextAt = 0,
-  skyPoll = 0,
-  skyCount = -1;
-/** At most one try per 30 s, failures included; at night every 2 min, and once on arrival. */
-function refreshSharedSky(night: boolean): void {
-  if (skyFetching || !skyOn() || online.status !== 'online') return;
-  const now = Date.now();
-  if (now < skyNextAt || (skyPoll > 0 && (!night || now < skyPoll))) return;
-  skyNextAt = now + 30_000;
-  skyFetching = true;
-  void fetchSky(online).then((res) => {
-    skyFetching = false;
-    if (!res) return;
-    skyPoll = Date.now() + 120_000;
-    const before = skyLog.finds.length;
-    const { added } = mergeSky(skyLog, res, seed, pendingStars(outbox));
-    saveSky(skyLog); // keeps `by` and the floor, so a taken find is not posted again after a reload
-    if (skyCount === skyLog.finds.length && before === skyLog.finds.length && added.length === 0) return;
-    skyCount = skyLog.finds.length;
-    telescope.sync(skyCount === 0 ? 0 : added.length);
-  });
-}
-// Telescope (T): found stars shine in the sky; a twinkling hidden star is the hint to look for it.
 const overlayOpen = (): boolean =>
   letter.isOpen || stampbook.isOpen || fishLog.isOpen || map.isOpen || catchCard.isOpen;
-const telescope = createTelescope({
-  camera: r.camera,
-  canvas: r.gl.domElement,
-  stars: skyStars,
-  audio,
-  log: skyLog,
-  getSeed: () => seed,
-  persist: () => !noSave && params.sky === null && !params.twinkle,
-  onFind(k, i, at) {
-    if (!skyOn()) return;
-    postStar(outbox, k, i, at);
-    skyNextAt = Math.min(skyNextAt, Date.now() + 5_000); // a completion advances k: look soon (still 30 s after the last try)
-    skyPoll = 0;
-  },
-  enabled: () => shell.state === 'playing' && !overlayOpen() && !cairns.focused,
-  announce: (kicker, name, sub) => shell.announce(kicker, name, sub),
-  forceTwinkle: params.twinkle,
-  holdAt60: params.telescope === 'hold',
-  wide: params.telescope === 'wide',
-});
 // The windowsill plant grows one stage per local date sailed 5+ min; an open porthole in the rain waters it.
 const garden = createGarden({
   persist: () => !noSave && !params.plant,
@@ -834,7 +728,6 @@ if (fishPostOn())
     else shell.announce(null, text, FISH_SPECIES.find((s) => s.id === species)?.name);
   });
 if (claimsOn) handleClaims(outbox, online, applyClaim);
-if (lanternsPostOn()) handleLanterns(outbox, online, (id, at, sd) => lanterns.ack(id, at, sd));
 if (cairnsOn()) {
   handleStones(outbox, online, (cid, sid, res) => {
     if (res === 'ok') cairns.ack(cid, sid);
@@ -845,20 +738,6 @@ if (cairnsOn()) {
   });
   // saved stones the server never acknowledged (a restart, a dropped entry) go up again; enqueue is idempotent by stone id
   requeueStones(outbox, loadOwn());
-}
-if (skyOn()) {
-  // taken or refused: look again soon (still 30 s after the last try); a find someone else made first keeps shining under their name
-  handleStars(outbox, online, (k, i, res) => {
-    if (res === 'refused') {
-      // the server says it was never a real find (not twinkling, old constellation): forget it
-      const at = skyLog.finds.findIndex((f) => f.k === k && f.i === i && f.by === undefined);
-      if (at >= 0) skyLog.finds.splice(at, 1);
-      saveSky(skyLog);
-      telescope.sync(0);
-    }
-    if (res !== 'ok') skyNextAt = Math.min(skyNextAt, Date.now());
-  });
-  requeueStars(outbox, skyLog, seed); // finds made offline or never acknowledged; enqueue is idempotent by k:i
 }
 const shell = createShell({
   items: cabinItems,
@@ -937,7 +816,7 @@ const IDLE = { throttle: 0, steer: 0 };
 r.gl.domElement.addEventListener('pointerup', () => {
   if (input.dragDist < 6) {
     shell.sceneClick();
-    if (fishing.biting && !telescope.active) fishing.press(); // a tap lands the fish
+    if (fishing.biting) fishing.press(); // a tap lands the fish
   }
 });
 // Festivals: a banner about a minute before dusk, and a gold stamp (+ a seed for the sill) for arriving at a celebrating town.
@@ -971,7 +850,6 @@ function festivalTick(dt: number): void {
   const sp = speciesForTheme(n.theme);
   if (garden.addSeed(sp.id)) window.setTimeout(() => shell.announce('A festival seed', sp.name), 4500);
 }
-let scopeWas = false;
 let heldThrottle: number | null = null,
   fishDebug = false;
 let last = performance.now(),
@@ -989,9 +867,8 @@ function frame(now: number): void {
   }
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
-  input.enabled =
-    playing && !cairns.focused && !telescope.active && !stampbook.isOpen && !fishLog.isOpen && !letter.isOpen;
-  input.cameraEnabled = (playing && !telescope.active && !cairns.focused) || title; // the title lets you look around the boat
+  input.enabled = playing && !cairns.focused && !stampbook.isOpen && !fishLog.isOpen && !letter.isOpen;
+  input.cameraEnabled = (playing && !cairns.focused) || title; // the title lets you look around the boat
   if (playing && musicStarted) {
     musicT += dt;
     if (musicT >= musicNext) {
@@ -1109,7 +986,6 @@ function frame(now: number): void {
     }
     if (changed && !noSave && !params.chartsDemo) saveCharts(seed, charts);
     refreshSharedCharts();
-    refreshLanterns();
     for (const q of secretsNear(boat.x, boat.z, VISIT_R, seed, nearSecrets, params.city)) foundSecret(q);
   }
 
@@ -1188,14 +1064,7 @@ function frame(now: number): void {
   // camera
   if (params.camyaw !== null) input.idle = 0;
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
-  if (telescope.active !== scopeWas) {
-    scopeWas = telescope.active;
-    if (scopeWas) input.reset(); // held steering keys must not stick through the telescope
-  }
-  telescope.update(dt, world.worldSec, weather, sky.env.stars);
-  telescope.apply();
   cairnNear = nearestCity(boat.x, boat.z, nearCairn, CAIRN_RANGE);
-  refreshSharedSky(sky.env.stars > 0.2);
   if (fishWant) refreshFish();
   cairns.update(dt, boat, ox, oz, playing, cairnNear ? nearCairn : null, r.camera);
   cairns.apply(r.camera);
@@ -1214,19 +1083,6 @@ function frame(now: number): void {
   cabin.update(dt, shell.inCabin, T, boat.roll);
   cabin.blendCamera(r.camera, model.group, boat.roll);
   r.cabin = cabin.k > 0;
-  if (live)
-    lanterns.update(
-      T,
-      boat,
-      ox,
-      oz,
-      world.worldSec,
-      world.night,
-      sky.env.lampFade,
-      playing,
-      nearestCity(boat.x, boat.z, nearLantern, DOCK_LEAVE) ? nearLantern : null,
-      r.camera,
-    );
   prompt.update();
   if (live) wildlife?.update(dt, T, boat, clock.hour, origin, params.quality ?? settings.quality);
   if (live) {
@@ -1300,9 +1156,8 @@ void boatLoad.then(() => {
     shell.begin();
   else shell.ready();
   if (params.cabin) shell.pause();
-  if (params.telescope) telescope.open();
   if (params.plantPanel) plantPanel.open();
   if (params.debug && params.stampbook !== null)
-    stampbook.open(params.stampbook, params.almanac ? 'almanac' : params.sky !== null ? 'sky' : 'stamps');
+    stampbook.open(params.stampbook, params.almanac ? 'almanac' : 'stamps');
   if (params.fishlogOpen !== null) fishLog.open(params.fishlogOpen || undefined);
 });

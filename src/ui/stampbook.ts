@@ -10,8 +10,6 @@
 import { layoutPages, type Page } from '../stamps/layout.ts';
 import type { StampView } from '../stamps/stamps.ts';
 import { createAlmanac } from './almanac.ts';
-import { skyPage, skySpreads } from './skypage.ts';
-import type { SkyLog } from '../sky/skylog.ts';
 import { createBookShell } from './bookshell.ts';
 import { el } from './shell.ts';
 import { fitNames, stampLabel, stampSvg } from './stamp-art.ts';
@@ -21,8 +19,6 @@ export interface StampbookOptions {
   getStamps(): StampView[];
   /** World seconds now (the almanac's countdowns). */
   getWorldSec(): number;
-  /** The found stars (the Sky tab). */
-  getSky(): { log: SkyLog; seed: number };
   play(sound: StampSound): void;
   /** False while loading, on the title and so on: B does nothing. */
   canOpen(): boolean;
@@ -39,10 +35,9 @@ export interface Stampbook {
   destroy(): void;
 }
 
-export type Tab = 'stamps' | 'sky' | 'almanac';
+export type Tab = 'stamps' | 'almanac';
 const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'stamps', label: 'Stamps' },
-  { id: 'sky', label: 'Sky' },
   { id: 'almanac', label: 'Almanac' },
 ];
 const TURN_MS = 760,
@@ -109,16 +104,11 @@ export function createStampbook(o: StampbookOptions): Stampbook {
   }
   book.append(tabs);
 
-  const spreadCount = (): number =>
-    tab === 'stamps' ? Math.ceil(pages.length / 2) : tab === 'sky' ? skySpreads(o.getSky().log, o.getSky().seed) : 1;
+  const spreadCount = (): number => (tab === 'stamps' ? Math.ceil(pages.length / 2) : 1);
 
   function buildPage(index: number): HTMLElement {
     const p = el('div', 'sb-sheet');
     if (tab === 'almanac') return almanac.page(index % 2 === 0 ? 0 : 1);
-    if (tab === 'sky') {
-      const { log, seed } = o.getSky();
-      return skyPage(index % 2 === 0 ? 0 : 1, index >> 1, log, seed);
-    }
     const page = pages[index];
     if (!page) return p;
     p.setAttribute('role', 'group');
@@ -179,9 +169,7 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     live.textContent =
       tab === 'stamps'
         ? `Pages ${spread * 2 + 1} and ${spread * 2 + 2} of ${pages.length}`
-        : tab === 'almanac'
-          ? 'Almanac: the moon wheel and the next festivals'
-          : 'The night sky: the constellation being traced and the finished ones';
+        : 'Almanac: the moon wheel and the next festivals';
     stopTick();
     if (tab === 'almanac') tickId = setInterval(() => almanac.refresh(), 1000);
   }

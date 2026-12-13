@@ -84,7 +84,7 @@ export interface CairnDeps {
   hidePrompt(id: string): void;
   /** The shared prompt slot is empty or ours. */
   slotFree(): boolean;
-  /** Playing, with no menu, letter or telescope up. */
+  /** Playing, with no menu or letter up. */
   enabled(): boolean;
   /** Pointer travel (px) of the last press: a tap is under 6. */
   dragDist(): number;

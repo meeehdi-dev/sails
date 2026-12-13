@@ -2,8 +2,6 @@
 // retried strictly in order. Other slices: `outbox.enqueue(kind, key, payload)` and `outbox.setHandler(kind, fn)`.
 import { CAIRN_KIND } from './sharedcairns.ts';
 import { CATCH_KIND } from './sharedfish.ts';
-import { LANTERN_KIND } from './sharedlanterns.ts';
-import { SKY_KIND } from './sharedsky.ts';
 import { DISCOVERY_KIND } from './shared.ts';
 import { readGlobal, writeGlobal } from '../store.ts';
 
@@ -66,7 +64,7 @@ export function sanitizeOutbox(raw: unknown): OutboxEntry[] {
 }
 
 /** Kinds the game still sends; old clients may have queued others (removed features), which are dropped on load. */
-export const KNOWN_KINDS: readonly string[] = [DISCOVERY_KIND, CATCH_KIND, CAIRN_KIND, SKY_KIND, LANTERN_KIND];
+export const KNOWN_KINDS: readonly string[] = [DISCOVERY_KIND, CATCH_KIND, CAIRN_KIND];
 
 export function createOutbox(
   opts: { storage?: Storage | null; cap?: number; now?: () => number; kinds?: readonly string[] } = {},
