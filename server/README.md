@@ -21,6 +21,7 @@ Per-IP rate limits and WebSocket connection caps key on the client IP. Behind a 
 ## SQLite, backups and processes
 
 - WAL mode and `busy_timeout = 5000`. Migrations run in one `BEGIN IMMEDIATE` transaction that re-reads `user_version`, so the old and new container of a rolling deploy can open the same file safely.
+- **D1 migration (rolling deploy):** drops `lanterns`, `sky_finds`, `bottles` and rebuilds `players` (SQLite cannot `DROP COLUMN` a UNIQUE column) with `recovery_hash` kept as a nullable, non-unique, unused column. The previous container still inserts `recovery_hash`, so its registrations keep working while it drains; any old code touching the dropped tables (lantern, bottle, sky routes) errors until it stops. Drop the column in a later release once no old container runs. The migration is not reversible, and the boot backup runs _after_ migrating, so the pre-migration copy is the previous daily snapshot: take a manual snapshot first. **Deploy order:** D1 must ship in a later deploy than S0, because the old `origin/main` container runs hourly prunes on the dropped tables. Before deploying, run `PRAGMA foreign_key_check` on the latest backup.
 - **In-memory state is per process:** WebSocket presence/positions and all rate limiters reset on restart, and during a rolling deploy two processes briefly each hold half the players. Clients reconnect with backoff and re-authenticate on their own.
 - **Backups:** at boot (if today's UTC snapshot is missing) and every 24 h, `VACUUM INTO <BACKUP_DIR>/sails-YYYYMMDD.db`; the newest `BACKUP_KEEP` are kept. Failures are logged (`backup failed`), never fatal. Coolify does not back up volumes, and these copies live on the **same volume**, so they only cover corruption or bad writes, not loss of the volume or host. Copy them off-host.
 
@@ -41,7 +42,7 @@ Every city island with a dock has one cairn (`:id` is the island id, URL-encoded
 
 ## Removed routes
 
-`/v1/lanterns`, `/v1/bottles`, `/v1/sky`, `/v1/fish` and `/v1/catches` answer a final 410 (old clients drop their queued entries). The `catches` and `fish_stats` tables stay until a separate migration drops them.
+`/v1/lanterns`, `/v1/bottles`, `/v1/sky`, `/v1/fish` and `/v1/catches` answer a final 410 (old clients drop their queued entries). Their tables (`lanterns`, `sky_finds`, `bottles`, `catches`, `fish_stats`) are dropped by migration D1 (user_version 17), so deploy it only after the S0 release that stopped using them is live.
 
 ## Deploy (Coolify)
 
