@@ -45,6 +45,8 @@ export interface MatOpts {
   emissive?: number;
   planks?: Planks;
   map?: Texture;
+  /** Multiply by the geometry's vertex colours (the toy boats). */
+  vertexColors?: boolean;
 }
 
 /** Materials tagged `hi` take the hover glow. */
@@ -100,7 +102,7 @@ export function createKit(): Kit {
     shared,
     mat(color, o = {}) {
       const m = new ShaderMaterial({
-        defines: o.map ? { USE_MAP: '' } : {},
+        defines: { ...(o.map ? { USE_MAP: '' } : {}), ...(o.vertexColors ? { VCOL: '' } : {}) },
         uniforms: {
           uAmb: shared.uAmb,
           uLamp: shared.uLamp,
@@ -119,6 +121,7 @@ export function createKit(): Kit {
         vertexShader: CABIN_V,
         fragmentShader: CABIN_F,
         side: DoubleSide,
+        vertexColors: !!o.vertexColors,
       });
       mats.push(m);
       return m;
@@ -181,6 +184,7 @@ export function createKit(): Kit {
         let og = geo.clone();
         og.deleteAttribute('uv');
         og.deleteAttribute('normal');
+        og.deleteAttribute('color'); // a colour seam would keep the hull's welded vertices apart
         og = mergeVertices(og, 1e-3);
         og.computeVertexNormals();
         geos.add(og);

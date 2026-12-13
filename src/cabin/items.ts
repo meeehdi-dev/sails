@@ -20,6 +20,8 @@ export interface CabinItems {
   /** Adds an item (or replaces the one with the same id, keeping its place). */
   add(item: CabinItem): void;
   list(): readonly CabinItem[];
+  /** Changes an item's label (a no-op when unchanged); fires onChange. */
+  relabel(id: string, label: string): void;
   get(id: string): CabinItem | undefined;
   /** Runs the item's open(); placeholders and unknown ids do nothing. */
   open(id: string): void;
@@ -49,6 +51,12 @@ export function createCabinItems(): CabinItems {
       fire();
     },
     list: () => items,
+    relabel(id, label) {
+      const it = get(id);
+      if (!it || it.label === label) return;
+      it.label = label;
+      fire();
+    },
     get,
     open(id) {
       const it = get(id);

@@ -41,12 +41,15 @@ import { lush } from '../plant/growth.ts';
 import type { Garden } from '../plant/garden.ts';
 import { speciesById } from '../plant/species.ts';
 import { createKit, type Kit, type Planks } from './kit.ts';
+import { createToys, TOY_AT } from './toys.ts';
+import { boatEntry } from '../boat/catalog.ts';
 import type { CabinItems } from './items.ts';
 import { G } from '../uniforms.ts';
 import './cabin.css';
 
 export type CabinItemId =
   | 'porthole'
+  | 'boat'
   | 'stampbook'
   | 'chart'
   | 'settings'
@@ -57,12 +60,20 @@ export type CabinItemId =
 /** What each cabin object does when picked. The aquarium gets the species id of the fish that was tapped (none: the tank itself). */
 export type CabinActions = Record<Exclude<CabinItemId, 'aquarium'>, () => void> & {
   aquarium: (species?: string) => void;
+  /** A toy boat was clicked while the picker is open (index into the boat catalog). */
+  boatPick: (i: number) => void;
 };
 
 export interface Cabin {
   /** Eased 0 (closed) .. 1 (settled). The cabin draws while > 0. */
   readonly k: number;
   readonly interactive: boolean;
+  /** The toy boat on the desk: the catalog boat `id` (and the list's "Your boat" label). */
+  setBoat(id: string): void;
+  /** The boat picker: the camera comes in on the toy shelf with boat `i` in the middle; null puts it away. */
+  viewBoat(i: number | null): void;
+  /** Jump to fully open (the title: the cabin is already there when the loading screen goes away). */
+  settle(): void;
   /** `open`: the pause menu is up. `roll` is the boat's roll (the room leans with it a little). */
   update(dt: number, open: boolean, T: number, roll: number): void;
   /** After the chase camera: slides `camera` toward the porthole view by `k`. `hull` is the boat group (its matrix places the view). */
@@ -99,6 +110,7 @@ export function createCabin(
   instant = false,
 ): Cabin {
   const kit: Kit = createKit();
+  const toys = createToys(kit, DESK_TOP);
   const root = new Group();
   root.visible = false;
   r.scene.add(root);
@@ -311,16 +323,19 @@ export function createCabin(
     put(fishlog, new SphereGeometry(0.05, 6, 4), mats.cream, 0.02, 0.07, 0.0, 0, 0, 0, 0.003).scale.set(1.5, 0.22, 0.8);
     put(fishlog, box(0.06, 0.012, 0.03), mats.cream, -0.09, 0.07, 0, 0, 0.5, 0, 0.002);
   }
+  const knick = group(root, 'knickknacks');
   {
     const y = DESK_TOP;
     // a mug and a candle-less compass, just for life on the desk
-    put(root, new CylinderGeometry(0.065, 0.055, 0.12, 8), mats.white, -1.45, y + 0.06, -1.2);
-    put(root, new TorusGeometry(0.035, 0.012, 4, 8), mats.white, -1.38, y + 0.065, -1.2, 0, 0, 0, 0.003);
-    put(root, new CylinderGeometry(0.055, 0.055, 0.01, 8), mats.dark, -1.45, y + 0.118, -1.2, 0, 0, 0, 0);
-    put(root, new CylinderGeometry(0.1, 0.1, 0.03, 12), mats.brass, -0.1, y + 0.015, -0.95);
-    put(root, new CylinderGeometry(0.075, 0.075, 0.034, 12), mats.cream, -0.1, y + 0.018, -0.95, 0, 0, 0, 0);
-    put(root, box(0.012, 0.012, 0.12), mats.red, -0.1, y + 0.04, -0.95, 0, 0.7, 0, 0);
+    put(knick, new CylinderGeometry(0.065, 0.055, 0.12, 8), mats.white, -1.45, y + 0.06, -1.2);
+    put(knick, new TorusGeometry(0.035, 0.012, 4, 8), mats.white, -1.38, y + 0.065, -1.2, 0, 0, 0, 0.003);
+    put(knick, new CylinderGeometry(0.055, 0.055, 0.01, 8), mats.dark, -1.45, y + 0.118, -1.2, 0, 0, 0, 0);
+    put(knick, new CylinderGeometry(0.1, 0.1, 0.03, 12), mats.brass, -0.1, y + 0.015, -0.95);
+    put(knick, new CylinderGeometry(0.075, 0.075, 0.034, 12), mats.cream, -0.1, y + 0.018, -0.95, 0, 0, 0, 0);
+    put(knick, box(0.012, 0.012, 0.12), mats.red, -0.1, y + 0.04, -0.95, 0, 0.7, 0, 0);
   }
+
+  root.add(toys.group);
 
   // --- radio (item: settings & audio) ------------------------------------------------------------------------
   const radio = group(root, 'radio');
@@ -340,6 +355,9 @@ export function createCabin(
       put(f, new CylinderGeometry(0.04, 0.04, 0.04, 8), mats.brass, kx, -0.08, 0.15, Math.PI / 2, 0, 0, 0.004);
     put(radio, new CylinderGeometry(0.006, 0.006, 0.5, 4), mats.brass, x + 0.28, y + 0.55, z - 0.06, 0, 0, -0.35, 0);
   }
+
+  // While the boat picker is open the desk is cleared: these sink into the desk (hidden by its top) so the line-up reads clean.
+  const tidy: { o: Object3D; y: number }[] = [stampbook, fishlog, radio, knick].map((o) => ({ o, y: o.position.y }));
 
   // --- wall chart (item: map) --------------------------------------------------------------------------------
   const chart = group(root, 'chart');
@@ -420,13 +438,14 @@ export function createCabin(
   // --- registry ----------------------------------------------------------------------------------------------
   const reg: [CabinItemId, string, Parameters<typeof items.add>[0]['icon'], Object3D, boolean][] = [
     ['porthole', 'Resume sailing', 'play', porthole, false],
+    ['boat', 'Your boat', 'sail', toys.group, false],
     ['stampbook', 'Stampbook', 'book', stampbook, false],
+    ['fishlog', 'Fish log', 'book', fishlog, false],
+    ['aquarium', 'Aquarium', 'fish', aquarium, false],
+    ['plant', 'Plant', 'plant', plant, false],
     ['chart', 'Map', 'map', chart, false],
     ['settings', 'Radio: settings and sound', 'settings', radio, false],
     ['credits', 'Credits', 'credits', frame, false],
-    ['fishlog', 'Fish of the sea', 'book', fishlog, false],
-    ['aquarium', 'Aquarium', 'fish', aquarium, false],
-    ['plant', 'Plant', 'plant', plant, false],
   ];
   for (const [id, label, icon, mesh, soon] of reg) items.add({ id, label, icon, mesh, soon, open: () => act[id]() });
 
@@ -455,6 +474,7 @@ export function createCabin(
       return;
     }
     _box.setFromObject(it.mesh);
+    if (_box.isEmpty()) return label.classList.remove('on'); // the toy's model has not loaded yet
     _box.getCenter(_c);
     _c.y = _box.max.y + 0.06;
     _c.project(cam);
@@ -471,11 +491,17 @@ export function createCabin(
 
   const canvas = r.gl.domElement;
   let pickedFish: string | undefined;
+  let pickedToy = -1;
   function pick(e: PointerEvent | MouseEvent): string | null {
     pickedFish = undefined;
+    pickedToy = -1;
     if (!interactive) return null;
     _ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     ray.setFromCamera(_ndc, cam);
+    if (toys.picking) {
+      pickedToy = toys.pick(ray); // the picker: only the toys answer
+      return null;
+    }
     const hits = ray.intersectObjects(pickable(), true),
       hit = hits[0];
     if (!hit) return null;
@@ -494,11 +520,12 @@ export function createCabin(
   const onMove = (e: PointerEvent): void => {
     const id = pick(e);
     items.hover(id);
-    canvas.style.cursor = id ? 'pointer' : '';
+    canvas.style.cursor = id || pickedToy >= 0 ? 'pointer' : '';
   };
   const onClick = (e: MouseEvent): void => {
     const id = pick(e);
-    if (id === 'aquarium' && pickedFish) act.aquarium(pickedFish);
+    if (pickedToy >= 0) act.boatPick(pickedToy);
+    else if (id === 'aquarium' && pickedFish) act.aquarium(pickedFish);
     else if (id) items.open(id);
   };
   // A focused list button keeps its highlight when the pointer leaves the canvas.
@@ -514,6 +541,17 @@ export function createCabin(
   // --- per frame ---------------------------------------------------------------------------------------------
   let rollNow = 0;
   const api: Cabin = {
+    setBoat(id) {
+      toys.setCurrent(id);
+      items.relabel('boat', `Your boat: ${boatEntry(id).name}`);
+    },
+    viewBoat(i) {
+      toys.focus(i);
+      items.hover(null);
+    },
+    settle() {
+      k = 1;
+    },
     get k() {
       return k;
     },
@@ -552,6 +590,12 @@ export function createCabin(
       }
       if (!vis) return;
       fishTank.update(Math.min(dt, 0.05), T);
+      toys.update(Math.min(dt, 0.05), T, reduced.matches || instant);
+      const tk = toys.k * toys.k * (3 - 2 * toys.k);
+      for (const t of tidy) {
+        t.o.position.y = t.y - tk * 0.8;
+        t.o.visible = tk < 0.99;
+      }
       plantView.update(Math.min(dt, 0.05), T);
       rollNow = roll * 0.3;
       root.rotation.z = rollNow * 0.4;
@@ -587,8 +631,20 @@ export function createCabin(
       const aspect = cam.aspect,
         half = Math.tan((cam.fov * Math.PI) / 360),
         dist = Math.max(4.0, (3.05 / (half * Math.min(aspect, 1.78))) * 1.0);
-      cam.position.set(0, 0.5 + 0.22 * (1 - e), ROOM.back + dist + 1.2 * (1 - e));
-      cam.lookAt(0.0, -0.1, ROOM.back);
+      // the boat picker: in close on the toy shelf (the view offset that leaves room for the list is undone, so it sits centred)
+      const pk = toys.k * toys.k * (3 - 2 * toys.k),
+        pd = Math.min(3.4, Math.max(1.4, 2.0 / (half * Math.min(aspect, 1.78)))),
+        shift = cam.view?.enabled ? 0.2 * half * Math.min(aspect, 1.78) * pd : 0;
+      cam.position.set(
+        MathUtils.lerp(0, TOY_AT.x + shift, pk),
+        MathUtils.lerp(0.5 + 0.22 * (1 - e), DESK_TOP + 0.5, pk),
+        MathUtils.lerp(ROOM.back + dist + 1.2 * (1 - e), TOY_AT.z + pd, pk),
+      );
+      cam.lookAt(
+        MathUtils.lerp(0, TOY_AT.x + shift, pk),
+        MathUtils.lerp(-0.1, DESK_TOP + 0.17, pk),
+        MathUtils.lerp(ROOM.back, TOY_AT.z, pk),
+      );
       cam.updateMatrixWorld();
     },
     blendCamera(camera, hull, roll) {
@@ -621,6 +677,7 @@ export function createCabin(
       root.traverse((o) => {
         if (o instanceof Mesh) o.geometry.dispose();
       });
+      toys.dispose();
       fishTank.dispose();
       plantView.dispose();
       kit.dispose();

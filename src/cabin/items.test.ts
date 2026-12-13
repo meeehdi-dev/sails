@@ -49,3 +49,15 @@ test('hover tracks known ids only and fires once per change', () => {
   assert.equal(r.hovered, null);
   assert.deepEqual(seen, ['a', null]);
 });
+
+test('relabel changes the label once and notifies only on a change', () => {
+  const r = createCabinItems();
+  r.add(item('a'));
+  let n = 0;
+  r.onChange(() => n++);
+  r.relabel('a', 'Hello');
+  r.relabel('a', 'Hello');
+  r.relabel('nope', 'x');
+  assert.equal(r.get('a')?.label, 'Hello');
+  assert.equal(n, 1);
+});

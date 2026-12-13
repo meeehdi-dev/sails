@@ -1,5 +1,5 @@
 /**
- * Game shell: loading, title, pause and settings overlays plus fading control hints. DOM built from TS.
+ * Game shell: loading, the cabin (title and pause menu in one), the boat picker, settings and credits overlays plus fading control hints. DOM built from TS.
  *
  * Integration contract (main.ts):
  *
@@ -17,10 +17,10 @@
  *   // after the first frame renders:  shell.ready();
  *   // the sim should run only while shell.state === 'playing'.
  *
- * The shell never calls writeSave itself; persistence is the integrator's job. It only handles Esc/Enter/Space
- * (Enter/Space only on the title screen, never on a focused control) plus M (mute toggle) and never preventDefaults other keys.
+ * The shell never calls writeSave itself; persistence is the integrator's job. It handles Esc, Enter/Space (the title only, and only when
+ * nothing has focus), the boat picker's arrows and Enter, plus M (mute toggle), and never preventDefaults other keys.
  */
-import { BOATS, boatEntry } from '../boat/catalog.ts';
+import { BOATS } from '../boat/catalog.ts';
 import { credits, type Credit } from '../assets/catalog.ts';
 import { NAME_MAX, validateName } from '../shared/names.ts';
 import { BITE_ASSISTS } from '../fishing/bite.ts';
@@ -29,7 +29,7 @@ import type { CabinItems } from '../cabin/items.ts';
 import { MENU_ICONS, type MenuIcon } from './shell-icons.ts';
 import './shell.css';
 
-export type ShellState = 'loading' | 'name' | 'title' | 'playing' | 'paused' | 'settings' | 'credits';
+export type ShellState = 'loading' | 'name' | 'title' | 'playing' | 'paused' | 'settings' | 'credits' | 'boats';
 
 export interface ShellOptions {
   onStart(): void;
@@ -38,7 +38,7 @@ export interface ShellOptions {
   onSettingsChange(settings: Settings): void;
   /** Checked first when playing; return true to consume Esc (no pause). */
   onEscape?(): boolean;
-  /** The cabin's item registry: the pause menu is a plain list mirroring it (the 3D cabin is the pointer view of the same list). */
+  /** The cabin's item registry: the title and pause menus are one plain list mirroring it (the 3D cabin is the pointer view of the same list). */
   items: CabinItems;
   initialSettings: Settings;
   /** Saved display name, or null to show the first-launch name dialog. */
@@ -46,26 +46,31 @@ export interface ShellOptions {
   /** A validated, normalized name (first launch or settings). */
   onNameChange(name: string): void;
   hasSave: boolean;
+  /** The boat picker moved to boat `i` of the catalog, or closed (null): the cabin shows the toys. */
+  onBoatView(i: number | null): void;
 }
 export interface Shell {
   /** Hide the loading screen and show the title. */
   ready(): void;
   /** Dev: skip the name dialog and the title and start sailing (`?autostart`). */
   begin(): void;
-  /** A plain click on the scene (not a camera drag): starts sailing from the title. */
-  sceneClick(): void;
   readonly state: ShellState;
-  /** True on the title and on screens opened from it (options, credits): the boat keeps floating, ambience keeps playing. */
+  /** True on the title and on screens opened from it (settings, credits, boats): the boat keeps floating, ambience keeps playing. */
   readonly atTitle: boolean;
-  /** The pause menu is up (the cabin shows): paused, or settings / credits opened from it. */
+  /** The cabin shows: the title (and the name dialog over it), the pause menu, and the screens opened from them. */
   readonly inCabin: boolean;
   /** Dev (`?debug&cabin`): open the pause menu. */
   pause(): void;
   /** Back to sailing (from the pause menu). */
   resume(): void;
-  /** Settings / credits from the pause menu (the cabin's radio and frame). */
+  /** Out of the cabin to the boat: `start()` from the title, `resume()` from the pause menu. */
+  leaveCabin(): void;
+  /** Settings / credits / the boat picker from the cabin (the radio, the frame, the toy boat). */
   openSettings(): void;
   openCredits(): void;
+  openBoats(): void;
+  /** A toy was clicked in the picker: the one in the middle is chosen, any other comes to the middle. */
+  pickBoat(i: number): void;
   /** Top-centre banner, only while playing (dropped otherwise); replaces the current one. Kicker null = name only. */
   announce(kicker: string | null, name: string, sub?: string): void;
   /** The HUD's online dot. */
@@ -171,14 +176,10 @@ function nameBox(id: string): HTMLInputElement {
 function setIcon(b: HTMLButtonElement, icon: MenuIcon): void {
   b.querySelector('path')?.setAttribute('d', MENU_ICONS[icon]);
 }
-/** Button text lives in a span so the icon survives relabeling. */
-function setLabel(b: HTMLButtonElement, text: string): void {
-  b.querySelector('span')!.textContent = text;
-}
-
 export function createShell(opts: ShellOptions): Shell {
   let settings = sanitizeSettings(opts.initialSettings);
   let state: ShellState = 'loading';
+  let ready = false; // false until the title shows: the porthole keeps the cabin's own label
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
   let bannerTimer: ReturnType<typeof setTimeout> | undefined;
   let hasSave = opts.hasSave;
@@ -230,40 +231,8 @@ export function createShell(opts: ShellOptions): Shell {
   });
   nameLayer.appendChild(nameForm);
 
-  // title
-  const title = mkLayer('sh-title', 'Sails');
-  title.appendChild(el('h1', 'sh-name', 'sails'));
-  title.appendChild(el('div', 'sh-horizon'));
-  const note = el('p', 'sh-note');
-  title.appendChild(note);
-  // Boat cycler (title only; it never listens for keys, so A/D/arrows stay the game's).
-  const cycler = el('div', 'sh-boat');
-  cycler.setAttribute('role', 'group');
-  cycler.setAttribute('aria-label', 'Boat');
-  const boatName = el('span', 'sh-boat-name');
-  boatName.setAttribute('aria-live', 'polite');
-  const cycle = (d: number): void => {
-    const i = BOATS.findIndex((b) => b.id === settings.boat);
-    settings.boat = BOATS[(i + d + BOATS.length) % BOATS.length]!.id;
-    renderBoat();
-    emit();
-  };
-  const prevBoat = button('‹', 'sh-arrow', () => cycle(-1));
-  const nextBoat = button('›', 'sh-arrow', () => cycle(1));
-  prevBoat.setAttribute('aria-label', 'Previous boat');
-  nextBoat.setAttribute('aria-label', 'Next boat');
-  cycler.append(prevBoat, boatName, nextBoat);
-  cycler.addEventListener('click', (e) => e.stopPropagation()); // clicking the label must not start the game
-  title.appendChild(cycler);
-  const titleRow = el('div', 'sh-row');
-  const startBtn = button('Set sail', 'main', () => start(), 'sail');
-  const optionsBtn = button('Options', 'quiet', () => openSettings('title'), 'settings');
-  const creditsBtn = button('Credits', 'quiet', () => openCredits('title'), 'credits');
-  titleRow.append(startBtn, optionsBtn, creditsBtn);
-  title.appendChild(titleRow);
-
-  // pause
-  const pause = mkLayer('sh-pause', 'Paused');
+  // the cabin menu: the title and the pause menu are the same list, with a wordmark on top at the title
+  const pause = mkLayer('sh-pause', 'Sails');
   const pcol = el('div', 'sh-col');
   const toggleMute = (): void => {
     settings.muted = !settings.muted;
@@ -309,10 +278,15 @@ export function createShell(opts: ShellOptions): Shell {
   }
   renderMenu();
   opts.items.onChange(renderMenu);
+  opts.items.onChange(() => renderTitle()); // the cabin registers its items after the shell: the porthole label is ours
   opts.items.onHover((id) => {
     for (const [k, b] of menuBtns) b.classList.toggle('hot', k === id);
   });
-  pcol.append(el('h2', undefined, 'cabin'), menu);
+  const wordmark = el('h1', 'sh-name', 'sails');
+  const horizon = el('div', 'sh-horizon');
+  const note = el('p', 'sh-note');
+  const cabinHead = el('h2', undefined, 'cabin');
+  pcol.append(wordmark, horizon, note, cabinHead, menu);
   pause.appendChild(pcol);
 
   // settings
@@ -320,19 +294,6 @@ export function createShell(opts: ShellOptions): Shell {
   const scol = el('div', 'sh-col');
   scol.appendChild(el('h2', undefined, 'settings'));
   const emit = (): void => opts.onSettingsChange(sanitizeSettings(settings));
-  const boatSeg = (): HTMLElement =>
-    seg(
-      'boat',
-      'Boat',
-      BOATS.map((b) => b.id),
-      BOATS.map((b) => b.name),
-      settings.boat,
-      (v) => {
-        settings.boat = v;
-        renderBoat();
-      },
-    );
-
   const seg = (
     name: string,
     label: string,
@@ -427,9 +388,7 @@ export function createShell(opts: ShellOptions): Shell {
   });
   festField.append(festLabel, festBox);
 
-  const boatField = boatSeg();
   scol.append(
-    boatField,
     seg('q', 'Quality', QUALITIES, ['Low', 'Medium', 'High'], settings.quality, (v) => {
       settings.quality = sanitizeSettings({ quality: v }).quality;
     }),
@@ -453,7 +412,61 @@ export function createShell(opts: ShellOptions): Shell {
   scol.appendChild(backBtn);
   panel.appendChild(scol);
 
-  // settings is opened from the title ('Options') or pause ('Settings'); Esc / Back returns there
+  // The boat picker: ‹ name › under the cabin's toy line-up; the cabin camera does the showing, this is the keyboard / screen reader path.
+  const picker = mkLayer('sh-boats', 'Choose your boat');
+  const pbox = el('div', 'sh-pick');
+  const pName = el('p', 'sh-pick-name');
+  pName.setAttribute('aria-live', 'polite');
+  const pPrev = button('‹', 'sh-arrow', () => step(-1));
+  const pNext = button('›', 'sh-arrow', () => step(1));
+  pPrev.setAttribute('aria-label', 'Previous boat');
+  pNext.setAttribute('aria-label', 'Next boat');
+  const pHint = el('p', 'sh-help', '← → to look · Enter to choose · Esc to go back');
+  const pChoose = button('Choose this boat', 'main', () => chooseBoat(), 'sail');
+  const pBack = button('Back', 'quiet', () => closeBoats(), 'back');
+  const pRow = el('div', 'sh-pick-row');
+  pRow.append(pPrev, pName, pNext);
+  const pActs = el('div', 'sh-row');
+  pActs.append(pChoose, pBack);
+  pbox.append(pRow, pActs, pHint);
+  picker.setAttribute('aria-modal', 'true');
+  picker.appendChild(pbox);
+  let boatsFrom: 'title' | 'paused' = 'title',
+    pickIdx = 0;
+  function renderPick(): void {
+    const b = BOATS[pickIdx]!;
+    pName.textContent = `${b.name} · ${pickIdx + 1} of ${BOATS.length}${b.id === settings.boat ? ' · yours now' : ''}`;
+  }
+  function step(d: number): void {
+    if (state !== 'boats') return;
+    pickIdx = (pickIdx + d + BOATS.length) % BOATS.length;
+    renderPick();
+    opts.onBoatView(pickIdx);
+  }
+  function openBoats(from: 'title' | 'paused'): void {
+    if (state !== from) return;
+    boatsFrom = from;
+    pickIdx = Math.max(
+      0,
+      BOATS.findIndex((b) => b.id === settings.boat),
+    );
+    renderPick();
+    go('boats');
+    opts.onBoatView(pickIdx);
+  }
+  function closeBoats(): void {
+    if (state !== 'boats') return;
+    opts.onBoatView(null);
+    go(boatsFrom, menuBtns.get('boat'));
+  }
+  function chooseBoat(): void {
+    if (state !== 'boats') return;
+    settings.boat = BOATS[pickIdx]!.id;
+    emit();
+    closeBoats();
+  }
+
+  // settings is opened from the cabin list's radio at the title or in pause; Esc / Back returns there
   let settingsFrom: 'title' | 'paused' = 'paused';
   function openSettings(from: 'title' | 'paused'): void {
     if (state !== from) return;
@@ -465,7 +478,7 @@ export function createShell(opts: ShellOptions): Shell {
     settingsName.value = playerName ?? '';
     settingsNameErr.textContent = '';
     settingsName.removeAttribute('aria-invalid');
-    go(settingsFrom, settingsFrom === 'title' ? optionsBtn : menuBtns.get('settings'));
+    go(settingsFrom, menuBtns.get('settings'));
   }
 
   // credits (opened from title or pause; Esc / Back returns there)
@@ -511,7 +524,7 @@ export function createShell(opts: ShellOptions): Shell {
   }
   function closeCredits(): void {
     if (state !== 'credits') return;
-    go(creditsFrom, creditsFrom === 'title' ? creditsBtn : menuBtns.get('credits'));
+    go(creditsFrom, menuBtns.get('credits'));
   }
 
   // hints + banner
@@ -543,15 +556,11 @@ export function createShell(opts: ShellOptions): Shell {
     banner.classList.add('on');
     bannerTimer = setTimeout(() => banner.classList.remove('on'), kicker ? 5000 : 3000);
   }
+  /** The porthole row reads "Set sail" / "Keep sailing" at the title and "Resume" in the pause menu. */
   function renderTitle(): void {
+    if (!ready) return;
     note.textContent = hasSave ? 'Pick up where you left off.' : 'An endless sea. No destination.';
-    setLabel(startBtn, hasSave ? 'Keep sailing' : 'Set sail');
-  }
-  function renderBoat(): void {
-    boatName.textContent = boatEntry(settings.boat).name;
-    boatField.querySelectorAll('input').forEach((i) => {
-      i.checked = i.value === settings.boat;
-    });
+    opts.items.relabel('porthole', !titled() ? 'Resume' : hasSave ? 'Keep sailing' : 'Set sail');
   }
   function renderMute(): void {
     setIcon(muteHud, settings.muted ? 'muted' : 'sound');
@@ -559,32 +568,41 @@ export function createShell(opts: ShellOptions): Shell {
     muteHud.setAttribute('aria-pressed', String(settings.muted));
   }
 
-  const inCabin = (): boolean =>
-    state === 'paused' ||
-    (state === 'settings' && settingsFrom === 'paused') ||
-    (state === 'credits' && creditsFrom === 'paused');
+  // The cabin is on screen in every state but loading and playing.
+  const indoors = (): boolean => state !== 'loading' && state !== 'playing';
+  const titled = (): boolean =>
+    state === 'name' ||
+    state === 'title' ||
+    (state === 'settings' && settingsFrom === 'title') ||
+    (state === 'credits' && creditsFrom === 'title') ||
+    (state === 'boats' && boatsFrom === 'title');
   function go(next: ShellState, focusOverride?: HTMLElement): void {
     state = next;
-    root.classList.toggle('sh-indoors', inCabin());
+    root.classList.toggle('sh-indoors', indoors());
+    // the wordmark header shows while the game has not started; `titled` follows the state just set
+    const atT = titled();
+    pause.classList.toggle('sh-titled', atT);
+    pause.setAttribute('aria-label', atT ? 'Sails' : 'Paused');
+    renderTitle();
     if (next !== 'playing') hideBanner();
     muteHud.classList.toggle('on', next === 'playing' || next === 'title' || next === 'paused');
     loading.classList.toggle('on', next === 'loading');
     nameLayer.classList.toggle('on', next === 'name');
-    title.classList.toggle('on', next === 'title');
-    pause.classList.toggle('on', next === 'paused');
+    pause.classList.toggle('on', next === 'paused' || next === 'title');
+    picker.classList.toggle('on', next === 'boats');
     panel.classList.toggle('on', next === 'settings');
     creditsLayer.classList.toggle('on', next === 'credits');
     const focus =
       next === 'name'
         ? nameInput
-        : next === 'title'
-          ? startBtn
-          : next === 'paused'
-            ? (menuBtns.get('porthole') ?? null)
-            : next === 'settings'
-              ? backBtn
-              : next === 'credits'
-                ? creditsScroll
+        : next === 'title' || next === 'paused'
+          ? (menuBtns.get('porthole') ?? null)
+          : next === 'settings'
+            ? backBtn
+            : next === 'credits'
+              ? creditsScroll
+              : next === 'boats'
+                ? pChoose
                 : null;
     // Wait a frame: hidden layers become focusable only once visible.
     if (focusOverride ?? focus) requestAnimationFrame(() => (focusOverride ?? focus)!.focus({ preventScroll: true }));
@@ -615,6 +633,7 @@ export function createShell(opts: ShellOptions): Shell {
     go('playing');
     opts.onResume();
   }
+  const leaveCabin = (): void => (state === 'title' ? start() : resume());
 
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat) return;
@@ -637,12 +656,19 @@ export function createShell(opts: ShellOptions): Shell {
       } else if (state === 'paused') resume();
       else if (state === 'settings') closeSettings();
       else if (state === 'credits') closeCredits();
+      else if (state === 'boats') closeBoats();
       else return;
       e.preventDefault();
+    } else if (state === 'boats' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+      e.preventDefault();
+      step(e.code === 'ArrowLeft' ? -1 : 1);
+    } else if (state === 'boats' && e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault(); // a focused button (arrows, choose, back) handles its own Enter
+      chooseBoat();
     } else if ((e.code === 'Enter' || e.code === 'Space') && state === 'title') {
-      // A focused control handles its own Enter/Space.
+      // Only when nothing has focus (a click on the scene): a focused control handles its own Enter/Space, and an open book keeps its keys.
       const t = e.target;
-      if (t instanceof HTMLElement && t.closest('button, input')) return;
+      if (t !== document.body && !(t instanceof HTMLCanvasElement)) return;
       e.preventDefault();
       start();
     }
@@ -653,44 +679,44 @@ export function createShell(opts: ShellOptions): Shell {
   addEventListener('keydown', onKey);
   document.addEventListener('visibilitychange', onVis);
   renderTitle();
-  renderBoat();
   renderMute();
 
   return {
     ready() {
       if (state !== 'loading') return;
-      renderTitle();
-      go(playerName === null && !new URLSearchParams(location.search).has('autostart') ? 'name' : 'title');
+      ready = true;
+      go(
+        playerName === null &&
+          !new URLSearchParams(location.search).has('autostart') &&
+          !new URLSearchParams(location.search).has('boats')
+          ? 'name'
+          : 'title',
+      );
       if (new URLSearchParams(location.search).has('credits')) openCredits('title'); // dev: open on load
     },
     begin() {
       this.ready();
       start();
     },
-    sceneClick() {
-      start();
-    },
     get state() {
       return state;
     },
     get inCabin() {
-      return (
-        state === 'paused' ||
-        (state === 'settings' && settingsFrom === 'paused') ||
-        (state === 'credits' && creditsFrom === 'paused')
-      );
+      return indoors();
     },
     pause: doPause,
     resume,
-    openSettings: () => openSettings('paused'),
-    openCredits: () => openCredits('paused'),
+    leaveCabin,
+    openSettings: () => openSettings(state === 'title' ? 'title' : 'paused'),
+    openCredits: () => openCredits(state === 'title' ? 'title' : 'paused'),
+    openBoats: () => openBoats(state === 'title' ? 'title' : 'paused'),
+    pickBoat(i) {
+      if (state !== 'boats' || i < 0 || i >= BOATS.length) return;
+      if (i === pickIdx) chooseBoat();
+      else step(i - pickIdx);
+    },
     get atTitle() {
-      return (
-        state === 'name' ||
-        state === 'title' ||
-        (state === 'settings' && settingsFrom === 'title') ||
-        (state === 'credits' && creditsFrom === 'title')
-      );
+      return state === 'loading' ? false : titled();
     },
     announce,
     setNetStatus,

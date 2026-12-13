@@ -1,4 +1,5 @@
 import { catalog } from './assets/catalog.ts';
+import { BOATS } from './boat/catalog.ts';
 import { ColorManagement, Vector3 } from 'three';
 import { createAmbience } from './audio/ambience.ts';
 import { createCityAudio } from './audio/city.ts';
@@ -465,7 +466,10 @@ const bookOpts = {
     const buf = stampSounds[name];
     if (buf) audio.playOneShot(buf, { gain: 0.8 });
   },
-  canOpen: () => (shell.state === 'playing' || shell.state === 'paused') && !stampbook.isOpen && !fishLog.isOpen,
+  canOpen: () =>
+    (shell.state === 'playing' || shell.state === 'paused' || shell.state === 'title') &&
+    !stampbook.isOpen &&
+    !fishLog.isOpen,
   onChange(open: boolean): void {
     if (open) void loadStampSounds();
   },
@@ -666,7 +670,7 @@ let dripBuf: AudioBuffer | null = null;
 const plantPanel = createPlantPanel({
   garden,
   letter,
-  canOpen: () => shell.state === 'paused',
+  canOpen: () => shell.state === 'paused' || shell.state === 'title',
   onWater() {
     if (dripBuf) audio.playOneShot(dripBuf, { gain: 0.9, rate: 1.1 });
   },
@@ -751,7 +755,9 @@ const shell = createShell({
   onStart() {
     unlock();
     begin();
+    audio.setPaused(false);
   },
+  onBoatView: (i) => cabin.viewBoat(i),
   onPause() {
     autosave.flush();
     audio.setPaused(true);
@@ -762,6 +768,7 @@ const shell = createShell({
   onSettingsChange(s) {
     settings = s;
     applySettings(s);
+    cabin.setBoat(s.boat);
     writeSave({
       version: 1,
       settings: s,
@@ -777,10 +784,12 @@ const cabin = createCabin(
   r,
   cabinItems,
   {
-    porthole: () => shell.resume(),
+    porthole: () => shell.leaveCabin(),
+    boat: () => shell.openBoats(),
+    boatPick: (i) => shell.pickBoat(i),
     stampbook: () => stampbook.open(),
     chart: () => {
-      shell.resume();
+      shell.leaveCabin();
       map.open();
     },
     settings: () => shell.openSettings(),
@@ -798,9 +807,21 @@ const cabin = createCabin(
   },
   () => (params.fishlog ? demoFish() : loadFish()),
   garden,
-  params.cabin,
+  params.cabin || params.boats !== null,
 ); // ?debug&cabin settles at once (headless screenshots run at ~2 fps)
-if (params.cabin) document.getElementById('ui')?.style.setProperty('display', 'none');
+cabin.setBoat(settings.boat);
+// The title IS the cabin: it is there from the first frame (no ease in from the sea) and eases out to the boat at start. Dev params that skip the title never show it.
+const skipsTitle =
+  params.autostart ||
+  params.cabin ||
+  params.plantPanel ||
+  (params.debug && params.stampbook !== null) ||
+  params.fishlogOpen !== null;
+if (!skipsTitle) {
+  cabin.settle();
+  audio.setPaused(true); // muffled like the pause menu until the first start
+}
+if (params.cabin || params.boats !== null) document.getElementById('ui')?.style.setProperty('display', 'none');
 
 const zooParam = new URLSearchParams(location.search).get('zoo');
 const zoo = zooParam === null ? null : createZoo(r.scene, zooParam); // ?zoo[=url#size=4,...]: model showcase
@@ -808,12 +829,8 @@ const fishZoo = params.fishzoo ? createFishZoo(r.scene) : null; // ?debug&fishzo
 const fwd = new Vector3();
 const mod = (v: number, m: number): number => ((v % m) + m) % m;
 const IDLE = { throttle: 0, steer: 0 };
-// On the title, a plain click on the sea starts sailing; a drag only moves the camera.
 r.gl.domElement.addEventListener('pointerup', () => {
-  if (input.dragDist < 6) {
-    shell.sceneClick();
-    if (fishing.biting) fishing.press(); // a tap lands the fish
-  }
+  if (input.dragDist < 6 && fishing.biting) fishing.press(); // a tap lands the fish
 });
 // Festivals: a banner about a minute before dusk, and a gold stamp (+ a seed for the sill) for arriving at a celebrating town.
 const FEST_NEAR = 150,
@@ -860,7 +877,7 @@ function frame(now: number): void {
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
   input.enabled = playing && !cairns.focused && !stampbook.isOpen && !fishLog.isOpen && !letter.isOpen;
-  input.cameraEnabled = (playing && !cairns.focused) || title; // the title lets you look around the boat
+  input.cameraEnabled = playing && !cairns.focused; // the title is the cabin: no orbit
   if (playing && musicStarted) {
     musicT += dt;
     if (musicT >= musicNext) {
@@ -1072,7 +1089,7 @@ function frame(now: number): void {
       !catchCard.isOpen,
   );
   garden.rain(weather.rain + weather.drizzle * 0.5 > 0.25);
-  cabin.update(dt, shell.inCabin, T, boat.roll);
+  cabin.update(dt, shell.inCabin || (shell.state === 'loading' && !skipsTitle), T, boat.roll); // (it is already there behind the loading screen)
   cabin.blendCamera(r.camera, model.group, boat.roll);
   r.cabin = cabin.k > 0;
   prompt.update();
@@ -1148,6 +1165,10 @@ void boatLoad.then(() => {
     shell.begin();
   else shell.ready();
   if (params.cabin) shell.pause();
+  if (params.boats !== null) {
+    shell.openBoats();
+    if (BOATS[params.boats]?.id !== settings.boat) shell.pickBoat(params.boats); // (the current boat's toy is already in the middle)
+  }
   if (params.plantPanel) plantPanel.open();
   if (params.debug && params.stampbook !== null)
     stampbook.open(params.stampbook, params.almanac ? 'almanac' : 'stamps');

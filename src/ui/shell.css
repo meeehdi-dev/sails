@@ -65,24 +65,13 @@
   }
 }
 
-/* Title: left-aligned, low on the screen, over a dusk gradient that leaves the sea visible. */
-.sh-title,
-.sh-pause {
+/* The cabin menu, the name dialog and the boat picker share one left-aligned column. */
+.sh-pause,
+.sh-boats {
   flex-direction: column;
   justify-content: flex-end;
   padding: clamp(28px, 7vh, 80px) clamp(24px, 8vw, 120px);
   background: linear-gradient(to top, rgba(14, 26, 43, 0.82), rgba(14, 26, 43, 0.35) 55%, rgba(14, 26, 43, 0.1));
-}
-.sh-title {
-  cursor: pointer;
-}
-/* The title lets pointer events through to the canvas (drag to look around); only its controls catch them. */
-.sh-title.on {
-  pointer-events: none;
-}
-.sh-title.on button,
-.sh-title.on .sh-boat {
-  pointer-events: auto;
 }
 .sh-pause {
   background: rgba(14, 26, 43, 0.55);
@@ -355,27 +344,47 @@
   }
 }
 
-/* Boat cycler on the title: ‹ name ›, quiet, under the note. */
-.sh-boat {
+/* Boat picker: the cabin camera shows the toys; this is the name, the arrows and the keys, low and centred under them. */
+.sh-boats {
+  background: linear-gradient(to top, rgba(26, 12, 4, 0.78), transparent 42%);
+  align-items: center;
+}
+.sh-boats.on {
+  pointer-events: none;
+}
+.sh-boats.on button {
+  pointer-events: auto;
+}
+.sh-pick {
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 10px;
-  margin: 0 0 22px;
-  color: var(--mist);
-}
-.sh-boat-name {
-  min-width: 6.5em;
   text-align: center;
-  font-size: 17px;
+}
+.sh-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.sh-pick-name {
+  margin: 0;
+  min-width: 15em;
+  font-size: 22px;
   letter-spacing: 0.1em;
-  color: var(--foam);
+  color: #f7ecd2;
+  text-shadow: 0 1px 10px rgba(26, 12, 4, 0.95);
+}
+.sh-pick .sh-help {
+  color: rgba(241, 227, 196, 0.75);
 }
 .sh-btn.sh-arrow {
-  font-size: 22px;
-  padding: 0 8px;
-  line-height: 1.2;
+  font-size: 40px;
+  padding: 0 14px;
+  line-height: 1.1;
   border-bottom-color: transparent;
-  color: var(--mist);
+  color: #f1e3c4;
+  text-shadow: 0 1px 8px rgba(26, 12, 4, 0.95);
 }
 .sh-btn.sh-arrow:hover {
   color: var(--lamp);
@@ -562,11 +571,43 @@ body:has(.mp.open) .sh-mute {
 .sh-help + .sh-err {
   margin-top: -8px;
 }
+.sh.sh-indoors .sh-pause.sh-namedlg {
+  background: linear-gradient(to right, rgba(26, 12, 4, 0.72), rgba(26, 12, 4, 0.2) 70%);
+  backdrop-filter: none;
+  justify-content: center;
+}
 .sh-namedlg .sh-col {
   width: min(420px, 100%);
 }
 
-/* Pause = the cabin: the list is the accessible mirror of the cabin's objects; the room itself is drawn on the canvas behind it. */
+/* The cabin (title and pause): the list is the accessible mirror of the cabin's objects; the room itself is drawn on the canvas behind it.
+   At the title (.sh-titled) the wordmark and the note sit above the list; in pause only the small "cabin" heading shows. */
+.sh-cabin .sh-name,
+.sh-cabin .sh-horizon,
+.sh-cabin .sh-note {
+  display: none;
+}
+.sh-cabin.sh-titled .sh-name {
+  display: block;
+  font-size: clamp(54px, 8vw, 104px);
+  color: #f7ecd2;
+  letter-spacing: 0.18em;
+  text-shadow: 0 2px 26px rgba(26, 12, 4, 0.8);
+}
+.sh-cabin.sh-titled .sh-horizon {
+  display: block;
+  width: 100%;
+  margin: 14px 0 12px;
+}
+.sh-cabin.sh-titled .sh-note {
+  display: block;
+  margin: 0 0 14px;
+  color: rgba(241, 227, 196, 0.8);
+  text-shadow: 0 1px 8px rgba(26, 12, 4, 0.95);
+}
+.sh-cabin.sh-titled .sh-col h2 {
+  display: none;
+}
 .sh-pause.sh-cabin {
   background: none;
   backdrop-filter: none;

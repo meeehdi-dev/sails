@@ -49,6 +49,8 @@ export interface Params {
   secret: SecretKind | null;
   /** ?debug&cabin: start sailing and open the cabin (pause menu) at once (screenshots). */
   cabin: boolean;
+  /** ?debug&boats=<n>: open the toy-boat picker on boat n (1-based) at the title (screenshots). */
+  boats: number | null;
   /** ?debug&fish=cast|bite: cast at once (bite: a bite is waiting, held until you press). Never saved. */
   fish: 'cast' | 'bite' | null;
   /** ?debug&catch=<species id>: the catch card opens at once for this species (or a random one). Never saved. */
@@ -108,6 +110,7 @@ export function parseParams(search: string): Params {
     cairnFocus: q.has('debug') && q.has('cairnfocus') ? Math.min(1, Math.max(0, num('cairnfocus') ?? 1)) : null,
     secret: q.has('debug') ? (SECRET_KINDS.find((k) => k === q.get('secret')) ?? null) : null,
     cabin: q.has('debug') && (q.has('cabin') || q.has('plantpanel')),
+    boats: q.has('debug') && q.has('boats') ? Math.max(1, Math.floor(num('boats') ?? 1)) - 1 : null,
     fish: q.has('debug') ? (q.get('fish') === 'bite' ? 'bite' : q.get('fish') === 'cast' ? 'cast' : null) : null,
     catchId: q.has('debug') && q.has('catch') ? (q.get('catch') ?? '') : null,
     fishlog: q.has('debug') && (q.has('fishlog') || q.has('fishlogopen')),
