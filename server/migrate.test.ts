@@ -23,6 +23,8 @@ describe('D1 migration', () => {
     const raw = new DatabaseSync(path);
     migrate(raw, 15);
     raw.exec(PROD_ROWS);
+    assert.equal((raw.prepare('SELECT count(*) AS n FROM catches').get() as { n: number }).n, 1);
+    assert.equal((raw.prepare('SELECT count(*) AS n FROM fish_stats').get() as { n: number }).n, 1);
     const stale = new DatabaseSync(path); // a second connection with a statement prepared before the migration
     const stmt = stale.prepare('SELECT id, name FROM players WHERE token_hash = ?');
     assert.equal(stmt.get('t1')?.name, 'ada');
@@ -32,8 +34,6 @@ describe('D1 migration', () => {
     assert.deepEqual({ ...db.playerByToken('t2') }, { id: 'p2', name: 'bo' });
     assert.equal(db.discoveryOf('0,0,1')?.name, 'ada');
     assert.equal(db.cairnCount('c'), 1);
-    assert.equal(db.catchById('f1')?.species, 'cod');
-    assert.equal(db.catchStat('cod')?.firstPlayerId, 'p1');
     db.createPlayer({ id: 'p3', name: 'cy' }, 't3', 3);
     assert.deepEqual({ ...db.playerByToken('t3') }, { id: 'p3', name: 'cy' });
     db.close();
@@ -45,7 +45,8 @@ describe('D1 migration', () => {
     const names = (chk.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(
       (r) => r.name,
     );
-    for (const gone of ['lanterns', 'sky_finds', 'bottles', 'players_new']) assert.ok(!names.includes(gone), gone);
+    for (const gone of ['lanterns', 'sky_finds', 'bottles', 'catches', 'fish_stats', 'players_new'])
+      assert.ok(!names.includes(gone), gone);
     assert.equal((chk.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 17);
     assert.equal(chk.prepare('PRAGMA foreign_key_check').all().length, 0);
     // the previous container's insert (with recovery_hash) still works during a rolling deploy

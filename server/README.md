@@ -42,7 +42,7 @@ Every city island with a dock has one cairn (`:id` is the island id, URL-encoded
 
 ## Removed routes
 
-`/v1/lanterns`, `/v1/bottles`, `/v1/sky`, `/v1/fish` and `/v1/catches` answer a final 410 (old clients drop their queued entries). The `catches` and `fish_stats` tables stay until a separate migration drops them.
+`/v1/lanterns`, `/v1/bottles`, `/v1/sky`, `/v1/fish` and `/v1/catches` answer a final 410 (old clients drop their queued entries). Their tables (`lanterns`, `sky_finds`, `bottles`, `catches`, `fish_stats`) are dropped by migration D1 (user_version 17), so deploy it only after the S0 release that stopped using them is live.
 
 ## Deploy (Coolify)
 

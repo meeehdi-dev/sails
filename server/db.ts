@@ -115,8 +115,8 @@ const MIGRATIONS: string[] = [
     first_at INTEGER
   ) STRICT`,
   'CREATE INDEX catches_player ON catches (player_id, at)',
-  // D1: features removed. DROP TABLE of the lanterns, sky finds and bottles.
-  'DROP TABLE IF EXISTS lanterns; DROP TABLE IF EXISTS sky_finds; DROP TABLE IF EXISTS bottles',
+  // D1: features removed. DROP TABLE of the lanterns, sky finds, bottles, catches and fish stats.
+  'DROP TABLE IF EXISTS lanterns; DROP TABLE IF EXISTS sky_finds; DROP TABLE IF EXISTS bottles; DROP TABLE IF EXISTS catches; DROP TABLE IF EXISTS fish_stats',
   // D1: SQLite cannot DROP COLUMN a UNIQUE column, so rebuild players. The column stays, nullable and not unique, so the
   // previous container (rolling deploy) can still INSERT recovery_hash; old recovery hashes are wiped. Drop it in a later deploy.
   `CREATE TABLE players_new (
