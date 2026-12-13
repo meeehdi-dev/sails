@@ -57,6 +57,10 @@ import {
 import { createCharting, islandById } from './world/charting.ts';
 import { SHORE } from './world/shore.ts';
 import { loadProfile, saveProfile } from './profile.ts';
+import { createOnline } from './net/online.ts';
+import { serverConfig } from './net/client.ts';
+import { createClockFeed, loadOffset } from './net/clocksync.ts';
+import { outbox } from './net/outbox.ts';
 import { createShell } from './ui/shell.ts';
 import { createCabin } from './cabin/cabin.ts';
 import { createGarden } from './plant/garden.ts';
@@ -186,9 +190,12 @@ if (params.dist !== null) input.camDist = params.dist; // ?dist=<m>: orbit dista
 input.orbitYaw = params.camyaw ?? 0; // ?camyaw=<rad>: fixed orbit for screenshots
 const cam = createChaseCamera(r.camera, start.yaw);
 // The hour and moon come from the shared world clock; ?hour / ?moon set a fixed debug offset (S22 adds the server offset).
-const clockOffsetMs = params.festival
+const debugClockMs = params.festival
   ? festivalOffsetMs(Date.now(), params.festival) // ?debug&festival=<theme>: 23:00 on that theme's festival night
   : debugOffsetMs(Date.now(), params.hour, params.moon);
+// The server offset (slewed, stored for offline starts) adds to the debug offset. Fixed ?hour/?moon sessions skip it: they must stay put.
+const clockFeed = createClockFeed(params.hour !== null || params.moon !== null || params.festival ? 0 : loadOffset());
+let clockOffsetMs = debugClockMs + clockFeed.target;
 const world: WorldClock = { worldSec: 0, hour: 0, day: 0, moon: 0, night: false };
 worldClock(Date.now() + clockOffsetMs, world);
 const weather = makeWeather();
@@ -615,6 +622,17 @@ garden.onChange((w) => {
 });
 
 const profile = loadProfile();
+let recoveryNotice = false; // shown once, at the next moment the player is sailing
+const online = createOnline({
+  config: serverConfig(import.meta.env, location.search, location),
+  profile,
+  saveProfile,
+  readProfile: loadProfile,
+  clock: params.hour !== null || params.moon !== null || params.festival ? createClockFeed(0) : clockFeed,
+  outbox,
+  onStatus: (s) => shell.setNetStatus(s),
+  onRegistered: () => (recoveryNotice = true),
+});
 const cabinItems = createCabinItems();
 const shell = createShell({
   items: cabinItems,
@@ -623,7 +641,10 @@ const shell = createShell({
   onNameChange(name) {
     profile.name = name;
     saveProfile(profile);
+    online.nameChanged();
   },
+  getRecovery: () => profile.recovery,
+  onRestore: (code) => online.recover(code),
   hasSave: save.world !== null,
   onEscape: () => map.close(),
   onStart() {
@@ -648,6 +669,7 @@ const shell = createShell({
     });
   },
 });
+shell.setNetStatus(online.status);
 
 // The pause menu is the cabin: its objects are registry items, and the DOM list in the shell mirrors the same registry.
 const cabin = createCabin(
@@ -737,6 +759,10 @@ function frame(now: number): void {
   T += dt;
   // The world stays alive in the pause menus (multiplayer later): only player input is gated. The title pins the boat; the world clock always runs.
   const playing = shell.state === 'playing';
+  if (recoveryNotice && playing) {
+    recoveryNotice = false;
+    shell.announce(null, 'Your sailor is saved', 'A recovery code is waiting in Settings.');
+  }
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
   input.enabled =
@@ -755,6 +781,7 @@ function frame(now: number): void {
       runMusic(music.update(musicT, clock.hour, ambience.quiet, cityAudio.near));
     }
   }
+  clockOffsetMs = debugClockMs + clockFeed.step(dt);
   worldClock(Date.now() + clockOffsetMs, world);
   if (clock.auto) {
     clock.hour = world.hour;

@@ -35,6 +35,15 @@ const DEFAULTS: WsOptions = {
 const reject = (socket: { end(s: string): void }, line: string): void =>
   socket.end(`HTTP/1.1 ${line}\r\nConnection: close\r\n\r\n`);
 
+/** Same-origin handshake: the Origin's host is the host that was asked (the dev proxy rewrites Origin to its target). */
+function sameHost(origin: string, host: string | undefined): boolean {
+  try {
+    return host !== undefined && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 /** `/ws` stub: first-message `auth` (never a URL token, which would leak into logs), answers pings. Features arrive in S24. */
 export function attachWs(server: HttpServer, ctx: Ctx, opts: Partial<WsOptions> = {}): WebSocketServer {
   const o = { ...DEFAULTS, ...opts };
@@ -59,7 +68,8 @@ export function attachWs(server: HttpServer, ctx: Ctx, opts: Partial<WsOptions> 
     socket.on('error', () => {}); // resets before/while upgrading must not crash the process
     const origin = req.headers.origin;
     if (pathOf(req.url) !== '/ws') return reject(socket, '404 Not Found');
-    if (origin !== undefined && !ctx.originAllowed(origin)) return reject(socket, '403 Forbidden');
+    if (origin !== undefined && !ctx.originAllowed(origin) && !sameHost(origin, req.headers.host))
+      return reject(socket, '403 Forbidden');
     const ip = ctx.clientIp(req);
     if (ctx.ipLimit.take(ip, ctx.now()) > 0) return reject(socket, '429 Too Many Requests');
     if (wss.clients.size >= o.maxTotal || (perIp.get(ip) ?? 0) >= o.maxPerIp)
@@ -71,7 +81,7 @@ export function attachWs(server: HttpServer, ctx: Ctx, opts: Partial<WsOptions> 
       const send = (m: ServerMsg): void => ws.send(JSON.stringify(m));
       alive.add(ws);
       ws.on('pong', () => alive.add(ws));
-      const timer = setTimeout(() => ws.close(4401, 'auth timeout'), o.authTimeoutMs);
+      const timer = setTimeout(() => ws.close(4408, 'auth timeout'), o.authTimeoutMs);
       ws.on('close', () => {
         clearTimeout(timer);
         const n = (perIp.get(ip) ?? 1) - 1;

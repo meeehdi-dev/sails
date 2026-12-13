@@ -164,6 +164,20 @@ describe('server', () => {
     assert.equal(await new Promise<number>((r) => c.once('close', r)), 4401);
   });
 
+  it('websocket origin: foreign refused, same-host (dev proxy) and allowed accepted', async () => {
+    fresh();
+    const url = base.replace('http', 'ws') + '/ws';
+    const tryOrigin = (origin: string) =>
+      new Promise<string>((r) => {
+        const w = new WebSocket(url, { headers: { origin } });
+        w.once('open', () => (w.close(), r('open')));
+        w.once('error', () => r('refused'));
+      });
+    assert.equal(await tryOrigin('https://evil.example'), 'refused');
+    assert.equal(await tryOrigin(base), 'open'); // Origin host == Host
+    assert.equal(await tryOrigin('https://sails.example'), 'open');
+  });
+
   it('survives malformed request targets', async () => {
     fresh();
     const raw = (req: string) =>
@@ -221,7 +235,7 @@ describe('websocket limits', () => {
   it('closes sockets that never authenticate', async () => {
     const { url, stop } = await start({ authTimeoutMs: 50 });
     const w = await open(url);
-    assert.equal(await closed(w), 4401);
+    assert.equal(await closed(w), 4408); // distinct from 4401: a timeout is not a bad token
     stop();
   });
 

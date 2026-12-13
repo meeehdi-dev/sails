@@ -619,3 +619,40 @@ body:has(.mp.open) .sh-mute {
 .sh-indoors .sh-credits {
   background: rgba(26, 12, 4, 0.66);
 }
+
+/* Online dot: quiet, top-right, never in the way. */
+.sh-net {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  opacity: 0.55;
+  pointer-events: none;
+  background: var(--mist);
+  transition: background 0.5s ease;
+}
+.sh-net[data-s='online'] {
+  background: #8fd9a8;
+}
+.sh-net[data-s='connecting'] {
+  background: var(--lamp);
+}
+.sh-net[data-s='offline'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--mist);
+}
+.sh-acct {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.sh-code {
+  flex: 1;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  user-select: all;
+  overflow-wrap: anywhere;
+}

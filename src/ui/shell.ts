@@ -45,6 +45,10 @@ export interface ShellOptions {
   initialName: string | null;
   /** A validated, normalized name (first launch or settings). */
   onNameChange(name: string): void;
+  /** The secret recovery code once registered, else null. Read each time settings open. */
+  getRecovery(): string | null;
+  /** Restore an identity from a typed recovery code (resolves with the server's name, or the reason it failed). */
+  onRestore(code: string): Promise<{ ok: true; name: string } | { ok: false; error: string }>;
   hasSave: boolean;
 }
 export interface Shell {
@@ -68,6 +72,8 @@ export interface Shell {
   openCredits(): void;
   /** Top-centre banner, only while playing (dropped otherwise); replaces the current one. Kicker null = name only. */
   announce(kicker: string | null, name: string, sub?: string): void;
+  /** The HUD's online dot. */
+  setNetStatus(s: 'offline' | 'connecting' | 'online'): void;
   destroy(): void;
 }
 
@@ -270,6 +276,14 @@ export function createShell(opts: ShellOptions): Shell {
   };
   // Icon-only toggle in the bottom-left corner (title, playing, paused).
   const muteHud = button('', 'sh-mute', toggleMute, 'sound');
+  // Online dot (quiet, top-right): the label is for screen readers and the tooltip.
+  const netDot = el('span', 'sh-net');
+  netDot.setAttribute('role', 'img'); // no tooltip: the dot ignores the pointer so it never blocks the scene
+  const setNetStatus = (s: 'offline' | 'connecting' | 'online'): void => {
+    netDot.dataset.s = s;
+    netDot.setAttribute('aria-label', s);
+  };
+  setNetStatus('offline');
   // The cabin menu as a list: one button per registry item, in registry order (keyboard and screen readers use this).
   pause.classList.add('sh-cabin');
   const menu = el('ul', 'sh-menu');
@@ -389,6 +403,78 @@ export function createShell(opts: ShellOptions): Shell {
   });
   nameField.append(settingsNameLabel, settingsName);
 
+  // Recovery code (secret, copyable) and restore-from-code.
+  const acct = el('div', 'sh-acct');
+  const recField = el('div', 'sh-field');
+  const recLabel = el('span', 't', 'Recovery code');
+  recLabel.id = 'sh-rec-label';
+  const recCode = el('code', 'sh-code');
+  recCode.id = 'sh-rec';
+  recCode.setAttribute('aria-labelledby', 'sh-rec-label');
+  let recShown = false;
+  const recReveal = button('Reveal', 'quiet', () => {
+    recShown = !recShown;
+    renderAccount();
+  });
+  const recCopy = button('Copy', 'quiet', () => {
+    const v = opts.getRecovery();
+    if (!v) return;
+    navigator.clipboard?.writeText(v).then(
+      () => (recStatus.textContent = 'Copied.'),
+      () => (recStatus.textContent = 'Could not copy; select the code and copy it by hand.'),
+    );
+  });
+  recCopy.setAttribute('aria-label', 'Copy recovery code');
+  recField.append(recLabel, recCode, recReveal, recCopy);
+  const recStatus = el('p', 'sh-help');
+  recStatus.setAttribute('role', 'status');
+  const recWarn = el(
+    'p',
+    'sh-help',
+    'Keep this code secret: anyone with it can take over your sailor. It restores your name on another browser.',
+  );
+  const restoreField = el('div', 'sh-field');
+  const restoreIn = nameBox('sh-restore');
+  restoreIn.maxLength = 40;
+  restoreIn.placeholder = 'XXXXX-XXXXX-XXXXX-XXXXX';
+  restoreIn.setAttribute('aria-describedby', 'sh-restore-msg');
+  const restoreLabel = el('label', 't', 'Restore from code');
+  restoreLabel.htmlFor = 'sh-restore';
+  const restoreMsg = el('p', 'sh-help');
+  restoreMsg.id = 'sh-restore-msg';
+  restoreMsg.setAttribute('role', 'status');
+  const doRestore = (): void => {
+    if (!restoreIn.value.trim()) return;
+    restoreBtn.disabled = true;
+    restoreMsg.textContent = 'Restoring…';
+    void opts.onRestore(restoreIn.value).then((r) => {
+      restoreBtn.disabled = false;
+      restoreMsg.textContent = r.ok ? `Welcome back, ${r.name}.` : r.error;
+      if (!r.ok) return;
+      restoreIn.value = '';
+      settingsName.value = playerName = r.name;
+      renderAccount();
+    });
+  };
+  const restoreBtn = button('Restore', 'quiet', doRestore);
+  restoreIn.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    doRestore();
+  });
+  restoreField.append(restoreLabel, restoreIn, restoreBtn);
+  acct.append(recField, recStatus, recWarn, restoreField, restoreMsg);
+  function renderAccount(): void {
+    const v = opts.getRecovery();
+    if (!v) recShown = false;
+    recCode.textContent = !v ? 'appears once you are online' : recShown ? v : '•••••-•••••-•••••-•••••';
+    setLabel(recReveal, recShown ? 'Hide' : 'Reveal');
+    recReveal.disabled = recCopy.disabled = !v;
+    recReveal.setAttribute('aria-pressed', String(recShown));
+    recStatus.textContent = '';
+    recWarn.hidden = !v;
+  }
+
   const hintsField = el('div', 'sh-field');
   const hintsLabel = el('label', 't', 'Control hints');
   hintsLabel.htmlFor = 'sh-hints';
@@ -435,6 +521,7 @@ export function createShell(opts: ShellOptions): Shell {
     }),
     nameField,
     settingsNameErr,
+    acct,
   );
   const backBtn = button('Back', 'quiet', () => closeSettings(), 'back');
   scol.appendChild(backBtn);
@@ -445,10 +532,12 @@ export function createShell(opts: ShellOptions): Shell {
   function openSettings(from: 'title' | 'paused'): void {
     if (state !== from) return;
     settingsFrom = from;
+    renderAccount();
     go('settings');
   }
   function closeSettings(): void {
     if (state !== 'settings') return;
+    recShown = false;
     settingsName.value = playerName ?? '';
     settingsNameErr.textContent = '';
     settingsName.removeAttribute('aria-invalid');
@@ -511,7 +600,7 @@ export function createShell(opts: ShellOptions): Shell {
     bName = el('p', 'sh-banner-name'),
     bSub = el('p', 'sh-banner-sub');
   banner.append(bKicker, bName, bSub);
-  root.append(hints, banner, muteHud);
+  root.append(hints, banner, muteHud, netDot);
   document.body.appendChild(root);
 
   function hideBanner(): void {
@@ -680,6 +769,7 @@ export function createShell(opts: ShellOptions): Shell {
       );
     },
     announce,
+    setNetStatus,
     destroy() {
       removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', onVis);
