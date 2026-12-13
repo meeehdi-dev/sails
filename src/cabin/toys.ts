@@ -30,7 +30,7 @@ export interface Toys {
   readonly picking: boolean;
   /** Eased 0..1 amount of the line-up (drives the camera). */
   readonly k: number;
-  update(dt: number, T: number, reduced: boolean): void;
+  update(dt: number, reduced: boolean): void;
   /** Index of the toy under the ray (camera already set), or -1. */
   pick(ray: Raycaster): number;
   dispose(): void;
@@ -122,7 +122,7 @@ export function createToys(kit: Kit, deskY: number): Toys {
     get k() {
       return k;
     },
-    update(dt, T, reduced) {
+    update(dt, reduced) {
       const target = want === null ? 0 : 1;
       k = reduced ? target : k + Math.sign(target - k) * Math.min(Math.abs(target - k), dt / 0.55);
       const to = want ?? cur;
@@ -138,12 +138,7 @@ export function createToys(kit: Kit, deskY: number): Toys {
           sc = vis * (1 + (FOCUS_SCALE - 1) * focus * k);
         place(i, sc > 0.02);
         t.scale.setScalar(Math.max(sc, 0.001));
-        t.position.set(
-          TOY_AT.x + (i - scroll) * SPACING * (0.35 + 0.65 * ek),
-          deskY + (reduced ? 0 : Math.sin(T * 1.3 + i * 1.7) * 0.004 * (0.4 + focus)),
-          TOY_AT.z + 0.1 * focus * k,
-        );
-        t.rotation.z = reduced ? 0 : Math.sin(T * 1.1 + i * 2.1) * 0.025 * (0.3 + focus);
+        t.position.set(TOY_AT.x + (i - scroll) * SPACING * (0.35 + 0.65 * ek), deskY, TOY_AT.z + 0.1 * focus * k);
       }
     },
     pick(ray) {

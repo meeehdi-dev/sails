@@ -176,13 +176,11 @@
     "thunder/574387": { "name": "thunder-3", "kind": "oneshot" },
     "thunder/396995": { "name": "thunder-4", "kind": "oneshot" },
     "drip/154905": { "name": "drip", "kind": "oneshot" },
-    "foghorn/507471": { "name": "foghorn", "kind": "oneshot" },
     "bottle_clink/135039": { "name": "clink", "kind": "oneshot" },
     "cork_pop/335358": { "name": "cork-pop", "kind": "oneshot" },
     "stamp/362624": { "name": "stamp", "kind": "oneshot" },
     "page_turn/442858": { "name": "page-turn", "kind": "oneshot" },
     "fireworks/434225": { "name": "fireworks", "kind": "oneshot" },
-    "bonfire/563766": { "name": "bonfire", "kind": "spatial" },
-    "boat_horn/346108": { "name": "boat-horn", "kind": "oneshot" }
+    "bonfire/563766": { "name": "bonfire", "kind": "spatial" }
   }
 }

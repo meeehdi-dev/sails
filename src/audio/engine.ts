@@ -5,7 +5,7 @@
  * - `unlock()`: call from the start click/keypress (user gesture). Idempotent; creates + resumes the context.
  * - `update(state, dt)`: every frame, after the sim step. No-op until unlocked. Allocation-free.
  * - `setListener(...)`: every frame, from the camera (position, forward, up).
- * - `setPaused(p)`: pause menu. The world stays alive: ambience/sfx are muffled and quieter, music fades out (and back in on resume).
+ * - `setPaused(p)`: the cabin (title + pause menu). The world stays alive: ambience/sfx are muffled and quieter; the music crossfades to a small band-limited radio on the right of the room (and back on resume).
  * - `setVolumes({master, ambience, sfx, music})`: 0..1 each, from settings, whenever they change (also fine before unlock).
  * - Music: `playMusic(url, fadeIn)` / `fadeOutMusic(sec)` / `onMusicEnded(cb)` (cb fires on end or error). No-op before unlock.
  */
@@ -68,15 +68,15 @@ const TC = 0.05;
 const MUFFLE_HZ = 900,
   MUFFLE_GAIN = 0.6,
   OPEN_HZ = 20000,
-  PAUSE_FADE = 1.5,
-  RESUME_FADE = 2.5;
+  RADIO_TC = 0.45, // crossfade time constant between the open music and the radio
+  RADIO_GAIN = 0.4,
+  RADIO_PAN = 0.4; // slightly right: that is where the radio sits on the desk
 
 export function createAudio(): AudioEngine {
   let ctx: AudioContext | null = null;
   let master: GainNode, ambience: GainNode, sfx: GainNode, music: GainNode;
-  let muffle: BiquadFilterNode, muffleGain: GainNode, musicPause: GainNode;
-  let paused = false,
-    pauseTimer = 0;
+  let muffle: BiquadFilterNode, muffleGain: GainNode, musicPause: GainNode, radioGain: GainNode;
+  let paused = false;
   let musicEl: HTMLAudioElement | null = null,
     musicFade: GainNode | null = null;
   let musicCb: () => void = () => {};
@@ -118,13 +118,34 @@ export function createAudio(): AudioEngine {
     muffleGain = c.createGain();
     muffleGain.gain.value = paused ? MUFFLE_GAIN : 1;
     musicPause = c.createGain();
-    musicPause.gain.value = paused ? 0 : 1;
+    musicPause.gain.value = paused ? 0 : 1; // the open (dry) music
     ambience.connect(muffle);
     sfx.connect(muffle);
     muffle.connect(muffleGain);
     muffleGain.connect(master);
     music.connect(musicPause);
     musicPause.connect(master);
+    // the cabin radio: lows cut below ~300 Hz, a small nasal bump, soft highs above ~4 kHz, quieter, panned right
+    const hp = c.createBiquadFilter(),
+      mid = c.createBiquadFilter(),
+      lp = c.createBiquadFilter(),
+      pan = c.createStereoPanner();
+    hp.type = 'highpass';
+    hp.frequency.value = 300;
+    mid.type = 'peaking';
+    mid.frequency.value = 1500;
+    mid.gain.value = 3;
+    lp.type = 'lowpass';
+    lp.frequency.value = 4000;
+    pan.pan.value = RADIO_PAN;
+    radioGain = c.createGain();
+    radioGain.gain.value = paused ? RADIO_GAIN : 0;
+    music.connect(hp);
+    hp.connect(mid);
+    mid.connect(lp);
+    lp.connect(radioGain);
+    radioGain.connect(pan);
+    pan.connect(master);
     master.connect(comp);
     comp.connect(c.destination);
     ctx = c;
@@ -186,19 +207,13 @@ export function createAudio(): AudioEngine {
     setPaused(p) {
       paused = p;
       if (!ctx) return;
-      const t = ctx.currentTime,
-        g = musicPause.gain;
+      const t = ctx.currentTime;
       muffle.frequency.cancelScheduledValues(t);
       muffle.frequency.setTargetAtTime(p ? MUFFLE_HZ : OPEN_HZ, t, 0.3);
       muffleGain.gain.cancelScheduledValues(t);
       muffleGain.gain.setTargetAtTime(p ? MUFFLE_GAIN : 1, t, 0.3);
-      g.cancelScheduledValues(t);
-      g.setValueAtTime(g.value, t);
-      g.linearRampToValueAtTime(p ? 0 : 1, t + (p ? PAUSE_FADE : RESUME_FADE));
-      clearTimeout(pauseTimer);
-      // once silent, hold the track where it is so resume picks it up mid-phrase
-      if (p) pauseTimer = window.setTimeout(() => musicEl?.pause(), PAUSE_FADE * 1000 + 100);
-      else if (musicEl && musicLive && musicEl.paused && !musicEl.ended) musicEl.play().catch(() => {});
+      musicPause.gain.setTargetAtTime(p ? 0 : 1, t, RADIO_TC);
+      radioGain.gain.setTargetAtTime(p ? RADIO_GAIN : 0, t, RADIO_TC);
     },
     setVolumes(v) {
       vols = v;
@@ -237,7 +252,6 @@ export function createAudio(): AudioEngine {
       g.cancelScheduledValues(t);
       g.setValueAtTime(0, t);
       g.linearRampToValueAtTime(1, t + Math.max(0.01, fadeIn));
-      if (paused) return; // setPaused(false) starts it
       el.play().catch(() => musicEnded()); // autoplay block / bad file: report as ended so the director reschedules
     },
     fadeOutMusic(sec) {

@@ -82,8 +82,6 @@ export interface RemotesOpts {
   camera: PerspectiveCamera;
   /** Sea height at world (x, z) and sim time t. */
   height(x: number, z: number, t: number): number;
-  /** A horn at a local-space position. */
-  horn(x: number, y: number, z: number): void;
   /** Anchored alongside someone. */
   anchored(name: string): void;
 }
@@ -111,7 +109,7 @@ export interface Remotes {
   update(f: Frame): void;
   /** The closest remote boat as of the last update. */
   readonly nearest: Nearest;
-  /** Local effect of your own gesture (horn sound, bubble, flash). */
+  /** Local effect of your own gesture (bubble, flash). */
   selfGesture(kind: GestureKind, nowMs: number): void;
   /** Your lamp override while flashing: 1 on, 0 off, -1 not flashing. */
   selfFlash(nowMs: number): number;
@@ -130,10 +128,7 @@ export function createRemotes(o: RemotesOpts): Remotes {
   const byDist = (a: Remote, b: Remote): number => a.dist - b.dist;
   let rankAt = 0;
   let selfFlashAt = -1e9,
-    selfBubbleAt = -1e9,
-    ox = 0,
-    oz = 0,
-    selfY = 0;
+    selfBubbleAt = -1e9;
   const selfBubble = label('pl-bubble');
 
   function make(id: string, name: string): Remote {
@@ -231,20 +226,15 @@ export function createRemotes(o: RemotesOpts): Remotes {
         if (r) r.leaving = true;
       } else if (m.t === 'gesture') {
         const r = all.get(m.from);
-        if (!r || r.leaving) return;
+        if (!r || r.leaving || m.kind === 'horn') return; // old clients may still send horns: ignored
         if (m.kind === 'flash') r.flashAt = nowMs;
-        else if (m.kind === 'horn') {
-          if (r.boat) o.horn(r.pose.x - ox, r.boat.group.position.y, r.pose.z - oz);
-        } else {
+        else {
           r.bubbleAt = nowMs;
           r.bubble.node.textContent = ICON[m.kind] ?? '';
         }
       }
     },
     update(f) {
-      ox = f.ox;
-      oz = f.oz;
-      selfY = f.y;
       me.x = f.x;
       me.z = f.z;
       // rank: which ones get a boat
@@ -337,7 +327,6 @@ export function createRemotes(o: RemotesOpts): Remotes {
     },
     selfGesture(kind, nowMs) {
       if (kind === 'flash') selfFlashAt = nowMs;
-      else if (kind === 'horn') o.horn(me.x - ox, selfY, me.z - oz);
       else {
         selfBubbleAt = nowMs;
         selfBubble.node.textContent = ICON[kind] ?? '';

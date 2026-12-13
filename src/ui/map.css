@@ -155,3 +155,7 @@ body:has(.mp.open) .sh-hints {
 .mp-l-secret svg {
   color: var(--lamp);
 }
+/* Opened from the cabin: the cabin list steps aside while the full map is up. */
+body:has(.mp.open) .sh-cabin .sh-col {
+  visibility: hidden;
+}

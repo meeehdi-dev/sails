@@ -352,19 +352,6 @@
   },
   {
     "kind": "sound",
-    "id": "boat_horn/346108",
-    "category": "boat_horn",
-    "title": "Boat Horn",
-    "author": "PearceWilsonKing",
-    "license": "CC0 1.0",
-    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "sourceUrl": "https://freesound.org/people/PearceWilsonKing/sounds/346108/",
-    "nc": false,
-    "modified": "trimmed, mono, loudness-normalized, converted to AAC (.m4a)",
-    "files": ["audio/sfx/boat-horn.m4a"]
-  },
-  {
-    "kind": "sound",
     "id": "whale/706246",
     "category": "whale",
     "title": "CD_LUMIERE_006FX_Whale_1.wav",
@@ -484,19 +471,6 @@
     "nc": false,
     "modified": "45 s mono crossfaded loop, loudness-normalized, converted to AAC (.m4a)",
     "files": ["audio/town/chatter-822917.m4a"]
-  },
-  {
-    "kind": "sound",
-    "id": "foghorn/507471",
-    "category": "foghorn",
-    "title": "Long Distant Foghorn.aiff",
-    "author": "Danjocross",
-    "license": "CC0 1.0",
-    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "sourceUrl": "https://freesound.org/people/Danjocross/sounds/507471/",
-    "nc": false,
-    "modified": "trimmed, mono, loudness-normalized, converted to AAC (.m4a)",
-    "files": ["audio/sfx/foghorn.m4a"]
   },
   {
     "kind": "sound",

@@ -23,6 +23,7 @@ const SPEED_MAX = 15;
 export const GESTURE_BURST = 3,
   GESTURE_PER_SEC = 0.25;
 
+/** 'horn' is retired: still accepted (and relayed) so old clients keep working, but never sent or played. */
 export const GESTURE_KINDS = ['horn', 'wave', 'flash', 'anchor'] as const;
 export type GestureKind = (typeof GESTURE_KINDS)[number];
 const isGesture = (v: unknown): v is GestureKind => GESTURE_KINDS.includes(v as GestureKind);

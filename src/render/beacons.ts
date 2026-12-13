@@ -16,11 +16,13 @@ import {
   DoubleSide,
   Group,
   Mesh,
+  SphereGeometry,
   ShaderMaterial,
   Vector3,
   type Scene,
 } from 'three';
 import { addOutlined, markShadow, toonMat } from './toon.ts';
+import { waveHeight } from '../ocean/waves.ts';
 import { MASK_LAYER } from '../boat/model.ts';
 import { G } from '../uniforms.ts';
 import { cityById } from '../world/atlas.ts';
@@ -49,8 +51,7 @@ const FAR_POOL = 24,
   COLLECT_R = LIGHT_RANGE_MAX + CELL / 2,
   TOWER_R = 700,
   DIM_R = 650,
-  BEAM_LEN = 700,
-  BEAM_TILT = -0.012; // a degree down
+  BEAM_LEN = 700;
 
 /** Extinction multiplier of every additive light sprite (here and in festive.ts): T = exp(-d * uFogDens * value). Set per frame. */
 export const lightFogK = { value: 0.12 };
@@ -160,11 +161,19 @@ const BANDS = 5,
 
 export interface Beacons {
   /** Call every frame (after the floating origin moved). `night` 0..1 (lampFade), `mist` 0..1. */
-  update(dt: number, x: number, z: number, worldSec: number, night: number, mist: number, ox: number, oz: number): void;
+  update(
+    dt: number,
+    x: number,
+    z: number,
+    worldSec: number,
+    night: number,
+    mist: number,
+    ox: number,
+    oz: number,
+    waveT: number,
+  ): void;
   /** Change the seed (rebuilds on the next update). */
   setSeed(seed: number): void;
-  /** Nearest lighthouse in range as of the last update (local coords), for the foghorn; `beacon` null when none. */
-  readonly horn: { beacon: Beacon | null; x: number; z: number; dist: number };
   dispose(): void;
 }
 
@@ -283,14 +292,43 @@ export function createBeacons(
     kind: 0 | 1 | 2;
     seed: number;
     live: boolean;
+    /** Small cel model under the lamp: a buoy at sea, a stone cairn on land. */
+    model: Group;
+    buoy: Group;
+    cairn: Group;
   }
   const dim: DimSlot[] = [];
-  for (let i = 0; i < DIM_POOL; i++) dim.push({ ...makeGlow(7), x: 0, y: 0, z: 0, kind: 0, seed: 0, live: false });
+  const red = toonMat(0xc8483c),
+    pale = toonMat(0xf1ebdd),
+    stone = toonMat(0x8a877f),
+    stone2 = toonMat(0x6f6d68),
+    shared = [red, pale, stone, stone2];
+  const bodyGeo = new CylinderGeometry(0.35, 0.6, 0.9, 8).translate(0, 0.15, 0),
+    topGeo = new CylinderGeometry(0.08, 0.35, 0.8, 8).translate(0, 1, 0),
+    mastGeo = new CylinderGeometry(0.04, 0.04, 0.7, 5).translate(0, 1.75, 0),
+    st1 = new SphereGeometry(0.5, 7, 5).scale(1, 0.6, 1).translate(0, 0.15, 0),
+    st2 = new SphereGeometry(0.34, 7, 5).scale(1, 0.65, 1).translate(0.05, 0.62, 0),
+    st3 = new SphereGeometry(0.22, 6, 5).scale(1, 0.7, 1).translate(-0.03, 0.98, 0.02);
+  for (let i = 0; i < DIM_POOL; i++) {
+    const buoy = new Group(),
+      cairn = new Group(),
+      model = new Group();
+    addOutlined(buoy, bodyGeo, red, 0.05);
+    addOutlined(buoy, topGeo, pale, 0.05);
+    addOutlined(buoy, mastGeo, pale, 0.03);
+    addOutlined(cairn, st1, stone, 0.05);
+    addOutlined(cairn, st2, stone2, 0.05);
+    addOutlined(cairn, st3, stone, 0.04);
+    model.add(buoy, cairn);
+    markShadow(model);
+    model.visible = false;
+    root.add(model);
+    dim.push({ ...makeGlow(7), x: 0, y: 0, z: 0, kind: 0, seed: 0, live: false, model, buoy, cairn });
+  }
 
   // ---- rebuild on cell change
   const found: IslandData[] = [],
     scratch: Beacon[] = [];
-  const horn = { beacon: null as Beacon | null, x: 0, z: 0, dist: 0 };
   let cellX = NaN,
     cellZ = NaN,
     dirty = true;
@@ -325,13 +363,11 @@ export function createBeacons(
         a = d.rockAng + (cairn ? 0 : Math.PI * 0.5);
       s.x = d.x + Math.cos(a) * R * (cairn ? 0.62 : 1.32);
       s.z = d.z + Math.sin(a) * R * (cairn ? 0.62 : 1.32);
-      s.y = cairn ? Math.max(SAND_TOP * 0.5, groundY(d.x, d.z, d.r, s.x, s.z)) + 1.3 : 0.9;
+      s.y = cairn ? Math.max(SAND_TOP * 0.5, groundY(d.x, d.z, d.r, s.x, s.z)) : 0; // model base: the ground / the sea
       s.kind = cairn ? 0 : h < 0.3 ? 1 : 2;
       s.seed = h * 100;
       s.live = true;
-      if (cairn) s.col.setRGB(1, 0.72, 0.38);
-      else if (s.kind === 1) s.col.setRGB(1, 0.3, 0.22);
-      else s.col.setRGB(0.35, 1, 0.55);
+      s.col.setRGB(1, 0.8, 0.5); // warm white, never coloured: a pink dot over open water reads as a ghost
     }
     for (; n < DIM_POOL; n++) dim[n]!.live = false;
   }
@@ -360,12 +396,11 @@ export function createBeacons(
   }
 
   return {
-    horn,
     setSeed(s) {
       seed = s;
       dirty = true;
     },
-    update(_dt, x, z, worldSec, night, mist, ox, oz) {
+    update(_dt, x, z, worldSec, night, mist, ox, oz, waveT) {
       const cx = Math.floor(x / CELL),
         cz = Math.floor(z / CELL);
       if (dirty || cx !== cellX || cz !== cellZ) {
@@ -379,8 +414,6 @@ export function createBeacons(
         beamBoost = 0.2 + 0.5 * mist;
       // by day the sky is bright and lights wash out (more extinction); mist thickens the air on top of G.uFogDens
       lightFogK.value = lightFogFor(night, mist);
-      horn.beacon = null;
-      horn.dist = LIGHT_RANGE_MAX;
       for (let i = 0; i < FAR_POOL; i++) {
         const s = far[i]!,
           b = s.beacon;
@@ -391,12 +424,6 @@ export function createBeacons(
         s.beam.visible = false;
         if (s.tower >= 0 && (!live || dist > TOWER_R * 1.1)) release(s);
         if (!live || !b) continue;
-        if (dist < horn.dist) {
-          horn.dist = dist;
-          horn.beacon = b;
-          horn.x = b.x - ox;
-          horn.z = b.z - oz;
-        }
         // the beam points at you: a flash. Close in the lantern room stays faintly lit and the beam shows from the side.
         const t = hold ? heldTime(b, x, z, hold) : worldSec,
           near = 1 - smooth(150, 450, dist),
@@ -411,7 +438,7 @@ export function createBeacons(
         s.beamA.value = bA;
         if (bA > 0.01) {
           const ang = beamAzimuth(b, t);
-          s.dir.set(Math.cos(ang), BEAM_TILT, Math.sin(ang));
+          s.dir.set(Math.cos(ang), 0, Math.sin(ang)); // dead level from the lantern: it passes over a boat at sea
           s.beam.visible = true;
         }
         if (s.tower < 0 && dist < TOWER_R) claim(s, i);
@@ -426,9 +453,15 @@ export function createBeacons(
       for (let i = 0; i < DIM_POOL; i++) {
         const s = dim[i]!;
         const dist = s.live ? Math.hypot(s.x - x, s.z - z) : Infinity;
-        s.glow.visible = dist < DIM_R;
+        s.glow.visible = s.model.visible = dist < DIM_R;
         if (!s.glow.visible) continue;
-        s.pos.set(s.x - ox, s.y, s.z - oz);
+        const sea = s.kind !== 0,
+          h = sea ? waveHeight(s.x, s.z, waveT) : s.y;
+        s.buoy.visible = sea;
+        s.cairn.visible = !sea;
+        s.model.position.set(s.x - ox, h, s.z - oz);
+        s.model.rotation.set(sea ? 0.08 * Math.sin(worldSec * 0.9 + s.seed) : 0, s.seed, 0);
+        s.pos.set(s.x - ox, h + (sea ? 2.15 : 1.25), s.z - oz);
         // cairns flicker gently; buoys pulse slowly
         const f =
           s.kind === 0
@@ -448,6 +481,14 @@ export function createBeacons(
         (s.beam.material as ShaderMaterial).dispose();
       }
       for (const s of dim) (s.glow.material as ShaderMaterial).dispose();
+      for (const g of [bodyGeo, topGeo, mastGeo, st1, st2, st3]) g.dispose();
+      for (const s of dim)
+        s.model.traverse((o) => {
+          if (!(o instanceof Mesh)) return;
+          (o.geometry as BufferGeometry).dispose();
+          if (!shared.includes(o.material as ShaderMaterial)) (o.material as ShaderMaterial).dispose(); // per-mesh outlines
+        });
+      for (const m of shared) m.dispose();
       for (const t of towers) {
         t.group.traverse((o) => {
           if (!(o instanceof Mesh)) return;

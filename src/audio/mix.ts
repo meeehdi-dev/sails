@@ -305,14 +305,3 @@ export const thunderDelay = (az: number): number => 4 + 7 * (0.5 + 0.5 * Math.si
 
 /** 1 with the camera next to the boat (the sail), smoothly 0 from 12 m away. */
 export const sailNear = (dist: number): number => 1 - smooth(3, 12, dist);
-
-/** Foghorn: heard in mist from lighthouses within this range (m), never louder than HORN_GAIN. */
-export const HORN_RANGE = 1800,
-  HORN_GAIN = 0.3;
-/** One steady blast every 80-120 s ("occasional"), the period seeded from the lantern's turn time (10-20 s). */
-export const hornPeriod = (lightPeriod: number): number => 40 + lightPeriod * 4;
-/** True when the blast at cycle position 0 starts in (prev, now]: `prev > now` means the cycle wrapped (at most one wrap per call, frame dt << period). */
-export const hornDue = (prev: number, now: number): boolean => prev > now;
-/** 0 in clear air; 1 in thick mist next to the lighthouse, falling to 0 at HORN_RANGE (only slightly dimmer than the mist is thick). */
-export const hornLevel = (mist: number, dist: number): number =>
-  clamp(mist, 0, 1) * (1 - smooth(300, HORN_RANGE, dist));

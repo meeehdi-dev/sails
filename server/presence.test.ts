@@ -148,7 +148,7 @@ describe('presence', () => {
     a.send(pos(0, 0));
     b.send(pos(10, 0));
     await sleep(100);
-    b.send({ t: 'gesture', kind: 'horn' });
+    b.send({ t: 'gesture', kind: 'wave' });
     await sleep(100);
     assert.equal(a.got.filter((m) => m.t === 'snap' || m.t === 'gesture').length, 0);
     a.send({ t: 'ping', n: 7 });
@@ -164,7 +164,8 @@ describe('presence', () => {
     b.send(pos(20, 0));
     far.send(pos(5000, 0));
     await sleep(60);
-    for (let i = 0; i < 6; i++) a.send({ t: 'gesture', kind: 'horn' });
+    // the first is the retired 'horn': old clients still send it and it is relayed like any gesture
+    for (let i = 0; i < 6; i++) a.send({ t: 'gesture', kind: i === 0 ? 'horn' : 'wave' });
     await until(() => b.got.some((m) => m.t === 'gesture'));
     await sleep(80);
     const rec = b.got.filter((m) => m.t === 'gesture');

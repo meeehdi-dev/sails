@@ -278,10 +278,10 @@ function begin(): void {
   autosave.start();
   startMusic();
 }
-// Music begins only once sailing has started AND audio is unlocked (else the director would wait for a track that never plays).
+// Music begins once audio is unlocked (at the title it plays through the cabin radio; else the director would wait for a track that never plays).
 let musicStarted = false;
 function startMusic(): void {
-  if (musicStarted || !started || audio.graph()?.ctx.state !== 'running') return;
+  if (musicStarted || audio.graph()?.ctx.state !== 'running') return;
   musicStarted = true;
   musicT = 0;
   musicNext = 1;
@@ -294,7 +294,6 @@ const unlock = (): void => {
       ambience.start();
       weatherAudio.start();
       startMusic();
-      loadHorn();
       if (audio.graph()?.ctx.state === 'running') removeGestures();
     })
     .catch(() => {});
@@ -559,21 +558,10 @@ const online = createOnline({
   onStatus: (s) => shell.setNetStatus(s),
 });
 // Live presence (S24): other players' boats, their gestures, and ours.
-let hornBuf: AudioBuffer | null = null;
-const loadHorn = (): void =>
-  void audio
-    .loadBuffer(catalog.audio['boat-horn']!.url)
-    .then((b) => void (hornBuf = b))
-    .catch(() => {});
-const playHorn = (x: number, y: number, z: number): void => {
-  if (hornBuf) audio.playOneShot(hornBuf, { x, y, z, gain: 0.9 });
-  else if (audio.graph()) loadHorn();
-};
 const remotes = createRemotes({
   scene: r.scene,
   camera: r.camera,
   height: waveHeight,
-  horn: playHorn,
   anchored: (name) => queueBanner(null, `Anchored alongside ${name}`),
 });
 online.subscribe((m) => {
@@ -612,6 +600,7 @@ const shell = createShell({
   },
   hasSave: save.world !== null,
   onEscape: () => map.close(),
+  isOverlayOpen: () => map.isOpen,
   onStart() {
     unlock();
     begin();
@@ -640,6 +629,8 @@ const shell = createShell({
 shell.setNetStatus(online.status);
 
 // The pause menu is the cabin: its objects are registry items, and the DOM list in the shell mirrors the same registry.
+let cabinMap = false,
+  cabinMapSeen = false; // the map overlay over the cabin (it needs `playing` to draw)
 const cabin = createCabin(
   r,
   cabinItems,
@@ -649,7 +640,7 @@ const cabin = createCabin(
     boatPick: (i) => shell.pickBoat(i),
     stampbook: () => stampbook.open(),
     chart: () => {
-      shell.leaveCabin();
+      cabinMap = true; // the map opens over the cabin; closing it returns to the cabin list
       map.open();
     },
     settings: () => shell.openSettings(),
@@ -725,7 +716,7 @@ function frame(now: number): void {
   const live = !title;
   input.enabled = playing && !cairns.focused && !stampbook.isOpen && !letter.isOpen;
   input.cameraEnabled = playing && !cairns.focused; // the title is the cabin: no orbit
-  if (playing && musicStarted) {
+  if ((playing || shell.inCabin) && musicStarted) {
     musicT += dt;
     if (musicT >= musicNext) {
       musicNext = musicT + 1;
@@ -905,7 +896,7 @@ function frame(now: number): void {
   sky.update(clock.hour, clock.moon, weather);
   model.updateLamp(flash >= 0 ? flash === 1 : input.lampOn, T, sky.env.lampFade);
   islands.setNight(sky.env.lampFade);
-  beacons.update(dt, boat.x, boat.z, world.worldSec, sky.env.lampFade, weather.mist, ox, oz);
+  beacons.update(dt, boat.x, boat.z, world.worldSec, sky.env.lampFade, weather.mist, ox, oz, T);
   festive.update(
     dt,
     boat.x,
@@ -992,7 +983,6 @@ function frame(now: number): void {
     cp.z,
     boat.x - ox,
     boat.z - oz,
-    beacons.horn,
     cabin.roof,
   );
   r.camera.getWorldDirection(fwd);
@@ -1001,7 +991,11 @@ function frame(now: number): void {
   r.setShadowFocus(boat.x - ox, boat.z - oz, ox, oz);
   r.render(ocean.mesh);
   ui.update(dt, boat.speed, seed, boat.x, boat.z, weather);
-  map.update(playing, boat.x, boat.z, boat.yaw, boat.speed);
+  if (cabinMap) {
+    if (map.isOpen) cabinMapSeen = true;
+    else if (cabinMapSeen) cabinMap = cabinMapSeen = false;
+  }
+  map.update(playing || cabinMap, boat.x, boat.z, boat.yaw, boat.speed);
 }
 
 frame(performance.now()); // first frame before the loading screen goes away

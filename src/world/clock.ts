@@ -3,8 +3,11 @@
 export const WORLD_EPOCH_MS = Date.UTC(2026, 0, 1);
 /** Real seconds per in-game day (24 real minutes). */
 export const DAY_REAL_S = 1440;
-/** The moon cycles through its phases every 8 in-game days (3.2 real hours). */
-export const LUNAR_DAYS = 8;
+/**
+ * The moon cycles through its phases every 30 in-game days (12 real hours), close to the real 29.5-day month.
+ * NOTE: this was 8 before, so changing it shifts the moon phase (and the festival nights) for every player: the clock is shared.
+ */
+export const LUNAR_DAYS = 30;
 
 export interface WorldClock {
   /** Seconds since WORLD_EPOCH_MS. */

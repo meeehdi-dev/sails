@@ -634,6 +634,7 @@ body:has(.mp.open) .sh-mute {
   gap: 2px;
 }
 .sh-menu .sh-btn {
+  padding-left: 18px;
   font-size: 19px;
   color: #f1e3c4;
   text-shadow: 0 1px 8px rgba(26, 12, 4, 0.95);

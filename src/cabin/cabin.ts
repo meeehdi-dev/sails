@@ -12,6 +12,7 @@ import {
   CylinderGeometry,
   IcosahedronGeometry,
   Box3,
+  Euler,
   Group,
   MathUtils,
   Mesh,
@@ -89,6 +90,8 @@ const _p = new Vector3(),
   _ndc = new Vector2(),
   _c = new Vector3();
 const _pose = new Object3D();
+const _e = new Euler();
+const SWAY_PIVOT = new Vector3(0, -0.2, ROOM.back);
 
 export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, garden: Garden, instant = false): Cabin {
   const kit: Kit = createKit();
@@ -183,7 +186,13 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
       put(root, box(2 * W, 0.16, 0.2), mats.beam, 0, ROOM.ceil - 0.08, z, 0, 0, 0, 0.006);
     // baseboard and a rail along the wall: the two lines that make the planks read as a ship's room
     put(root, box(2 * W, 0.12, 0.06), mats.beam, 0, ROOM.floor + 0.06, ROOM.back + 0.03, 0, 0, 0, 0.005);
-    put(root, box(2 * W, 0.06, 0.07), mats.beam, 0, 0.0, ROOM.back + 0.035, 0, 0, 0, 0.005);
+    // (in two pieces: the porthole opening and its brass ring interrupt the wall at this height)
+    const gap = PORT.r + 0.14;
+    for (const [x0, x1] of [
+      [-W, PORT.x - gap],
+      [PORT.x + gap, W],
+    ] as const)
+      put(root, box(x1 - x0, 0.06, 0.07), mats.beam, (x0 + x1) / 2, 0.0, ROOM.back + 0.035, 0, 0, 0, 0.005);
   }
 
   // --- porthole (item: resume) ------------------------------------------------------------------------------
@@ -384,7 +393,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
     ['stampbook', 'Stampbook', 'book', stampbook, false],
     ['plant', 'Plant', 'plant', plant, false],
     ['chart', 'Map', 'map', chart, false],
-    ['settings', 'Radio: settings and sound', 'settings', radio, false],
+    ['settings', 'Settings', 'settings', radio, false],
     ['credits', 'Credits', 'credits', frame, false],
   ];
   for (const [id, label, icon, mesh, soon] of reg) items.add({ id, label, icon, mesh, soon, open: () => act[id]() });
@@ -524,7 +533,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
         placeLabel();
       }
       if (!vis) return;
-      toys.update(Math.min(dt, 0.05), T, reduced.matches || instant);
+      toys.update(Math.min(dt, 0.05), reduced.matches || instant);
       const tk = toys.k * toys.k * (3 - 2 * toys.k);
       for (const t of tidy) {
         t.o.position.y = t.y - tk * 0.8;
@@ -532,7 +541,6 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
       }
       plantView.update(Math.min(dt, 0.05), T);
       rollNow = roll * 0.3;
-      root.rotation.z = rollNow * 0.4;
       kit.shared.uAlpha.value = MathUtils.smoothstep(k, 0, 0.7);
       // lamp sway
       swing = reduced.matches ? 0 : Math.sin(T * 0.9) * 0.045 + Math.sin(T * 1.7 + 1) * 0.015 - roll * 0.4;
@@ -579,6 +587,15 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
         MathUtils.lerp(-0.1, DESK_TOP + 0.17, pk),
         MathUtils.lerp(ROOM.back, TOY_AT.z, pk),
       );
+      // ship motion: the whole room rolls, pitches and heaves as ONE rigid body. Moving the camera the opposite way gives that picture
+      // while room space stays fixed (planks and lights are computed in it); only the lamp swings relative to the room.
+      const calm = reduced.matches ? 0 : 1;
+      _e.set(calm * 0.004 * Math.sin(T * 0.55 + 1), 0, rollNow * 0.4 + calm * 0.006 * Math.sin(T * 0.7));
+      _q.setFromEuler(_e).invert();
+      _p.copy(cam.position).sub(SWAY_PIVOT).applyQuaternion(_q).add(SWAY_PIVOT);
+      _p.y -= calm * 0.008 * Math.sin(T * 1.1 + 0.5);
+      cam.position.copy(_p);
+      cam.quaternion.premultiply(_q);
       cam.updateMatrixWorld();
       const zoom = MathUtils.lerp(dist / (dist + 1.2), 1, e);
       if (cam.zoom !== zoom) {

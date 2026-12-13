@@ -1,11 +1,10 @@
-// Gesture HUD: three real buttons (horn, wave, lantern) shown while another boat is within HUD_R, plus the H and G keys
+// Gesture HUD: two real buttons (wave, lantern) shown while another boat is within HUD_R, plus the G key
 // (L double-tap is handled by the caller via `flash()`). Gestures share the server's budget.
 import { GESTURE_BURST, GESTURE_PER_SEC, type GestureKind } from '../shared/protocol.ts';
 import { el } from '../ui/shell.ts';
 import './players.css';
 
 const BUTTONS: readonly { kind: GestureKind; label: string; icon: string; key: string }[] = [
-  { kind: 'horn', label: 'Sound the horn', icon: '📯', key: 'H' },
   { kind: 'wave', label: 'Wave', icon: '👋', key: 'G' },
   { kind: 'flash', label: 'Flash your lantern', icon: '🏮', key: 'LL' },
 ];
@@ -59,8 +58,7 @@ export function createGestureHud(o: {
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !o.enabled()) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if (e.code === 'KeyH') fire('horn');
-    else if (e.code === 'KeyG') fire('wave');
+    if (e.code === 'KeyG') fire('wave');
     else if (e.code === 'KeyL') {
       // the lamp toggle itself is input.ts's; a quick second tap also flashes
       const t = o.now();

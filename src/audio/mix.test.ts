@@ -2,9 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cityMusicGain,
-  hornDue,
-  hornLevel,
-  hornPeriod,
   makeWeatherGains,
   thunderDelay,
   weatherGains,
@@ -261,13 +258,4 @@ test('sailNear: 1 beside the boat, 0 far away', () => {
   assert.equal(sailNear(0), 1);
   assert.equal(sailNear(50), 0);
   assert.ok(sailNear(7) > 0 && sailNear(7) < 1);
-});
-
-test('foghorn: period, one steady blast and level', () => {
-  assert.ok(hornPeriod(10) >= 80 && hornPeriod(20) <= 120);
-  assert.equal(hornDue(8.9, 9.1), false);
-  assert.equal(hornDue(50, 1), true); // wrapped: the blast at t = 0 starts
-  assert.equal(hornLevel(0, 100), 0);
-  assert.equal(hornLevel(1, 5000), 0);
-  assert.ok(hornLevel(1, 1000) > 0 && hornLevel(1, 1000) < hornLevel(1, 400));
 });

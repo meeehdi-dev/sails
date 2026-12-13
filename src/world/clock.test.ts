@@ -23,6 +23,9 @@ test('clock: hour and day boundaries', () => {
   assert.equal(at((DAY_REAL_S * 5.8) / 24).night, true);
   assert.equal(at((DAY_REAL_S * 6) / 24).night, false);
 });
+test('clock: the lunar cycle is a realistic 29-30 days', () => {
+  assert.ok([29, 30].includes(LUNAR_DAYS));
+});
 test('clock: moon cycles every LUNAR_DAYS and wraps', () => {
   assert.equal(at(DAY_REAL_S * (LUNAR_DAYS / 2)).moon, 0.5);
   assert.equal(at(DAY_REAL_S * LUNAR_DAYS).moon, 0);

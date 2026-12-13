@@ -37,6 +37,8 @@ export interface ShellOptions {
   onSettingsChange(settings: Settings): void;
   /** Checked first when playing; return true to consume Esc (no pause). */
   onEscape?(): boolean;
+  /** True while an overlay (the map) is open over the cabin: Enter/Space must not start the game. */
+  isOverlayOpen?(): boolean;
   /** The cabin's item registry: the title and pause menus are one plain list mirroring it (the 3D cabin is the pointer view of the same list). */
   items: CabinItems;
   initialSettings: Settings;
@@ -648,8 +650,9 @@ export function createShell(opts: ShellOptions): Shell {
     if (e.code === 'Escape') {
       if (state === 'playing') {
         if (!opts.onEscape?.()) doPause();
-      } else if (state === 'paused') resume();
-      else if (state === 'settings') closeSettings();
+      } else if (state === 'paused' || state === 'title') {
+        if (!opts.onEscape?.() && state === 'paused') resume(); // an overlay over the cabin (the map) takes Esc first
+      } else if (state === 'settings') closeSettings();
       else if (state === 'credits') closeCredits();
       else if (state === 'boats') closeBoats();
       else return;
@@ -663,6 +666,7 @@ export function createShell(opts: ShellOptions): Shell {
     } else if ((e.code === 'Enter' || e.code === 'Space') && state === 'title') {
       // Only when nothing has focus (a click on the scene): a focused control handles its own Enter/Space, and an open book keeps its keys.
       const t = e.target;
+      if (opts.isOverlayOpen?.()) return;
       if (t !== document.body && !(t instanceof HTMLCanvasElement)) return;
       e.preventDefault();
       start();
