@@ -1,6 +1,10 @@
-// Lighthouse rendering: near tower models (fixed pool) with a lantern that follows `lightAt`, far glow sprites + slowly
-// rotating beams within ~3 km (fixed pool, rebuilt when the boat changes cell), and dim cairn / buoy lamps for plain
-// islands (near range only). Glow and beams fog much less than geometry, and brighten in mist, so they read through it.
+// Lighthouse rendering: near tower models (fixed pool) with an always-lit lantern, far glow sprites + a rotating beam within
+// each lighthouse's own range (1.3-1.7 km; fixed pool, rebuilt when the boat changes cell), and dim cairn / buoy lamps for
+// plain islands (near range only). The lamp is white (a seeded colour temperature) and only shows, glow and beam, while the
+// turning beam points at you (world/lighthouse.ts lightSeen); close to the tower the lantern room stays faintly visible.
+// Light sprites fog with Beer-Lambert extinction, T = exp(-d * G.uFogDens * lightFogK) (festive.ts shares it): a bright point
+// outlasts scenery (whose fog is the stylised exp(-(d k)^2), crisp near and gone by ~250 m where the ocean plane ends), but
+// still fades smoothly with distance, dies in mist and rain (denser air) and by day (bright airlight), and never outlives its range.
 // Everything is a pool built once: update() allocates nothing.
 import {
   AdditiveBlending,
@@ -21,7 +25,17 @@ import { MASK_LAYER } from '../boat/model.ts';
 import { G } from '../uniforms.ts';
 import { cityById } from '../world/atlas.ts';
 import { CELL, islandsNear, type IslandData } from '../world/gen.ts';
-import { LIGHTHOUSE_H, lightAt, lighthousesNear, type Beacon, type LightColor } from '../world/lighthouse.ts';
+import {
+  LIGHTHOUSE_H,
+  LIGHT_RANGE_MAX,
+  beamAzimuth,
+  beamGain,
+  kelvinRgb,
+  lightSeen,
+  lighthousesNear,
+  smooth,
+  type Beacon,
+} from '../world/lighthouse.ts';
 import { hash3 } from '../world/rng.ts';
 import { SAND_TOP, SHORE, groundY } from '../world/shore.ts';
 import { liveIslands } from '../world/query.ts';
@@ -31,26 +45,21 @@ import { THEMES, type ThemeId } from '../world/themes.ts';
 const FAR_POOL = 24,
   TOWERS = 6,
   DIM_POOL = 8,
-  /** Visual range (m): the camera far plane is 3000. */
-  FAR_R = 2900,
-  /** Beacons are collected a bit wider than FAR_R so a cell change never pops one in. */
-  COLLECT_R = FAR_R + CELL / 2,
+  /** Beacons are collected a bit wider than the longest range so a cell change never pops one in. */
+  COLLECT_R = LIGHT_RANGE_MAX + CELL / 2,
   TOWER_R = 700,
   DIM_R = 650,
-  BEAM_LEN = 320,
-  BEAM_TILT = -0.03, // a couple of degrees down
-  BEAM_SPIN = 0.38; // rad/s: one turn in ~16 s
+  BEAM_LEN = 700,
+  BEAM_TILT = -0.012; // a degree down
 
-const COLORS: Record<LightColor, readonly [number, number, number]> = {
-  white: [1, 0.92, 0.72],
-  red: [1, 0.3, 0.22],
-  green: [0.35, 1, 0.55],
-};
+/** Extinction multiplier of every additive light sprite (here and in festive.ts): T = exp(-d * uFogDens * value). Set per frame. */
+export const lightFogK = { value: 0.12 };
+/** The k for a given night/mist; main computes it once per frame and hands it to beacons, festive and charting. */
+export const lightFogFor = (night: number, mist: number): number => (0.07 + 0.3 * (1 - night)) * (1 + 1.5 * mist);
 
-const smooth = (a: number, b: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
+/** Debug: the world time at which the beam points at (or directly away from) (x, z). */
+const heldTime = (b: Beacon, x: number, z: number, mode: 'toward' | 'away'): number =>
+  ((Math.atan2(z - b.z, x - b.x) + (mode === 'away' ? Math.PI : 0) - b.phase) / (Math.PI * 2)) * b.period;
 
 // --- shaders --------------------------------------------------------------------------------------------------------
 
@@ -68,15 +77,15 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
 const GLOW_F = /* glsl */ `
-uniform vec3 uColor, uFogColor; uniform float uA, uFogDens, uFogMul;
+uniform vec3 uColor; uniform float uA, uFogDens, uFogMul;
 varying vec2 vP; varying float vD;
 void main(){
   float r = length(vP);
   if (r > 1.0 || uA < 0.003) discard;
   float core = exp(-r * r * 45.0), halo = pow(1.0 - r, 2.5) * 0.8;
-  float f = 1.0 - exp(-pow(vD * uFogDens * uFogMul, 2.0));
+  float T = exp(-vD * uFogDens * uFogMul);
   vec3 c = mix(uColor, vec3(1.0), core * 0.35) * (core * 2.0 + halo) * uA;
-  gl_FragColor = vec4(c * (1.0 - f), 1.0);
+  gl_FragColor = vec4(c * T, 1.0);
 }`;
 // Beam: a soft horizontal cone. A ribbon around its (near-horizontal) axis that faces the camera: x across -1..1, y along 0..1.
 const BEAM_V = /* glsl */ `
@@ -97,9 +106,10 @@ varying vec2 vP; varying float vD;
 void main(){
   float across = 1.0 - abs(vP.x);
   across = across * across * (3.0 - 2.0 * across); // soft edges, no hard rim
-  float along = (1.0 - smoothstep(0.1, 1.0, vP.y)) * smoothstep(0.0, 0.08, vP.y) * smoothstep(6.0, 40.0, vD);
-  float f = 1.0 - exp(-pow(vD * uFogDens * uFogMul, 2.0));
-  gl_FragColor = vec4(uColor * (across * along * uA * (1.0 - f)), 1.0);
+  across *= across;                                 // brighter along the axis, a faint haze at the edge
+  float along = (1.0 - smoothstep(0.05, 1.0, vP.y)) * smoothstep(0.0, 0.04, vP.y) * smoothstep(6.0, 40.0, vD);
+  float T = exp(-vD * uFogDens * uFogMul);
+  gl_FragColor = vec4(uColor * (across * along * uA * T), 1.0);
 }`;
 
 export const quad = (): BufferGeometry => {
@@ -122,7 +132,7 @@ export const additive = (
   uniforms: ShaderMaterial['uniforms'],
 ): ShaderMaterial =>
   new ShaderMaterial({
-    uniforms: { uFogColor: G.uFogColor, uFogDens: G.uFogDens, ...uniforms },
+    uniforms: { uFogDens: G.uFogDens, uFogMul: lightFogK, ...uniforms },
     vertexShader,
     fragmentShader,
     transparent: true,
@@ -184,7 +194,13 @@ function makeTower(wall: ShaderMaterial, dark: ShaderMaterial): Tower {
   return { group, owner: -1, stripe, roof, glass };
 }
 
-export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | null = null): Beacons {
+export function createBeacons(
+  scene: Scene,
+  seed: number,
+  forceTheme: ThemeId | null = null,
+  /** Debug: hold every beam at / away from the boat (screenshots). */
+  hold: 'toward' | 'away' | null = null,
+): Beacons {
   const root = new Group();
   scene.add(root);
   const wall = toonMat(0xf1ebdd),
@@ -196,7 +212,7 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
     towers.push(t);
   }
 
-  // ---- lamps: glow + two beams per far slot; glow only for dim lamps
+  // ---- lamps: glow + one rotating beam per far slot; glow only for dim lamps
   const glowGeo = quad(),
     beamGeo = ribbon();
   interface Lamp {
@@ -207,8 +223,6 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
     s0: { value: number };
     s1: { value: number };
   }
-  /** Glow and beams fog less than geometry, but only at night (by day they fog exactly like it). */
-  const glowFog = { value: 1 };
   const makeGlow = (px: number): Lamp => {
     const pos = new Vector3(),
       col = new Color(),
@@ -221,7 +235,6 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
       uA: a,
       uS0: s0,
       uS1: s1,
-      uFogMul: glowFog,
       uRes: G.uRes,
       uPx: { value: px },
     });
@@ -233,18 +246,17 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
     return { glow, pos, col, a, s0, s1 };
   };
   interface FarSlot extends Lamp {
-    beams: [Mesh, Mesh];
-    dirs: [Vector3, Vector3];
+    beam: Mesh;
+    dir: Vector3;
     beamA: { value: number };
     beacon: Beacon | null;
     tower: number;
-    level: number;
   }
   const far: FarSlot[] = [];
   for (let i = 0; i < FAR_POOL; i++) {
     const lamp = makeGlow(24),
       beamA = { value: 0 },
-      dirs: [Vector3, Vector3] = [new Vector3(1, 0, 0), new Vector3(-1, 0, 0)];
+      dir = new Vector3(1, 0, 0);
     const mk = (d: Vector3): Mesh => {
       const m = additive(BEAM_V, BEAM_F, {
         uPos: { value: lamp.pos },
@@ -254,7 +266,6 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
         uLen: { value: BEAM_LEN },
         uW0: { value: 3 },
         uW1: { value: 26 },
-        uFogMul: glowFog,
       });
       const b = new Mesh(beamGeo, m);
       b.layers.set(MASK_LAYER);
@@ -263,7 +274,7 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
       root.add(b);
       return b;
     };
-    far.push({ ...lamp, beams: [mk(dirs[0]), mk(dirs[1])], dirs, beamA, beacon: null, tower: -1, level: 0 });
+    far.push({ ...lamp, beam: mk(dir), dir, beamA, beacon: null, tower: -1 });
   }
   interface DimSlot extends Lamp {
     x: number;
@@ -282,8 +293,7 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
   const horn = { beacon: null as Beacon | null, x: 0, z: 0, dist: 0 };
   let cellX = NaN,
     cellZ = NaN,
-    dirty = true,
-    fresh = true;
+    dirty = true;
 
   function rebuild(x: number, z: number): void {
     lighthousesNear(x, z, COLLECT_R, seed, scratch, forceTheme);
@@ -293,9 +303,8 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
         b = scratch[i] ?? null;
       s.beacon = b;
       s.tower = -1;
-      s.level = 0;
       if (!b) continue;
-      const c = COLORS[b.char.color];
+      const c = kelvinRgb(b.kelvin);
       s.col.setRGB(c[0], c[1], c[2]);
     }
     for (const t of towers) {
@@ -325,7 +334,6 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
       else s.col.setRGB(0.35, 1, 0.55);
     }
     for (; n < DIM_POOL; n++) dim[n]!.live = false;
-    fresh = true;
   }
 
   function release(s: FarSlot): void {
@@ -357,7 +365,7 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
       seed = s;
       dirty = true;
     },
-    update(dt, x, z, worldSec, night, mist, ox, oz) {
+    update(_dt, x, z, worldSec, night, mist, ox, oz) {
       const cx = Math.floor(x / CELL),
         cz = Math.floor(z / CELL);
       if (dirty || cx !== cellX || cz !== cellZ) {
@@ -366,21 +374,21 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
         dirty = false;
         rebuild(x, z);
       }
-      const k = Math.min(1, dt * 12),
-        glowDay = 0.08 + 0.92 * night,
+      const glowDay = 0.08 + 0.92 * night,
         beamNight = smooth(0.25, 0.85, night),
-        beamBoost = 0.16 + 0.34 * mist;
-      glowFog.value = 1 - 0.95 * night;
+        beamBoost = 0.2 + 0.5 * mist;
+      // by day the sky is bright and lights wash out (more extinction); mist thickens the air on top of G.uFogDens
+      lightFogK.value = lightFogFor(night, mist);
       horn.beacon = null;
-      horn.dist = FAR_R;
+      horn.dist = LIGHT_RANGE_MAX;
       for (let i = 0; i < FAR_POOL; i++) {
         const s = far[i]!,
           b = s.beacon;
         let dist = Infinity;
         if (b) dist = Math.hypot(b.x - x, b.z - z);
-        const live = dist < FAR_R;
+        const live = !!b && dist < b.range;
         s.glow.visible = live;
-        s.beams[0].visible = s.beams[1].visible = false;
+        s.beam.visible = false;
         if (s.tower >= 0 && (!live || dist > TOWER_R * 1.1)) release(s);
         if (!live || !b) continue;
         if (dist < horn.dist) {
@@ -389,31 +397,32 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
           horn.x = b.x - ox;
           horn.z = b.z - oz;
         }
-        const target = lightAt(b.char, worldSec) ? 1 : 0;
-        s.level = fresh ? target : s.level + (target - s.level) * k;
+        // the beam points at you: a flash. Close in the lantern room stays faintly lit and the beam shows from the side.
+        const t = hold ? heldTime(b, x, z, hold) : worldSec,
+          near = 1 - smooth(150, 450, dist),
+          seen = lightSeen(b, t, x, z),
+          wide = beamGain(b, t, x, z, 0.6) * (1 - smooth(b.range * 0.75, b.range, dist));
         s.pos.set(b.x - ox, b.y, b.z - oz);
-        s.a.value = s.level * glowDay * (1 - smooth(FAR_R * 0.85, FAR_R, dist));
-        // a lit lantern is a big soft bloom nearby, a bright dot far away
+        s.a.value = glowDay * (seen + 0.12 * near);
+        // a lit lantern is a big soft bloom nearby, a bright dot far away; the flash swells the bloom
         s.s0.value = 3;
-        s.s1.value = 0.004;
-        const bA = s.level * beamNight * beamBoost;
+        s.s1.value = 0.004 + 0.004 * seen;
+        const bA = beamNight * beamBoost * (wide + 0.35 * near);
         s.beamA.value = bA;
         if (bA > 0.01) {
-          const ang = worldSec * BEAM_SPIN + b.char.phase * 2.1;
-          s.dirs[0].set(Math.cos(ang), BEAM_TILT, Math.sin(ang));
-          s.dirs[1].set(-Math.cos(ang), BEAM_TILT, -Math.sin(ang));
-          s.beams[0].visible = s.beams[1].visible = true;
+          const ang = beamAzimuth(b, t);
+          s.dir.set(Math.cos(ang), BEAM_TILT, Math.sin(ang));
+          s.beam.visible = true;
         }
         if (s.tower < 0 && dist < TOWER_R) claim(s, i);
         if (s.tower >= 0) {
           const tw = towers[s.tower]!,
             c = s.col,
-            e = 0.06 + 1.1 * s.level * (0.15 + 0.85 * night);
+            e = 0.06 + 1.1 * Math.min(1, 0.3 * near + wide) * (0.15 + 0.85 * night);
           tw.group.position.set(b.x - ox, b.y - LIGHTHOUSE_H, b.z - oz);
           (tw.glass.uniforms['uEmissive']!.value as Color).setRGB(c.r * e, c.g * e, c.b * e);
         }
       }
-      fresh = false;
       for (let i = 0; i < DIM_POOL; i++) {
         const s = dim[i]!;
         const dist = s.live ? Math.hypot(s.x - x, s.z - z) : Infinity;
@@ -436,7 +445,7 @@ export function createBeacons(scene: Scene, seed: number, forceTheme: ThemeId | 
       beamGeo.dispose();
       for (const s of far) {
         (s.glow.material as ShaderMaterial).dispose();
-        for (const b of s.beams) (b.material as ShaderMaterial).dispose();
+        (s.beam.material as ShaderMaterial).dispose();
       }
       for (const s of dim) (s.glow.material as ShaderMaterial).dispose();
       for (const t of towers) {

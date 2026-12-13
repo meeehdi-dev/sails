@@ -1,19 +1,23 @@
-// PURE charting events: a city light "sighted" (night, in range, seen lit) and an island "passed" (shoreline within 300 m).
+// PURE charting events: a city light "sighted" (night, in range, its beam swept over you) and an island "passed" (shoreline within 300 m).
 // Run it at a few Hz. It allocates only when an event fires or the boat moves far enough to refresh the island cache.
 import { CELL, islandsInCell, islandsNear, type IslandData } from './gen.ts';
-import { lightAt, lighthousesNear, type Beacon, type Characteristic } from './lighthouse.ts';
+import { LIGHT_RANGE_MAX, lightSeen, lighthousesNear, type Beacon } from './lighthouse.ts';
 import { SHORE } from './shore.ts';
 import type { ThemeId } from './themes.ts';
 
 /** Shoreline distance (m) that counts as passing an island. */
 export const PASS_M = 300;
-/** Light glow range (m): keep in step with FAR_R in render/beacons.ts (the far-glow rule). */
-export const SIGHT_RANGE_M = 2900;
+/** Longest light range (m): each beacon is only sighted within its own `range`, the distance render/beacons.ts draws it to. */
+export const SIGHT_RANGE_M = LIGHT_RANGE_MAX;
+/** A beam counts as seen when it points this squarely at you (the visible flash). */
+const SEEN = 0.5;
 /** `lampFade` (0..1) from which it is night enough to see a light (beams start fading in at 0.25). */
 export const SIGHT_NIGHT = 0.5;
+/** Least fog transmission exp(-d * fogExt) at which a light counts as visible (same formula as the glow sprite in render/beacons.ts). */
+export const SIGHT_VISIBLE = 0.15;
 
 const REFRESH_M = 500,
-  /** Longest stretch (s) one check looks back over; the shortest flash lasts 0.25 s, so 0.1 s steps cannot miss one. */
+  /** Longest stretch (s) one check looks back over; a flash (gain > SEEN) lasts 0.5-1 s depending on the beacon period, so 0.1 s steps cannot miss one. */
   MAX_LOOKBACK_S = 2,
   STEP_S = 0.1,
   ID_RE = /^(-?\d{1,9}),(-?\d{1,9}),(\d{1,3})$/;
@@ -27,10 +31,10 @@ export interface ChartEvent {
   z: number;
 }
 
-/** Was the light on at any moment in [t0, t1]? */
-export function litBetween(c: Characteristic, t0: number, t1: number): boolean {
-  for (let t = Math.max(t0, t1 - MAX_LOOKBACK_S); t < t1; t += STEP_S) if (lightAt(c, t)) return true;
-  return lightAt(c, t1);
+/** Did the beam sweep over (x, z) at any moment in [t0, t1]? */
+export function seenBetween(b: Beacon, t0: number, t1: number, x: number, z: number): boolean {
+  for (let t = Math.max(t0, t1 - MAX_LOOKBACK_S); t < t1; t += STEP_S) if (lightSeen(b, t, x, z) > SEEN) return true;
+  return lightSeen(b, t1, x, z) > SEEN;
 }
 
 /** The island with this id on this seed, or null for malformed / unknown ids. */
@@ -50,6 +54,8 @@ export interface Charting {
     night: number,
     seed: number,
     force?: ThemeId | null,
+    /** Light extinction per metre: `G.uFogDens * lightFogK` (0 = clear air). */
+    fogExt?: number,
   ): readonly ChartEvent[];
 }
 
@@ -72,7 +78,7 @@ export function createCharting(): Charting {
       cacheSeed = NaN;
       lastT = NaN;
     },
-    update(x, z, worldSec, night, seed, force = null) {
+    update(x, z, worldSec, night, seed, force = null, fogExt = 0) {
       events.length = 0;
       const t0 = Number.isFinite(lastT) ? lastT : worldSec;
       lastT = worldSec;
@@ -80,8 +86,10 @@ export function createCharting(): Charting {
         lighthousesNear(x, z, SIGHT_RANGE_M, seed, beacons, force);
         for (let i = 0; i < beacons.length; i++) {
           const b = beacons[i]!;
-          if (sighted.has(b.id) || Math.hypot(b.x - x, b.z - z) > Math.min(b.range, SIGHT_RANGE_M)) continue;
-          if (!litBetween(b.char, t0, worldSec)) continue;
+          if (sighted.has(b.id) || Math.hypot(b.x - x, b.z - z) > b.range) continue;
+          if (Math.exp(-Math.hypot(b.x - x, b.z - z) * fogExt) < SIGHT_VISIBLE) continue; // lost in the fog
+
+          if (!seenBetween(b, t0, worldSec, x, z)) continue;
           sighted.add(b.id);
           events.push({ kind: 'sighted', id: b.id, city: true, x: b.x, z: b.z });
         }

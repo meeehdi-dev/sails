@@ -49,7 +49,7 @@ export interface MatOpts {
   vertexColors?: boolean;
 }
 
-/** Materials tagged `hi` take the hover glow. */
+/** Cabin material and mesh factory. */
 export interface Kit {
   shared: CabinShared;
   mat(color: number, o?: MatOpts): ShaderMaterial;
@@ -58,11 +58,23 @@ export interface Kit {
   glow(): ShaderMaterial;
   /** Adds an outlined mesh (the outline never takes raycasts). `ink` 0 = no outline. */
   part(parent: Object3D, geo: BufferGeometry, m: ShaderMaterial, ink?: number): Mesh;
-  /** Sets the hover glow on every material under `root`. */
+  /** Sets the hover glow on `root` and every mesh under it, now or added later (only those meshes, even when their materials are shared). */
   highlight(root: Object3D, on: number): void;
   /** Disposes and forgets the geometries of every mesh under `root` (parts that were replaced). */
   release(root: Object3D): void;
   dispose(): void;
+}
+
+/** Per-object hover glow: materials are shared between objects, so each mesh pushes the `userData.hi` of its highlighted ancestor (or itself) into the uniform just before it draws. */
+function applyHi(this: Object3D): void {
+  const m = (this as Mesh).material as ShaderMaterial,
+    u = m.uniforms['uHi'];
+  let hi = 0; // read from the highlighted root above this mesh, so parts added after hover starts glow too
+  for (let o: Object3D | null = this as Object3D; o && !hi; o = o.parent)
+    hi = (o.userData['hi'] as number | undefined) ?? 0;
+  if (!u || u.value === hi) return;
+  u.value = hi;
+  m.uniformsNeedUpdate = true; // consecutive meshes with one material would otherwise reuse the uploaded value
 }
 
 export function createKit(): Kit {
@@ -160,6 +172,7 @@ export function createKit(): Kit {
       if (geo !== src) src.dispose();
       geos.add(geo);
       const mesh = new Mesh(geo, m);
+      mesh.onBeforeRender = applyHi;
       parent.add(mesh);
       if (w > 0) {
         let og = geo.clone();
@@ -176,10 +189,7 @@ export function createKit(): Kit {
       return mesh;
     },
     highlight(root, on) {
-      root.traverse((o) => {
-        const m = o instanceof Mesh ? o.material : null;
-        if (m instanceof ShaderMaterial && m.uniforms['uHi']) m.uniforms['uHi'].value = on;
-      });
+      root.userData['hi'] = on;
     },
     release(root) {
       root.traverse((o) => {

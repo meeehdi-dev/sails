@@ -5,7 +5,19 @@ import { perchSites } from '../wildlife/perch.ts';
 import { cityOf } from './city.ts';
 import { decorate } from './decor.ts';
 import { islandsInCell, type IslandData } from './gen.ts';
-import { LIGHTHOUSE_R, beaconOf, lightAt, lighthouseOf, lighthousesNear, type Beacon } from './lighthouse.ts';
+import {
+  LIGHTHOUSE_R,
+  LIGHT_RANGE_MAX,
+  LIGHT_RANGE_MIN,
+  beaconOf,
+  beamAzimuth,
+  beamGain,
+  kelvinRgb,
+  lightSeen,
+  lighthouseOf,
+  lighthousesNear,
+  type Beacon,
+} from './lighthouse.ts';
 import { SHORE } from './shore.ts';
 
 const all = (seed: number, n: number, from = 0): IslandData[] => {
@@ -43,34 +55,60 @@ test('on land, on the shore opposite the dock, clear of the dock', () => {
   assert.ok(n > 20);
 });
 
-test('characteristics: all kinds, periods 4-15 s, flash patterns match lightAt', () => {
-  const kinds = new Set<string>(),
-    colors = new Set<string>();
+test('beacons: warm-to-cool white, always turning every 10-20 s, range 1.3-1.7 km', () => {
+  let n = 0,
+    lo = Infinity,
+    hi = 0;
   for (let seed = 1; seed <= 8; seed++)
     for (const i of all(seed, 30)) {
       const b = beaconOf(i, seed);
       if (!b) continue;
-      const c = b.char;
-      kinds.add(c.kind);
-      colors.add(c.color);
-      assert.ok(c.period >= 4 && c.period <= 15, `${c.kind} ${c.period}`);
-      assert.ok(c.on.length % 2 === 0 && c.on.every((v, k) => v <= c.period && (k === 0 || v >= c.on[k - 1]!)));
-      let lit = 0,
-        edges = 0,
-        prev = lightAt(c, 0);
-      for (let t = 0; t < c.period * 100; t++) {
-        const on = lightAt(c, t / 100);
-        if (on) lit++;
-        if (on && !prev) edges++;
-        prev = on;
-        assert.equal(on, lightAt(c, t / 100 + c.period)); // periodic
-      }
-      assert.ok(lit > 0 && lit < c.period * 100);
-      const groups = { Fl: 1, 'Fl(2)': 2, 'Fl(3)': 3, LFl: 1, Q: 4, Oc: 1, Iso: 1 }[c.kind];
-      assert.ok(Math.abs(edges - groups) <= 1, `${c.kind} ${edges}`); // +-1: phase may split a group at t=0
+      n++;
+      lo = Math.min(lo, b.kelvin);
+      hi = Math.max(hi, b.kelvin);
+      assert.ok(b.kelvin >= 2700 && b.kelvin <= 6000);
+      assert.ok(b.period >= 10 && b.period <= 20, `${b.period}`);
+      assert.ok(b.range >= LIGHT_RANGE_MIN && b.range <= LIGHT_RANGE_MAX);
+      const a0 = beamAzimuth(b, 0),
+        a1 = beamAzimuth(b, b.period / 4);
+      assert.ok(Math.abs(a1 - a0 - Math.PI / 2) < 1e-9); // quarter turn in a quarter period
+      assert.ok(Math.abs(Math.cos(beamAzimuth(b, b.period)) - Math.cos(a0)) < 1e-9);
     }
-  assert.equal(kinds.size, 7);
-  assert.equal(colors.size, 3);
+  assert.ok(n > 20 && lo < 3500 && hi > 5000);
+});
+
+test('light is seen only as the beam sweeps past, once per turn, and never beyond range', () => {
+  const i = all(3, 30).find((o) => o.city)!,
+    b = beaconOf(i, 3)!;
+  const x = b.x + 900,
+    z = b.z;
+  let flashes = 0,
+    prev = false,
+    max = 0,
+    min = 1;
+  for (let t = 0; t < b.period * 4; t += 0.02) {
+    const g = lightSeen(b, t, x, z),
+      on = g > 0.5;
+    if (on && !prev) flashes++;
+    prev = on;
+    max = Math.max(max, g);
+    min = Math.min(min, g);
+    assert.ok(Math.abs(g - lightSeen(b, t + b.period, x, z)) < 1e-6); // periodic
+  }
+  assert.ok(flashes >= 3 && flashes <= 5, `${flashes}`);
+  assert.ok(max > 0.9 && min < 0.01);
+  for (let t = 0; t < b.period; t += 0.05) assert.equal(lightSeen(b, t, b.x + b.range + 1, b.z), 0);
+  // facing the viewer is the peak, facing away is dark
+  const t0 = ((Math.atan2(0, 1) - b.phase) / (Math.PI * 2)) * b.period;
+  assert.ok(beamGain(b, t0, x, z) > 0.999);
+  assert.ok(beamGain(b, t0 + b.period / 2, x, z) < 1e-6);
+});
+
+test('kelvinRgb: warm is orange, cool is blue-white', () => {
+  const w = kelvinRgb(2700),
+    c = kelvinRgb(6000);
+  assert.ok(w[0] > w[1] && w[1] > w[2]);
+  assert.ok(c[2] > w[2] && c[2] > 0.9 && c[1] > 0.9);
 });
 
 test('lighthousesNear matches a brute-force scan and reuses the out array', () => {

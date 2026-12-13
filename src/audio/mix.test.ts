@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cityMusicGain,
-  hornBlasts,
   hornDue,
   hornLevel,
   hornPeriod,
@@ -264,14 +263,10 @@ test('sailNear: 1 beside the boat, 0 far away', () => {
   assert.ok(sailNear(7) > 0 && sailNear(7) < 1);
 });
 
-test('foghorn: period, blast groups and level', () => {
-  assert.ok(hornPeriod(4) >= 55 && hornPeriod(15) <= 100);
-  assert.equal(hornBlasts('Fl(3)'), 3);
-  assert.equal(hornBlasts('Iso'), 1);
-  assert.equal(hornDue(0, 0.5, 1), -1); // the blast at t = 0 lies outside (0, 0.5]
-  assert.equal(hornDue(8.9, 9.1, 3), 1);
-  assert.equal(hornDue(50, 1, 2), 0); // wrapped: the blast at t = 0 counts
-  assert.equal(hornDue(10, 12, 3), -1);
+test('foghorn: period, one steady blast and level', () => {
+  assert.ok(hornPeriod(10) >= 80 && hornPeriod(20) <= 120);
+  assert.equal(hornDue(8.9, 9.1), false);
+  assert.equal(hornDue(50, 1), true); // wrapped: the blast at t = 0 starts
   assert.equal(hornLevel(0, 100), 0);
   assert.equal(hornLevel(1, 5000), 0);
   assert.ok(hornLevel(1, 1000) > 0 && hornLevel(1, 1000) < hornLevel(1, 400));

@@ -9,6 +9,8 @@ import type { AudioEngine } from './engine.ts';
 import type { FestiveNear } from '../render/festive.ts';
 import { HUSH_RANGE, bonfireGain, chatterGain, cityMusicGain, fireworksGain } from './mix.ts';
 
+/** Speed of sound (m/s): distant fireworks are heard after they are seen. */
+const SOUND_MS = 343;
 const TICK = 0.1;
 const SWAP = 1.2; // s to fade the old source out before the next one starts
 const TC = 0.25;
@@ -210,7 +212,7 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
       f !== null && f.active && f.sound === 'bonfire' && fg > 0 ? (catalog.audio['bonfire']?.url ?? '') : '';
     fire.tick(wantF, fg, dt, ctx, gr.ambience, f ? f.x - ox : 0, f ? f.z - oz : 0);
     if (fwPan && f) setPos(fwPan, f.x - ox, f.z - oz, t); // keeps the sound on the town when the floating origin shifts
-    if (f !== null && f.active && f.sound === 'fireworks') {
+    if (f !== null && f.active) {
       fwNext -= dt;
       const g = fireworksGain(f.dist);
       if (fwNext <= 0 && g > 0.02) {
@@ -232,7 +234,7 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
             p.disconnect();
             if (fwPan === p) fwPan = null;
           };
-          src.start(0, Math.random() * 6);
+          src.start(t + f.dist / SOUND_MS, Math.random() * 6); // the boom arrives late: distance / speed of sound
           fwNext = 12 + Math.random() * 8;
         } else if (!fwBuf.loading) {
           fwBuf.loading = true;

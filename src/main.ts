@@ -28,7 +28,7 @@ import {
 } from './ocean/waves.ts';
 import { makeWeather, weatherAt, weatherFor } from './sky/weather.ts';
 import { parseParams } from './params.ts';
-import { createBeacons } from './render/beacons.ts';
+import { createBeacons, lightFogFor } from './render/beacons.ts';
 import { createRenderer } from './render/renderer.ts';
 import { createZoo } from './render/zoo.ts';
 import { createAutosave, loadSave, writeSave } from './save.ts';
@@ -162,7 +162,7 @@ const seedWind = (): void => {
 seedWind();
 const ocean = createOcean(r.scene, r.underRT);
 const islands = createIslands(r.scene, origin, seed, WORLD_SPAWN, params.city);
-const beacons = createBeacons(r.scene, seed, params.city);
+const beacons = createBeacons(r.scene, seed, params.city, params.beam);
 const festive = createFestive(r.scene, seed, params.city);
 const festivals: ThemeId[] = []; // themes celebrating now (reused)
 const secrets = createSecrets(r.scene, origin, seed, params.city);
@@ -833,7 +833,15 @@ function frame(now: number): void {
   if (live && playing && chartingT >= CHARTING_DT) {
     chartingT = 0;
     let changed = false;
-    for (const c of charting.update(boat.x, boat.z, world.worldSec, sky.env.lampFade, seed, params.city)) {
+    for (const c of charting.update(
+      boat.x,
+      boat.z,
+      world.worldSec,
+      sky.env.lampFade,
+      seed,
+      params.city,
+      G.uFogDens.value * lightFogFor(sky.env.lampFade, weather.mist),
+    )) {
       if (c.kind === 'sighted' ? chartGhost(charts, c.id) : !c.city && chartIsle(charts, c.id)) {
         changed = true;
         addChartMark(c.kind === 'sighted' ? 'ghost' : 'silhouette', c.id);
@@ -898,7 +906,17 @@ function frame(now: number): void {
   model.updateLamp(flash >= 0 ? flash === 1 : input.lampOn, T, sky.env.lampFade);
   islands.setNight(sky.env.lampFade);
   beacons.update(dt, boat.x, boat.z, world.worldSec, sky.env.lampFade, weather.mist, ox, oz);
-  festive.update(dt, boat.x, boat.z, world.worldSec, sky.env.lampFade, festivals, ox, oz);
+  festive.update(
+    dt,
+    boat.x,
+    boat.z,
+    world.worldSec,
+    sky.env.lampFade,
+    festivals,
+    ox,
+    oz,
+    lightFogFor(sky.env.lampFade, weather.mist),
+  );
   if (live && playing) festivalTick(dt);
   ocean.follow(boat.x - ox, boat.z - oz);
   windAt(boat.worldSec, wind); // same clock as the boat physics
@@ -926,7 +944,13 @@ function frame(now: number): void {
   refreshCairn();
   garden.tick(dt, playing && Math.abs(boat.speed) > 0.5 && !stampbook.isOpen && !letter.isOpen && !map.isOpen);
   garden.rain(weather.rain + weather.drizzle * 0.5 > 0.25);
-  cabin.update(dt, shell.inCabin || (shell.state === 'loading' && !skipsTitle), T, boat.roll); // (it is already there behind the loading screen)
+  cabin.update(
+    dt,
+    shell.inCabin || (shell.state === 'loading' && !skipsTitle),
+    T,
+    boat.roll,
+    (shell.state === 'title' || shell.state === 'paused') && !overlayOpen(),
+  ); // (it is already there behind the loading screen)
   cabin.blendCamera(r.camera, model.group, boat.roll);
   r.cabin = cabin.k > 0;
   prompt.update();

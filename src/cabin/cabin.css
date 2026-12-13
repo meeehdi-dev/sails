@@ -8,7 +8,7 @@
   transition: opacity 1s ease;
   background:
     radial-gradient(ellipse at 50% 46%, transparent 52%, rgba(26, 12, 4, 0.5) 100%),
-    linear-gradient(to right, rgba(26, 12, 4, 0.55), transparent 38%);
+    linear-gradient(to right, rgba(26, 12, 4, 0.7), rgba(26, 12, 4, 0.32) 26%, transparent 44%);
 }
 .cb-vig.on {
   opacity: 1;
@@ -21,7 +21,8 @@
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.2s ease;
-  padding: 3px 12px 4px;
+  padding: 4px 12px 5px;
+  box-shadow: 0 4px 14px rgba(10, 4, 0, 0.45);
   border-radius: 3px;
   background: rgba(34, 18, 8, 0.82);
   border-bottom: 1px solid #ffbe6b;

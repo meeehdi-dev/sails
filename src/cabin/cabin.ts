@@ -63,7 +63,8 @@ export interface Cabin {
   /** Jump to fully open (the title: the cabin is already there when the loading screen goes away). */
   settle(): void;
   /** `open`: the pause menu is up. `roll` is the boat's roll (the room leans with it a little). */
-  update(dt: number, open: boolean, T: number, roll: number): void;
+  /** `active`: the cabin list is the top layer (no dialog, settings, picker or panel over it); only then is the room hoverable. */
+  update(dt: number, open: boolean, T: number, roll: number, active: boolean): void;
   /** After the chase camera: slides `camera` toward the porthole view by `k`. `hull` is the boat group (its matrix places the view). */
   blendCamera(camera: PerspectiveCamera, hull: Object3D, roll: number): void;
   /** Muffled-roof amount 0..1 for the rain audio. */
@@ -418,7 +419,9 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
     _c.y = _box.max.y + 0.06;
     _c.project(cam);
     label.textContent = it.soon ? `${it.label} · soon` : it.label;
-    label.style.transform = `translate(-50%,-100%) translate(${((_c.x + 1) / 2) * innerWidth}px,${((1 - _c.y) / 2) * innerHeight}px)`;
+    const half = label.offsetWidth / 2 + 12; // keep the tag on screen (the room is shifted right, the radio sits near the edge)
+    const x = Math.min(Math.max(((_c.x + 1) / 2) * innerWidth, half), innerWidth - half);
+    label.style.transform = `translate(-50%,-100%) translate(${x}px,${((1 - _c.y) / 2) * innerHeight}px)`;
     label.classList.add('on');
   }
   const offHover = items.onHover((id) => {
@@ -495,7 +498,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
     get roof() {
       return k;
     },
-    update(dt, open, T, roll) {
+    update(dt, open, T, roll, active) {
       want = open;
       const target = want ? 1 : 0;
       if (reduced.matches || instant) k = target;
@@ -512,7 +515,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
         vignette.classList.toggle('on', vOn);
       }
       const was = interactive;
-      interactive = want && k > 0.9;
+      interactive = want && active && k > 0.9;
       if (was !== interactive) {
         if (!interactive) {
           items.hover(null);
@@ -558,7 +561,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
         lum = 0.3 * dr + 0.55 * dg + 0.15 * db;
       kit.shared.uDayCol.value.setRGB(dr + (lum - dr) * 0.35, dg + (lum - dg) * 0.35, db + (lum - db) * 0.35); // daylight pulled toward neutral
       kit.shared.uPool.value.set(PORT.x + 0.1, ROOM.back + 1.0, 0.9, 0.55);
-      // the camera: a gentle dolly in while the world camera slides to its seat
+      // the camera: a fixed pose; opening is a pure zoom (no parallax, so walls, desk and floor move as one rigid picture)
       const aspect = cam.aspect,
         half = Math.tan((cam.fov * Math.PI) / 360),
         dist = Math.max(4.0, (3.05 / (half * Math.min(aspect, 1.78))) * 1.0);
@@ -568,8 +571,8 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
         shift = cam.view?.enabled ? 0.2 * half * Math.min(aspect, 1.78) * pd : 0;
       cam.position.set(
         MathUtils.lerp(0, TOY_AT.x + shift, pk),
-        MathUtils.lerp(0.5 + 0.22 * (1 - e), DESK_TOP + 0.5, pk),
-        MathUtils.lerp(ROOM.back + dist + 1.2 * (1 - e), TOY_AT.z + pd, pk),
+        MathUtils.lerp(0.5, DESK_TOP + 0.5, pk),
+        MathUtils.lerp(ROOM.back + dist, TOY_AT.z + pd, pk),
       );
       cam.lookAt(
         MathUtils.lerp(0, TOY_AT.x + shift, pk),
@@ -577,6 +580,11 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
         MathUtils.lerp(ROOM.back, TOY_AT.z, pk),
       );
       cam.updateMatrixWorld();
+      const zoom = MathUtils.lerp(dist / (dist + 1.2), 1, e);
+      if (cam.zoom !== zoom) {
+        cam.zoom = zoom;
+        cam.updateProjectionMatrix();
+      }
     },
     blendCamera(camera, hull, roll) {
       if (k <= 0) return;

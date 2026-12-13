@@ -1,4 +1,4 @@
-// PURE lighthouse + beacon placement (no three): one lighthouse per city island, on the shore headland opposite the dock.
+// PURE lighthouse + beacon placement and the rotating-beam visibility maths (no three): one lighthouse per city island, on the shore headland opposite the dock.
 // Own RNG stream (SALT), so gen.ts / decor.ts / city.ts draws never change. Shared by city.ts (clear footprint), rendering and charting.
 import { decorate, type Decor } from './decor.ts';
 import { CELL, islandsInCell, type IslandData } from './gen.ts';
@@ -6,18 +6,6 @@ import { hash3, mulberry32, seedFromString } from './rng.ts';
 import { SHORE, groundY, shoreScale } from './shore.ts';
 import type { ThemeId } from './themes.ts';
 
-export type LightKind = 'Fl' | 'Fl(2)' | 'Fl(3)' | 'Oc' | 'Iso' | 'LFl' | 'Q';
-export type LightColor = 'white' | 'red' | 'green';
-
-/** Light characteristic: repeats every `period` s; `on` is flat [start, end, ...] seconds within the period, sorted. */
-export interface Characteristic {
-  kind: LightKind;
-  color: LightColor;
-  period: number;
-  /** Seconds added to world time so neighbouring lights are not in step. */
-  phase: number;
-  on: readonly number[];
-}
 export interface Lighthouse {
   /** Tower base (ground height y). */
   x: number;
@@ -35,8 +23,13 @@ export interface Beacon {
   readonly x: number;
   readonly y: number;
   readonly z: number;
-  readonly char: Characteristic;
-  /** Visible range (m). */
+  /** Colour temperature (K) of the white light: warm ~2700 to cool ~6000. */
+  readonly kelvin: number;
+  /** Seconds per turn of the lantern (it never stops). */
+  readonly period: number;
+  /** Beam azimuth (rad, atan2(z, x)) at world time 0. */
+  readonly phase: number;
+  /** Visible range (m): you must sail to it. */
   readonly range: number;
 }
 
@@ -46,68 +39,46 @@ export const LIGHTHOUSE_H = 24;
 const MOUND_CLEAR = 13,
   SALT = 0x11a7,
   BEACON_SALT = 0x11a8,
-  RANGE_WHITE = 5000,
-  RANGE_COLOR = 3500;
+  TAU = Math.PI * 2;
+/** Visible range (m) per lighthouse is seeded in this span. */
+export const LIGHT_RANGE_MIN = 1300,
+  LIGHT_RANGE_MAX = 1700,
+  /** Half-width (rad) of the beam as seen by one viewer: the flash lasts about a second per sweep. */
+  BEAM_SIGMA = 0.2;
 
 const rngOf = (island: IslandData, seed: number, salt = SALT): (() => number) =>
   mulberry32(hash3(seedFromString(island.id), seed | 0, salt));
 
-const KINDS: readonly LightKind[] = ['Fl', 'Fl(2)', 'Fl(3)', 'Oc', 'Iso', 'LFl', 'Q'];
+export const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
-/** Flashes of `len` s every `step` s, from 0. */
-function flashes(n: number, len: number, step: number): number[] {
-  const on: number[] = [];
-  for (let i = 0; i < n; i++) on.push(i * step, i * step + len);
-  return on;
+/** Beam azimuth (rad, atan2(z, x)) at world time `t` (s); deterministic, so every player sees the same sweep. */
+export const beamAzimuth = (b: Beacon, t: number): number =>
+  b.phase + (TAU * (((t % b.period) + b.period) % b.period)) / b.period;
+
+/** 0..1: how squarely the beam points at (x, z) at time `t`; `sigma` is the angular half-width (rad). */
+export function beamGain(b: Beacon, t: number, x: number, z: number, sigma = BEAM_SIGMA): number {
+  let d = Math.abs(beamAzimuth(b, t) - Math.atan2(z - b.z, x - b.x)) % TAU;
+  if (d > Math.PI) d = TAU - d;
+  const u = d / sigma;
+  return Math.exp(-u * u);
 }
 
-function characteristic(rng: () => number): Characteristic {
-  const kind = KINDS[Math.floor(rng() * KINDS.length)]!;
-  const u = rng(),
-    color: LightColor = u < 0.7 ? 'white' : u < 0.85 ? 'red' : 'green';
-  const period =
-    Math.round(
-      (kind === 'Q'
-        ? 4 + rng() * 2
-        : kind === 'Fl(3)'
-          ? 12 + rng() * 3
-          : kind === 'Fl(2)'
-            ? 6 + rng() * 6
-            : 4 + rng() * 8) * 2,
-    ) / 2;
-  const phase = rng() * period;
-  let on: number[];
-  switch (kind) {
-    case 'Fl': // one short flash
-      on = flashes(1, 0.6, 1);
-      break;
-    case 'Fl(2)':
-      on = flashes(2, 0.6, 2);
-      break;
-    case 'Fl(3)':
-      on = flashes(3, 0.6, 2);
-      break;
-    case 'Oc': // steady, with one short eclipse at the end
-      on = [0, period - 1.5];
-      break;
-    case 'Iso': // equal light and dark
-      on = [0, period / 2];
-      break;
-    case 'LFl': // one long flash
-      on = flashes(1, 2.5, 1);
-      break;
-    case 'Q': // stylized (real Q is continuous 50-60 fpm): a quick burst per period
-      on = flashes(4, 0.25, 0.6);
-      break;
-  }
-  return { kind, color, period, phase, on };
-}
+/** 0..1: how strongly the light is seen from (x, z) at time `t`: the beam sweeping past, fading out towards `range`. */
+export const lightSeen = (b: Beacon, t: number, x: number, z: number): number =>
+  beamGain(b, t, x, z) * (1 - smooth(b.range * 0.75, b.range, Math.hypot(b.x - x, b.z - z)));
 
-/** Is the light on at world time `t` (s)? */
-export function lightAt(c: Characteristic, t: number): boolean {
-  const u = (((t + c.phase) % c.period) + c.period) % c.period;
-  for (let i = 0; i < c.on.length; i += 2) if (u >= c.on[i]! && u < c.on[i + 1]!) return true;
-  return false;
+/** Approximate sRGB (0..1) of a black-body white at `k` Kelvin (Tanner Helland fit, 1000..6500 K). */
+export function kelvinRgb(k: number): [number, number, number] {
+  const t = Math.min(6500, Math.max(1000, k)) / 100,
+    c = (v: number): number => Math.min(1, Math.max(0, v / 255));
+  return [
+    1,
+    c(t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492)),
+    c(t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307),
+  ];
 }
 
 /** The island's lighthouse, or null for plain islands. Opposite the dock, on the most protruding nearby headland. */
@@ -148,14 +119,16 @@ export function beaconOf(island: IslandData, seed: number, decor?: Decor, force:
   decor ??= decorate(island, seed, force);
   const lh = lighthouseOf(island, seed, decor);
   if (!lh) return null;
-  const char = characteristic(rngOf(island, seed, BEACON_SALT));
+  const rng = rngOf(island, seed, BEACON_SALT);
   return {
     id: island.id,
     x: lh.x,
     y: lh.y + lh.height,
     z: lh.z,
-    char,
-    range: char.color === 'white' ? RANGE_WHITE : RANGE_COLOR,
+    kelvin: Math.round(2700 + rng() * 3300),
+    period: Math.round((10 + rng() * 10) * 2) / 2,
+    phase: rng() * TAU,
+    range: Math.round(LIGHT_RANGE_MIN + rng() * (LIGHT_RANGE_MAX - LIGHT_RANGE_MIN)),
   };
 }
 

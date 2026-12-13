@@ -39,7 +39,7 @@ void main(){
   vec3 col=base*lit+uEmissive;
   if(uHi>0.001){
     float rim=1.0-abs(dot(n,normalize(cameraPosition-vW)));
-    col+=uHi*(vec3(1.0,0.7,0.32)*(0.16+0.05*sin(uTime*5.0))+vec3(1.0,0.82,0.5)*step(0.62,rim)*0.45);
+    col+=uHi*(vec3(1.0,0.7,0.32)*(0.1+0.03*sin(uTime*3.0))+vec3(1.0,0.82,0.5)*smoothstep(0.45,0.8,rim)*0.6);
   }
   gl_FragColor=vec4(col,1.0);
 }

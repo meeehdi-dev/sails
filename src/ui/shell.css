@@ -646,6 +646,11 @@ body:has(.mp.open) .sh-mute {
 .sh-menu .sh-btn:focus-visible {
   border-bottom-color: var(--lamp);
   color: #fff;
+  background: linear-gradient(to right, rgba(26, 12, 4, 0.5), transparent);
+}
+.sh-menu .sh-btn:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
 }
 .sh-menu .sh-btn[aria-disabled='true'] {
   color: rgba(241, 227, 196, 0.5);

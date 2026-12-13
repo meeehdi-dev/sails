@@ -12,7 +12,6 @@ import type { AudioEngine } from './engine.ts';
 import type { Beacon } from '../world/lighthouse.ts';
 import {
   HORN_GAIN,
-  hornBlasts,
   hornDue,
   hornLevel,
   hornPeriod,
@@ -278,7 +277,7 @@ export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.
         p.live = false;
         thunder(p, w.thunder, quiet, cx, cz);
       }
-      // foghorn: the nearest lighthouse, only in mist; its own rhythm from its light characteristic and world time
+      // foghorn: the nearest lighthouse, only in mist; one steady blast every 80-120 s, from its turn time and world time
       const hb = horn.beacon,
         lvl = hb ? hornLevel(w.mist, horn.dist) : 0;
       if (hb && lvl > 0.02) {
@@ -288,13 +287,13 @@ export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.
             hornBuf = b;
           });
         }
-        const per = hornPeriod(hb.char.period),
-          u = (((worldSec + hb.char.phase * 9) % per) + per) % per;
+        const per = hornPeriod(hb.period),
+          u = (((worldSec + hb.phase * 9) % per) + per) % per;
         if (hb.id !== hornId) {
           hornId = hb.id;
           hornU = u; // switched lighthouse: no catch-up blast
         } else {
-          if (hornDue(hornU, u, hornBlasts(hb.char.kind)) >= 0) foghorn(horn.x, horn.z, cx, cz, lvl, quiet);
+          if (hornDue(hornU, u)) foghorn(horn.x, horn.z, cx, cz, lvl, quiet);
           hornU = u;
         }
       } else hornId = '';

@@ -12,7 +12,7 @@ import { THEMES, type ThemeId } from './themes.ts';
 
 /** Floats per light: A (x, y, z, size) B (r, g, b, kind) C (phase, period, p1, p2) D (dx, dy, dz, dw). */
 export const STRIDE = 16;
-export const MAX_LIGHTS = 640;
+export const MAX_LIGHTS = 1024;
 /** Motion kinds, read by the vertex shader (`kind < n + 0.5`). */
 export const KIND = { lamp: 0, flame: 1, water: 2, firefly: 3, parade: 4, firework: 5, halo: 6 } as const;
 
@@ -394,34 +394,40 @@ export function festiveLayout(island: IslandData, seed: number, city: City, deco
     const rad = R * 0.95;
     put(0, 2.6, 0, 1.4, col(i), KIND.parade, i / rc.parade, 120, rad, 0.1);
   }
-  // --- fireworks: a rocket and a ball of sparks per burst, each on its own loop
-  for (let b = 0; b < rc.bursts; b++) {
+  // --- fireworks over every celebrating island: a rocket and two shells of sparks per burst (a big ball and a smaller inner ring
+  // in a second colour), high above the town, staggered by their own loop length and phase
+  const bursts = Math.max(rc.bursts, 4);
+  for (let b = 0; b < bursts; b++) {
     const a = rr(0, Math.PI * 2),
-      rad = R * rr(0.2, 1.1),
+      rad = R * rr(0, 0.7),
       x = Math.cos(a) * rad,
       z = Math.sin(a) * rad,
-      h = rr(75, 105),
-      period = DIVS[3 + Math.floor(rng() * 3)]!,
+      h = rr(150, 230),
+      period = DIVS[1 + Math.floor(rng() * 4)]!,
       phase = rng(),
       c = col(b),
-      c2 = col(b + 1);
-    put(x, h, z, 2.4, [1, 0.9, 0.6], KIND.firework, phase, period, 1.4, 1, 0, 0, 0, h);
-    for (let k = 0; k < 26; k++) {
+      c2 = col(b + 1),
+      sc = rr(0.9, 1.25);
+    put(x, h, z, 2.4, [1, 0.9, 0.6], KIND.firework, phase, period, 1.8, 1, 0, 0, 0, h);
+    for (let k = 0; k < 48; k++) {
+      const inner = k >= 30,
+        n = inner ? 18 : 30,
+        i = inner ? k - 30 : k;
       // an even-ish sphere of directions (Fibonacci), speeds a little varied
-      const u = 1 - (2 * (k + 0.5)) / 26,
+      const u = 1 - (2 * (i + 0.5)) / n,
         s = Math.sqrt(1 - u * u),
-        ph = k * 2.399963,
-        sp = rr(28, 38);
+        ph = i * 2.399963 + (inner ? 1 : 0),
+        sp = (inner ? rr(22, 28) : rr(46, 58)) * sc;
       put(
         x,
         h,
         z,
-        2.6,
-        k % 3 === 0 ? c2 : c,
+        inner ? 4.2 : 5,
+        inner ? c2 : c,
         KIND.firework,
         phase,
         period,
-        1.4,
+        1.8,
         0,
         Math.cos(ph) * s * sp,
         u * sp,

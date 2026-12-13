@@ -1,9 +1,9 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PASS_M, SIGHT_RANGE_M, createCharting, islandById, litBetween } from './charting.ts';
+import { PASS_M, SIGHT_RANGE_M, createCharting, islandById, seenBetween } from './charting.ts';
 import { CELL, islandsInCell, type IslandData } from './gen.ts';
-import { beaconOf, lightAt, type Beacon } from './lighthouse.ts';
+import { beaconOf, type Beacon } from './lighthouse.ts';
 import { SHORE } from './shore.ts';
 
 const SEED = 7;
@@ -18,61 +18,48 @@ function find(city: boolean): IslandData {
 const city = find(true),
   plain = find(false),
   beacon = beaconOf(city, SEED) as Beacon;
-/** A world time at which the light is on. */
-function litTime(): number {
-  for (let t = 0; t < 100; t += 0.05) if (lightAt(beacon.char, t)) return t;
-  throw new Error('never lit');
-}
-function darkTime(): number {
-  for (let t = 0; t < 100; t += 0.05) if (!lightAt(beacon.char, t) && !litBetween(beacon.char, t - 0.5, t)) return t;
-  throw new Error('never dark');
-}
+const VIEW = 900;
+/** A world time at which the beam points along +x (at a viewer east of the lamp), and one half a turn later. */
+const seenTime = (): number => {
+  const k = (((0 - beacon.phase) / (Math.PI * 2)) * beacon.period) % beacon.period;
+  return ((k + beacon.period) % beacon.period) + 100 * beacon.period;
+};
+const darkTime = (): number => seenTime() + beacon.period / 2;
+const sightedOf = (
+  c: ReturnType<typeof createCharting>,
+  x: number,
+  z: number,
+  t: number,
+  night = 1,
+  fogExt = 0,
+): number =>
+  c.update(x, z, t, night, SEED, null, fogExt).filter((e) => e.kind === 'sighted' && e.id === city.id).length;
 
-test('litBetween catches a flash between two checks', () => {
-  const t = litTime();
-  assert.ok(litBetween(beacon.char, t - 0.2, t + 0.01), 'window ending just inside a flash');
-  assert.ok(litBetween(beacon.char, t - 0.01, t + 0.01), 'tiny window on the flash');
-  assert.ok(litBetween(beacon.char, t - 0.3, t + 0.3));
+test('seenBetween catches a sweep between two checks', () => {
+  const t = seenTime(),
+    x = beacon.x + VIEW;
+  assert.ok(seenBetween(beacon, t - 0.2, t + 0.01, x, beacon.z));
+  assert.ok(!seenBetween(beacon, darkTime() - 0.1, darkTime(), x, beacon.z));
 });
 
-test('sighted: night, in range, light seen lit; once only', () => {
+test('sighted: night, in range, beam swept over you; once only', () => {
   const c = createCharting(),
-    x = beacon.x + SIGHT_RANGE_M * 0.6,
+    x = beacon.x + VIEW,
     z = beacon.z;
-  const dark = darkTime();
-  assert.equal(
-    c.update(x, z, dark, 1, SEED).filter((e) => e.kind === 'sighted' && e.id === city.id).length,
-    0,
-    'dark moment',
-  );
-  const ev = c
-    .update(x, z, litTime() + 100 * beacon.char.period, 1, SEED)
-    .filter((e) => e.kind === 'sighted' && e.id === city.id);
-  assert.equal(ev.length, 1);
-  assert.equal(ev[0]!.id, city.id);
-  assert.equal(
-    c
-      .update(x, z, litTime() + 101 * beacon.char.period, 1, SEED)
-      .filter((e) => e.kind === 'sighted' && e.id === city.id).length,
-    0,
-  );
+  assert.equal(sightedOf(c, x, z, darkTime()), 0, 'beam pointing away');
+  assert.equal(sightedOf(c, x, z, seenTime()), 1);
+  assert.equal(sightedOf(c, x, z, seenTime() + beacon.period), 0);
 });
 
 test('sighted: not by day, not out of range, not when already known', () => {
-  const t = litTime();
-  const near = [beacon.x + 1000, beacon.z] as const;
-  const day = createCharting();
-  assert.equal(day.update(...near, t, 0.2, SEED).filter((e) => e.kind === 'sighted' && e.id === city.id).length, 0);
-  const far = createCharting();
-  assert.equal(
-    far
-      .update(beacon.x + SIGHT_RANGE_M + 200, beacon.z, t, 1, SEED)
-      .filter((e) => e.kind === 'sighted' && e.id === city.id).length,
-    0,
-  );
+  const t = seenTime(),
+    x = beacon.x + VIEW;
+  assert.equal(sightedOf(createCharting(), x, beacon.z, t, 0.2), 0);
+  assert.equal(sightedOf(createCharting(), beacon.x + beacon.range + 50, beacon.z, t), 0);
+  assert.ok(beacon.range <= SIGHT_RANGE_M);
   const known = createCharting();
   known.reset([city.id], []);
-  assert.equal(known.update(...near, t, 1, SEED).filter((e) => e.kind === 'sighted' && e.id === city.id).length, 0);
+  assert.equal(sightedOf(known, x, beacon.z, t), 0);
 });
 
 test('passed: shoreline within 300 m only, once', () => {
@@ -97,4 +84,10 @@ test('islandById resolves ids and rejects junk', () => {
   assert.equal(islandById(plain.id, SEED)?.x, plain.x);
   assert.equal(islandById('nope', SEED), null);
   assert.equal(islandById('999999,0,9', SEED), null);
+});
+
+test('sighted: a light lost in the fog is not sighted', () => {
+  const x = beacon.x + VIEW;
+  assert.equal(sightedOf(createCharting(), x, beacon.z, seenTime(), 1, 0.01), 0, 'exp(-9) < threshold');
+  assert.equal(sightedOf(createCharting(), x, beacon.z, seenTime(), 1, 0.001), 1, 'exp(-0.9) is visible');
 });

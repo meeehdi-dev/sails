@@ -13,7 +13,7 @@ import {
   type Scene,
 } from 'three';
 import { MASK_LAYER } from '../boat/model.ts';
-import { additive, quad } from './beacons.ts';
+import { additive, lightFogK, quad } from './beacons.ts';
 import { G } from '../uniforms.ts';
 import { cityOf } from '../world/city.ts';
 import { decorate } from '../world/decor.ts';
@@ -25,14 +25,14 @@ import { WORLD_SPAWN } from '../world/state.ts';
 import { themeOf, type ThemeId } from '../world/themes.ts';
 
 const SLOTS = 4,
-  /** Collection radius (m); beyond VIS_R a town is not drawn at all. */
-  COLLECT_R = 2400,
-  VIS_R = 2000,
+  /** Collection radius (m); beyond VIS_R a town is not drawn at all (you must sail to a festival to see it). */
+  COLLECT_R = 1900,
+  VIS_R = 1500,
   /** The loop clock wraps at this many seconds; every light's period divides it. */
   WRAP = 600;
 
 const VERT = /* glsl */ `
-uniform vec3 uCenter; uniform float uClock, uA, uPx, uFogMul;
+uniform vec3 uCenter; uniform float uClock, uA, uPx;
 attribute vec4 iA, iB, iC, iD;
 varying vec2 vP; varying vec3 vCol; varying float vI, vD, vHalo;
 const float TAU = 6.2831853;
@@ -65,15 +65,15 @@ void main(){
     float t = l * per, t0 = iC.z;
     if (iC.w > 0.5) {
       float u = t / t0;
-      if (u > 1.0) { I = 0.0; } else { p.y = iD.w * (1.0 - (1.0 - u) * (1.0 - u)) ; I = 0.6 + 0.4 * u; size *= 0.7; }
+      if (u > 1.0) { I = 0.0; } else { p.y = iD.w * (1.0 - (1.0 - u) * (1.0 - u)) ; I = 0.5 + 0.5 * u; size *= 0.5; }
     } else {
       float u = t - t0;
-      if (u < 0.0 || u > 3.4) I = 0.0;
+      if (u < 0.0 || u > 4.2) I = 0.0;
       else {
-        p += iD.xyz * ((1.0 - exp(-u * 1.0)) / 1.0); p.y -= 3.2 * u * u;
-        float f = 1.0 - u / 3.4;
-        I = f * f * (u < 0.15 ? 2.2 : 1.0) * (0.6 + 0.4 * sin(u * 31.0 + ph * 90.0 + iD.x));
-        size *= 0.6 + 0.4 * f;
+        p += iD.xyz * (1.0 - exp(-u * 1.3)) / 1.3; p.y -= 4.0 * u * u; // a ball that blooms, then droops
+        float f = 1.0 - u / 4.2;
+        I = f * (u < 0.2 ? 3.2 : 1.6) * (0.75 + 0.25 * sin(u * 29.0 + ph * 90.0 + iD.x));
+        size *= 0.7 + 0.5 * f;
       }
     }
   } else { halo = 1.0; I = 0.9 + 0.1 * sin(uClock * fr(0.9)); } // halo over the town
@@ -95,10 +95,10 @@ void main(){
   float r = length(vP);
   if (r > 1.0) discard;
   float core = exp(-r * r * 40.0), halo = pow(1.0 - r, 2.5) * 0.8;
-  float f = 1.0 - exp(-pow(vD * uFogDens * uFogMul, 2.0));
+  float T = exp(-vD * uFogDens * uFogMul); // same extinction as the lighthouse lights (beacons.ts lightFogK)
   vec3 c = vHalo > 0.5 ? vCol * pow(1.0 - r, 2.0) * vI * mix(0.0, 1.0, smoothstep(-0.25, 0.2, vP.y))
                        : mix(vCol, vec3(1.0), core * 0.4) * (core * 2.4 + halo * 1.2) * vI;
-  gl_FragColor = vec4(c * (1.0 - f), 1.0);
+  gl_FragColor = vec4(c * T, 1.0);
 }`;
 
 interface Slot {
@@ -137,6 +137,7 @@ export interface Festive {
     active: readonly ThemeId[],
     ox: number,
     oz: number,
+    fogK: number,
   ): void;
   readonly near: FestiveNear;
   setSeed(seed: number): void;
@@ -144,7 +145,6 @@ export interface Festive {
 }
 
 export function createFestive(scene: Scene, seed: number, force: ThemeId | null): Festive {
-  const fog = { value: 1 };
   const base = quad();
   const slots: Slot[] = [];
   for (let i = 0; i < SLOTS; i++) {
@@ -162,9 +162,6 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
       uClock: { value: 0 },
       uA: { value: 0 },
       uPx: { value: 2.2 },
-      uFogMul: fog,
-      uFogColor: G.uFogColor,
-      uFogDens: G.uFogDens,
       uRes: G.uRes,
     };
     const mat = additive('uniform vec2 uRes;\n' + VERT, FRAG, uniforms);
@@ -214,14 +211,14 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
       seed = v;
       dirty = true;
     },
-    update(_dt, x, z, worldSec, night, active, ox, oz) {
+    update(_dt, x, z, worldSec, night, active, ox, oz, fogK) {
+      lightFogK.value = fogK; // explicit, so it does not depend on beacons.update running first
       const cell = Math.floor(x / CELL) * 65536 + Math.floor(z / CELL); // one number: changes when the boat changes cell
       if (dirty || cell !== cellKey) {
         cellKey = cell;
         dirty = false;
         rebuild(x, z);
       }
-      fog.value = 1 - 0.93 * night;
       near.active = false;
       let bestD = Infinity;
       // free the slots whose town stopped celebrating or went out of range
@@ -232,7 +229,7 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
           const c = cands[k]!;
           if (c.island.id === s.id) on = active.includes(c.theme);
         }
-        if (!on || Math.hypot(s.x - x, s.z - z) > VIS_R + 200) release(s);
+        if (!on || Math.hypot(s.x - x, s.z - z) > VIS_R + 100) release(s);
       }
       for (let k = 0; k < cands.length; k++) {
         const c = cands[k]!,
@@ -273,10 +270,10 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
       for (const s of slots) {
         if (s.id === '') continue;
         const d = Math.hypot(s.x - x, s.z - z);
-        s.mesh.visible = d < VIS_R + 200;
+        s.mesh.visible = d < VIS_R;
         s.center.set(s.x - ox, 0, s.z - oz);
         s.uniforms['uClock']!.value = clock;
-        s.uniforms['uA']!.value = (0.1 + 0.9 * night) * (1 - Math.min(1, Math.max(0, (d - VIS_R) / 200)));
+        s.uniforms['uA']!.value = (0.1 + 0.9 * night) * (1 - Math.min(1, Math.max(0, (d - VIS_R + 200) / 200)));
       }
     },
     dispose() {
