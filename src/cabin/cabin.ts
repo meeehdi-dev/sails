@@ -61,6 +61,8 @@ export interface Cabin {
   setBoat(id: string): void;
   /** The boat picker: the camera comes in on the toy shelf with boat `i` in the middle; null puts it away. */
   viewBoat(i: number | null): void;
+  /** The plant view: the camera comes in on the sill pot (true) or goes back to the room (false). */
+  focusPlant(on: boolean): void;
   /** Jump to fully open (the title: the cabin is already there when the loading screen goes away). */
   settle(): void;
   /** `open`: the pause menu is up. `roll` is the boat's roll (the room leans with it a little). */
@@ -454,7 +456,9 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
   });
 
   const canvas = r.gl.domElement;
-  let pickedToy = -1;
+  let pickedToy = -1,
+    plantWant = false,
+    plantK = 0;
   function pick(e: PointerEvent | MouseEvent): string | null {
     pickedToy = -1;
     if (!interactive) return null;
@@ -508,6 +512,10 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
       toys.focus(i);
       items.hover(null);
     },
+    focusPlant(on) {
+      plantWant = on;
+      items.hover(null);
+    },
     settle() {
       k = 1;
     },
@@ -547,6 +555,9 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
       }
       if (!vis) return;
       toys.update(Math.min(dt, 0.05), reduced.matches || instant);
+      plantK +=
+        Math.sign((plantWant ? 1 : 0) - plantK) *
+        Math.min(Math.abs((plantWant ? 1 : 0) - plantK), reduced.matches || instant ? 1 : dt / 0.6);
       const tk = toys.k * toys.k * (3 - 2 * toys.k);
       for (const t of tidy) {
         t.o.position.y = t.y - tk * 0.8;
@@ -596,15 +607,19 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
       const pk = toys.k * toys.k * (3 - 2 * toys.k),
         pd = Math.min(3.4, Math.max(1.4, 2.0 / (half * Math.min(aspect, 1.78)))),
         shift = cam.view?.enabled ? 0.2 * half * Math.min(aspect, 1.78) * pd : 0;
+      // the plant view: in close on the sill pot, centred (the same view-offset undo as the shelf)
+      const fk = plantK * plantK * (3 - 2 * plantK),
+        fd = Math.min(2.4, Math.max(1.0, 1.3 / (half * Math.min(aspect, 1.78)))),
+        fs = cam.view?.enabled ? 0.2 * half * Math.min(aspect, 1.78) * fd : 0;
       cam.position.set(
-        MathUtils.lerp(0, TOY_AT.x + shift, pk),
-        MathUtils.lerp(0.5, DESK_TOP + 0.5, pk),
-        MathUtils.lerp(ROOM.back + dist, TOY_AT.z + pd, pk),
+        MathUtils.lerp(MathUtils.lerp(0, TOY_AT.x + shift, pk), plantAt[0] + fs, fk),
+        MathUtils.lerp(MathUtils.lerp(0.5, DESK_TOP + 0.5, pk), plantAt[1] + 0.25, fk),
+        MathUtils.lerp(MathUtils.lerp(ROOM.back + dist, TOY_AT.z + pd, pk), plantAt[2] + fd, fk),
       );
       cam.lookAt(
-        MathUtils.lerp(0, TOY_AT.x + shift, pk),
-        MathUtils.lerp(-0.1, DESK_TOP + 0.17, pk),
-        MathUtils.lerp(ROOM.back, TOY_AT.z, pk),
+        MathUtils.lerp(MathUtils.lerp(0, TOY_AT.x + shift, pk), plantAt[0] + fs, fk),
+        MathUtils.lerp(MathUtils.lerp(-0.1, DESK_TOP + 0.17, pk), plantAt[1] + 0.22, fk),
+        MathUtils.lerp(MathUtils.lerp(ROOM.back, TOY_AT.z, pk), plantAt[2], fk),
       );
       // ship motion: the whole room rolls, pitches and heaves as ONE rigid body. Moving the camera the opposite way gives that picture
       // while room space stays fixed (planks and lights are computed in it); only the lamp swings relative to the room.

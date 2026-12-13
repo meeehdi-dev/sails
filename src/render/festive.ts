@@ -4,7 +4,12 @@
 // (world/festivelayout.ts). Far away only the glow shows: a big soft halo per town plus a pixel floor on every light.
 // update() allocates nothing.
 import {
+  BoxGeometry,
+  BufferGeometry,
+  Color,
+  InstancedBufferAttribute,
   InstancedBufferGeometry,
+  InstancedMesh,
   InstancedInterleavedBuffer,
   InterleavedBufferAttribute,
   Mesh,
@@ -14,11 +19,24 @@ import {
 } from 'three';
 import { MASK_LAYER } from '../boat/model.ts';
 import { additive, lightFogK, quad } from './beacons.ts';
+import { outlineMat, toonMat } from './toon.ts';
 import { G } from '../uniforms.ts';
 import { cityOf } from '../world/city.ts';
 import { decorate } from '../world/decor.ts';
 import { CELL, islandsNear, type IslandData } from '../world/gen.ts';
-import { MAX_LIGHTS, STRIDE, burstsBetween, festiveLayout, type Burst, type Layout } from '../world/festivelayout.ts';
+import {
+  KIND,
+  MAX_PROPS,
+  PSTRIDE,
+  STRIDE,
+  burstsBetween,
+  festiveLayout,
+  moverAt,
+  newLayout,
+  type Burst,
+  type Layout,
+  type MoverPose,
+} from '../world/festivelayout.ts';
 import { FESTIVALS } from '../world/festival.ts';
 import { SHORE } from '../world/shore.ts';
 import { WORLD_SPAWN } from '../world/state.ts';
@@ -29,7 +47,12 @@ const SLOTS = 4,
   COLLECT_R = 1900,
   VIS_R = 1500,
   /** The loop clock wraps at this many seconds; every light's period divides it. */
-  WRAP = 600;
+  WRAP = 600,
+  /** Seconds for the holders (posts, strings) to rise / sink at the start / end of the festival night. */
+  FADE_S = 1.6,
+  /** Extra beam slots per city for the carried lanterns and rafts that move (3 beams per parade bearer / water lantern). */
+  MOVER_BEAMS = 512,
+  OUTLINE = 0.04;
 
 const VERT = /* glsl */ `
 uniform vec3 uCenter; uniform float uClock, uA, uPx;
@@ -101,7 +124,75 @@ void main(){
   gl_FragColor = vec4(c * T, 1.0);
 }`;
 
+/** Beam geometry: a unit box spanning z 0..1 (x, y centred), so a beam is one scale + one orientation. */
+const _beamGeo = (): BufferGeometry => new BoxGeometry(1, 1, 1).translate(0, 0, 0.5);
+
+/** Writes the instance matrix of a square beam from (x0,y0,z0) to (x1,y1,z1), thickness t, grown by `g` on every side. Allocation-free. */
+function setBeam(
+  a: Float32Array,
+  i: number,
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  t: number,
+  g: number,
+): void {
+  let dx = x1 - x0,
+    dy = y1 - y0,
+    dz = z1 - z0;
+  const L = Math.hypot(dx, dy, dz) || 1e-6;
+  dx /= L;
+  dy /= L;
+  dz /= L;
+  // x axis = +y cross dir (for a vertical beam: +x), y axis = dir cross x
+  let ux = dz,
+    uy = 0,
+    uz = -dx;
+  if (Math.abs(dy) > 0.999) {
+    ux = 1;
+    uz = 0;
+  }
+  const ul = Math.hypot(ux, uy, uz) || 1;
+  ux /= ul;
+  uy /= ul;
+  uz /= ul;
+  const vx = dy * uz - dz * uy,
+    vy = dz * ux - dx * uz,
+    vz = dx * uy - dy * ux;
+  const s = t + 2 * g,
+    l = L + 2 * g,
+    o = i * 16;
+  a[o] = ux * s;
+  a[o + 1] = uy * s;
+  a[o + 2] = uz * s;
+  a[o + 3] = 0;
+  a[o + 4] = vx * s;
+  a[o + 5] = vy * s;
+  a[o + 6] = vz * s;
+  a[o + 7] = 0;
+  a[o + 8] = dx * l;
+  a[o + 9] = dy * l;
+  a[o + 10] = dz * l;
+  a[o + 11] = 0;
+  a[o + 12] = x0 - dx * g;
+  a[o + 13] = y0 - dy * g;
+  a[o + 14] = z0 - dz * g;
+  a[o + 15] = 1;
+}
+
 interface Slot {
+  /** Holders: every light's post, pole, log pile, string line, raft; outlined. */
+  props: InstancedMesh;
+  ink: InstancedMesh;
+  /** Offsets (floats) of the moving lights (parade, water lanterns) in lay.data. */
+  movers: number[];
+  /** 0..1: how far the holders have risen (they rise and sink with the festival night). */
+  fade: number;
+  /** The festival is over (or going): sink, then free. */
+  ending: boolean;
   mesh: Mesh;
   geo: InstancedBufferGeometry;
   buf: InstancedInterleavedBuffer;
@@ -146,14 +237,22 @@ export interface Festive {
   dispose(): void;
 }
 
+const _pose: MoverPose = { x: 0, y: 0, z: 0 };
+const _col = new Color();
+let _dt = 0;
+
 export function createFestive(scene: Scene, seed: number, force: ThemeId | null): Festive {
   const base = quad();
+  const beamGeo = _beamGeo();
+  const wood = toonMat(0xffffff);
+  const ink = outlineMat(0, wood.uniforms['uFogMul'] as { value: number });
+  const CAP = MAX_PROPS + MOVER_BEAMS;
   const slots: Slot[] = [];
   for (let i = 0; i < SLOTS; i++) {
     const geo = new InstancedBufferGeometry();
     geo.index = base.index;
     geo.setAttribute('position', base.getAttribute('position'));
-    const lay: Layout = { data: new Float32Array(MAX_LIGHTS * STRIDE), n: 0 };
+    const lay = newLayout();
     const buf = new InstancedInterleavedBuffer(lay.data, STRIDE, 1);
     for (const [j, name] of ['iA', 'iB', 'iC', 'iD'].entries())
       geo.setAttribute(name, new InterleavedBufferAttribute(buf, 4, j * 4));
@@ -172,7 +271,31 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
     mesh.frustumCulled = false;
     mesh.visible = false;
     scene.add(mesh);
-    slots.push({ mesh, geo, buf, lay, center, uniforms, id: '', x: 0, z: 0 });
+    const props = new InstancedMesh(beamGeo, wood, CAP),
+      outline = new InstancedMesh(beamGeo, ink, CAP);
+    props.instanceColor = new InstancedBufferAttribute(new Float32Array(CAP * 3), 3);
+    for (const m of [props, outline]) {
+      m.frustumCulled = false;
+      m.visible = false;
+      m.count = 0;
+      scene.add(m);
+    }
+    slots.push({
+      props,
+      ink: outline,
+      movers: [],
+      fade: 0,
+      ending: false,
+      mesh,
+      geo,
+      buf,
+      lay,
+      center,
+      uniforms,
+      id: '',
+      x: 0,
+      z: 0,
+    });
   }
 
   const found: IslandData[] = [],
@@ -192,8 +315,80 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
   };
   function release(s: Slot): void {
     s.id = '';
+    s.props.visible = s.ink.visible = false;
     s.mesh.visible = false;
     s.geo.instanceCount = 0;
+  }
+  /** Static beams (once per assignment): matrices, colours; the outline gets a slightly bigger twin of every solid beam. */
+  function loadProps(s: Slot): void {
+    const p = s.lay.props,
+      pm = s.props.instanceMatrix.array as Float32Array,
+      im = s.ink.instanceMatrix.array as Float32Array;
+    for (let i = 0; i < s.lay.np; i++) {
+      const o = i * PSTRIDE,
+        line = p[o + 7]! > 0.5;
+      setBeam(pm, i, p[o]!, p[o + 1]!, p[o + 2]!, p[o + 4]!, p[o + 5]!, p[o + 6]!, p[o + 3]!, 0);
+      // ropes are lines: no hull (a thin box with a hull would be all ink); collapse their twin
+      if (line) im.fill(0, i * 16, i * 16 + 16);
+      else setBeam(im, i, p[o]!, p[o + 1]!, p[o + 2]!, p[o + 4]!, p[o + 5]!, p[o + 6]!, p[o + 3]!, OUTLINE);
+      s.props.setColorAt(i, _col.setRGB(p[o + 8]!, p[o + 9]!, p[o + 10]!));
+    }
+    // carried lanterns, rafts and bearers (3 beams each, after the static ones): their colours never change
+    let n = s.lay.np;
+    for (const o of s.movers) {
+      if (n + 3 > CAP) break;
+      const d = s.lay.data;
+      for (let k = 0; k < 3; k++) {
+        if (k === 0) _col.setRGB(0.42, 0.29, 0.18);
+        else if (k === 1) _col.setRGB(0.55 + d[o + 4]! * 0.45, 0.5 + d[o + 5]! * 0.4, 0.45 + d[o + 6]! * 0.3);
+        else _col.setRGB(0.26, 0.18, 0.14);
+        s.props.setColorAt(n + k, _col);
+      }
+      n += 3;
+    }
+    s.props.instanceColor!.needsUpdate = true;
+    s.props.instanceMatrix.needsUpdate = true;
+    s.ink.instanceMatrix.needsUpdate = true;
+  }
+  /** The carried lanterns and rafts follow their lights (the same motion as the vertex shader), 3 beams each. */
+  function moveProps(s: Slot, clock: number): void {
+    const d = s.lay.data,
+      pm = s.props.instanceMatrix.array as Float32Array,
+      im = s.ink.instanceMatrix.array as Float32Array,
+      sx = s.lay.np;
+    let n = sx;
+    for (const o of s.movers) {
+      if (n + 3 > CAP) break;
+      moverAt(d, o, clock, _pose);
+      const size = d[o + 3]!,
+        x = _pose.x,
+        y = _pose.y,
+        z = _pose.z,
+        parade = d[o + 7] === KIND.parade;
+      // beam 1: raft / pole; 2: paper lantern; 3: its cap or the bearer
+      if (parade) {
+        setBeam(pm, n, x, y, z, x, y + 2.35, z, 0.07, 0);
+        setBeam(pm, n + 1, x, y + 2.35, z, x, y + 2.9, z, 0.5, 0);
+        setBeam(pm, n + 2, x, y, z, x, y + 1.5, z, 0.5, 0);
+        setBeam(im, n, x, y, z, x, y + 2.35, z, 0.07, OUTLINE);
+        setBeam(im, n + 1, x, y + 2.35, z, x, y + 2.9, z, 0.5, OUTLINE);
+        setBeam(im, n + 2, x, y, z, x, y + 1.5, z, 0.5, OUTLINE);
+      } else {
+        setBeam(pm, n, x, y - 0.06, z, x, y + 0.1, z, size * 1.3, 0);
+        setBeam(pm, n + 1, x, y + 0.1, z, x, y + 0.92, z, size * 0.62, 0);
+        setBeam(pm, n + 2, x, y + 0.92, z, x, y + 1.0, z, size * 0.4, 0);
+        setBeam(im, n, x, y - 0.06, z, x, y + 0.1, z, size * 1.3, OUTLINE);
+        setBeam(im, n + 1, x, y + 0.1, z, x, y + 0.92, z, size * 0.62, OUTLINE);
+        setBeam(im, n + 2, x, y + 0.92, z, x, y + 1.0, z, size * 0.4, OUTLINE);
+      }
+      n += 3;
+    }
+    s.props.count = s.ink.count = n;
+    for (const m of [s.props, s.ink]) {
+      m.instanceMatrix.clearUpdateRanges();
+      m.instanceMatrix.addUpdateRange(sx * 16, (n - sx) * 16); // only the moving instances change
+      m.instanceMatrix.needsUpdate = true;
+    }
   }
   function assign(s: Slot, i: IslandData): void {
     const decor = decorate(i, seed, force),
@@ -202,6 +397,14 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
     festiveLayout(i, seed, city, decor, s.lay);
     s.buf.needsUpdate = true;
     s.geo.instanceCount = s.lay.n;
+    s.fade = 0;
+    s.ending = false;
+    s.movers.length = 0;
+    for (let k = 0; k < s.lay.n; k++) {
+      const kind = s.lay.data[k * STRIDE + 7];
+      if (kind === KIND.parade || kind === KIND.water) s.movers.push(k * STRIDE);
+    }
+    loadProps(s);
     s.id = i.id;
     s.x = i.x;
     s.z = i.z;
@@ -218,7 +421,8 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
       seed = v;
       dirty = true;
     },
-    update(_dt, x, z, worldSec, night, active, ox, oz, fogK) {
+    update(dt, x, z, worldSec, night, active, ox, oz, fogK) {
+      _dt = Math.min(dt, 0.1);
       lightFogK.value = fogK; // explicit, so it does not depend on beacons.update running first
       const cell = Math.floor(x / CELL) * 65536 + Math.floor(z / CELL); // one number: changes when the boat changes cell
       if (dirty || cell !== cellKey) {
@@ -236,7 +440,8 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
           const c = cands[k]!;
           if (c.island.id === s.id) on = active.includes(c.theme);
         }
-        if (!on || Math.hypot(s.x - x, s.z - z) > VIS_R + 100) release(s);
+        s.ending = !on;
+        if (Math.hypot(s.x - x, s.z - z) > VIS_R + 100 || (!on && s.fade <= 0)) release(s);
       }
       for (let k = 0; k < cands.length; k++) {
         const c = cands[k]!,
@@ -277,19 +482,32 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
       for (const s of slots) {
         if (s.id === '') continue;
         const d = Math.hypot(s.x - x, s.z - z);
+        s.fade = Math.min(1, Math.max(0, s.fade + (s.ending ? -_dt : _dt) / FADE_S));
         s.mesh.visible = d < VIS_R;
+        s.props.visible = s.ink.visible = s.mesh.visible;
         s.center.set(s.x - ox, 0, s.z - oz);
+        // holders rise out of the ground / water with the festival and sink back at dawn
+        const e = s.fade * s.fade * (3 - 2 * s.fade);
+        s.props.position.set(s.x - ox, -(1 - e) * 0.6, s.z - oz);
+        s.ink.position.copy(s.props.position);
+        if (s.movers.length > 0) moveProps(s, clock);
+        else s.props.count = s.ink.count = s.lay.np;
         s.uniforms['uClock']!.value = clock;
-        s.uniforms['uA']!.value = (0.1 + 0.9 * night) * (1 - Math.min(1, Math.max(0, (d - VIS_R + 200) / 200)));
+        s.uniforms['uA']!.value = e * (0.1 + 0.9 * night) * (1 - Math.min(1, Math.max(0, (d - VIS_R + 200) / 200)));
       }
     },
     dispose() {
       for (const s of slots) {
-        scene.remove(s.mesh);
+        scene.remove(s.mesh, s.props, s.ink);
+        s.props.dispose();
+        s.ink.dispose();
         s.geo.dispose();
         (s.mesh.material as ShaderMaterial).dispose();
       }
       base.dispose();
+      beamGeo.dispose();
+      wood.dispose();
+      ink.dispose();
     },
   };
 }

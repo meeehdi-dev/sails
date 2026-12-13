@@ -1,0 +1,72 @@
+/* The caption reuses .cb-tag (cabin.css, loaded with the cabin); here it only needs to sit in the flow.
+   Plant focus: a blurred, dimmed backdrop with a clear hole in the middle where the cabin camera has put the plant. */
+.pf {
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.9rem;
+  padding-bottom: 9vh;
+  background: rgba(14, 8, 3, 0.35);
+  backdrop-filter: blur(9px);
+  mask-image: radial-gradient(ellipse 24vmin 30vmin at 50% 50%, transparent 55%, #000 100%);
+  user-select: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.pf.on {
+  opacity: 1;
+}
+.pf[hidden] {
+  display: none;
+}
+.pf:focus {
+  outline: none;
+}
+.pf-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 40vmin;
+  height: 52vmin;
+  transform: translate(-50%, -50%);
+}
+.pf-cap,
+.pf-actions {
+  position: relative;
+  margin: 0;
+}
+.pf-btn {
+  padding: 0.55rem 2rem;
+  border: 1px solid #ffbe6b;
+  border-radius: 3px;
+  background: #3a2210;
+  color: #f7ecd2;
+  font:
+    500 18px/1.2 Jost,
+    'Avenir Next',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.pf-btn:hover {
+  background: #54331a;
+}
+.pf-btn:focus-visible {
+  outline: 2px solid #ffbe6b;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf {
+    transition: none;
+  }
+}
+
+.pf-cap.cb-tag {
+  position: relative;
+  z-index: auto;
+}

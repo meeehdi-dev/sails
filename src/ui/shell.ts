@@ -72,7 +72,7 @@ export interface Shell {
   openBoats(): void;
   /** A toy was clicked in the picker: the one in the middle is chosen, any other comes to the middle. */
   pickBoat(i: number): void;
-  /** Top-centre banner, only while playing (dropped otherwise); replaces the current one. Kicker null = name only. */
+  /** Top-centre banner, only while playing (dropped otherwise); stacks below the ones already showing, identical repeats are dropped. Kicker null = name only. */
   announce(kicker: string | null, name: string, sub?: string): void;
   /** The HUD's online dot. */
   setNetStatus(s: 'offline' | 'connecting' | 'online'): void;
@@ -181,7 +181,6 @@ export function createShell(opts: ShellOptions): Shell {
   let state: ShellState = 'loading';
   let ready = false; // false until the title shows: the porthole keeps the cabin's own label
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
-  let bannerTimer: ReturnType<typeof setTimeout> | undefined;
   let hasSave = opts.hasSave;
   let playerName = opts.initialName;
 
@@ -534,29 +533,45 @@ export function createShell(opts: ShellOptions): Shell {
   hints.setAttribute('aria-hidden', 'true');
   const banner = el('div', 'sh-banner');
   banner.setAttribute('role', 'status');
-  banner.setAttribute('aria-live', 'polite');
-  const bKicker = el('p', 'sh-banner-kicker'),
-    bName = el('p', 'sh-banner-name'),
-    bSub = el('p', 'sh-banner-sub');
-  banner.append(bKicker, bName, bSub);
+  banner.setAttribute('aria-live', 'polite'); // each item added is read once
+  banner.setAttribute('aria-atomic', 'false'); // only the new item, not the whole stack
   root.append(hints, banner, muteHud, netDot);
   document.body.appendChild(root);
 
+  // Announcements stack top-centre: new ones join below, each leaves after its own time and the rest slide up.
+  const MAX_BANNERS = 3,
+    SAME_MSG_MS = 6000,
+    LEAVE_MS = 900;
+  const items: { node: HTMLElement; key: string; at: number; timer: ReturnType<typeof setTimeout> }[] = [];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  function leave(it: (typeof items)[number]): void {
+    const i = items.indexOf(it);
+    if (i < 0) return;
+    items.splice(i, 1);
+    clearTimeout(it.timer);
+    it.node.classList.remove('on');
+    setTimeout(() => it.node.remove(), reduced.matches ? 20 : LEAVE_MS);
+  }
   function hideBanner(): void {
-    clearTimeout(bannerTimer);
-    banner.classList.remove('on');
+    while (items.length) leave(items[0]!);
   }
   function announce(kicker: string | null, name: string, sub?: string): void {
     if (state !== 'playing') return;
-    hideBanner();
-    bKicker.textContent = kicker ?? '';
-    bKicker.hidden = !kicker;
-    bName.textContent = name;
-    bSub.textContent = sub ?? '';
-    bSub.hidden = !sub;
-    banner.getBoundingClientRect(); // restart the transition when replacing a visible banner
-    banner.classList.add('on');
-    bannerTimer = setTimeout(() => banner.classList.remove('on'), kicker ? 5000 : 3000);
+    const key = `${kicker ?? ''}|${name}|${sub ?? ''}`,
+      now = Date.now();
+    if (items.some((it) => it.key === key && now - it.at < SAME_MSG_MS)) return;
+    const node = el('div', 'sh-ann');
+    const inner = el('div', 'sh-ann-in');
+    if (kicker) inner.append(el('p', 'sh-banner-kicker', kicker));
+    inner.append(el('p', 'sh-banner-name', name));
+    if (sub) inner.append(el('p', 'sh-banner-sub', sub));
+    node.append(inner);
+    banner.append(node);
+    const it = { node, key, at: now, timer: setTimeout(() => leave(it), kicker ? 5000 : 3200) };
+    items.push(it);
+    while (items.length > MAX_BANNERS) leave(items[0]!); // the oldest leaves first
+    node.getBoundingClientRect(); // commit the collapsed state so the entrance transitions
+    node.classList.add('on');
   }
   /** The porthole row reads "Set sail" / "Keep sailing" at the title and "Resume" in the pause menu. */
   function renderTitle(): void {
@@ -728,7 +743,7 @@ export function createShell(opts: ShellOptions): Shell {
       removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', onVis);
       clearTimeout(hintTimer);
-      clearTimeout(bannerTimer);
+      hideBanner();
       root.remove();
     },
   };

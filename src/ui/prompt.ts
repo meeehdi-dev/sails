@@ -21,7 +21,7 @@ export interface Prompt {
   readonly id: string | null;
   show(id: string, label: string): void;
   hide(id?: string): void;
-  /** Per frame: follows `enabled()` (hides under a letter or menu, returns after). */
+  /** Per frame: follows `enabled()` (hides under an overlay or menu, returns after). */
   update(): void;
   destroy(): void;
 }

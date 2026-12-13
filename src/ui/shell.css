@@ -269,37 +269,39 @@
 .sh-hints.on {
   opacity: 0.85;
 }
-/* Discovery banner: top-centre, painted-sign type, fades and drifts down into place. */
+/* Announcements: a top-centre stack of painted-sign lines. Each fades in below the last; leaving collapses its row so the rest slide up. */
 .sh-banner {
   position: absolute;
-  top: clamp(36px, 11vh, 120px);
+  top: clamp(36px, 8vh, 90px);
+  max-height: 30vh; /* the top third: never over the boat or the hint line */
+  overflow: hidden;
   left: 50%;
   width: min(92vw, 640px);
+  transform: translateX(-50%);
   text-align: center;
-  transform: translate(-50%, -10px);
-  opacity: 0;
-  visibility: hidden;
   text-shadow:
     0 0 3px rgba(14, 26, 43, 0.55),
     0 2px 22px rgba(14, 26, 43, 0.8);
-  transition:
-    opacity 1s ease,
-    transform 1.4s ease,
-    visibility 0s linear 1s;
 }
-.sh-banner.on {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, 0);
+.sh-ann {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
   transition:
-    opacity 0.9s ease,
-    transform 1.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+    grid-template-rows 0.9s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.9s ease;
+}
+.sh-ann.on {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.sh-ann-in {
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 0 14px;
 }
 .sh-banner p {
   margin: 0;
-}
-.sh-banner [hidden] {
-  display: none;
 }
 .sh-banner-kicker {
   font-size: 12px;
@@ -310,16 +312,16 @@
   padding-left: 0.42em; /* balances the trailing letter-spacing */
 }
 .sh-banner-name {
-  margin-top: 6px;
-  font-size: clamp(30px, 5.2vw, 52px);
+  margin-top: 4px;
+  font-size: clamp(24px, 4vw, 40px);
   font-weight: 200;
   letter-spacing: 0.14em;
   line-height: 1.15;
   padding-left: 0.14em;
 }
 .sh-banner-sub {
-  margin-top: 8px;
-  font-size: 15px;
+  margin-top: 6px;
+  font-size: 14px;
   font-weight: 300;
   letter-spacing: 0.12em;
   color: var(--mist);

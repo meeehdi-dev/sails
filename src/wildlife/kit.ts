@@ -14,6 +14,7 @@ import {
   type Scene,
 } from 'three';
 import { toonMat } from '../render/toon.ts';
+import type { NearestIsland } from '../world/state.ts';
 import type { InstancedSet, LoadedModel } from '../render/models.ts';
 
 export type EventType =
@@ -50,6 +51,8 @@ export interface Ctx {
   fz: number;
   rx: number;
   rz: number;
+  /** Nearest island to a world point (scratch object, valid until the next call), null when none is near. */
+  shore(x: number, z: number): NearestIsland | null;
   emit(type: EventType, x: number, y: number, z: number, size: number): void;
   spray: Spray;
 }

@@ -69,13 +69,12 @@ import { createGarden } from './plant/garden.ts';
 import { defaultGarden } from './plant/store.ts';
 import { speciesById, speciesForTheme } from './plant/species.ts';
 import { plant as plantSeed, emptyPot } from './plant/growth.ts';
-import { createPlantPanel } from './ui/plantpanel.ts';
+import { createPlantFocus } from './ui/plantfocus.ts';
 import { createCabinItems } from './cabin/items.ts';
 import { createPrompt } from './ui/prompt.ts';
 import { loadOwn } from './cairns/store.ts';
 import { fetchCairn, handleStones, postStone, requeueStones } from './net/sharedcairns.ts';
 import { createCairns, CAIRN_PROMPT, CAIRN_RANGE } from './cairns/cairns.ts';
-import { createLetter } from './ui/letter.ts';
 import { createStampbook } from './ui/stampbook.ts';
 import { addBonus, collectStamps } from './stamps/stamps.ts';
 import { demoStamps } from './stamps/demo.ts';
@@ -373,13 +372,6 @@ const claimsOn =
   !params.chartsDemo &&
   !(params.debug && (params.x !== null || params.z !== null || params.secret !== null));
 const sharedOn = (): boolean => claimsOn && seed === WORLD_SEED;
-let bannerFreeAt = 0; // arrival banners last ~5 s; later ones in the same burst wait their turn
-function queueBanner(kicker: string | null, name: string, sub?: string): void {
-  const wait = Math.max(0, bannerFreeAt - Date.now());
-  bannerFreeAt = Date.now() + wait + 5300;
-  if (wait === 0) shell.announce(kicker, name, sub);
-  else window.setTimeout(() => shell.announce(kicker, name, sub), wait);
-}
 const giftWaiting = new Map<string, () => void>(); // seed gift per city, shown after the first-discoverer line
 const pendingClaims = new Map<string, { name: string; at: number; city: boolean }>(); // fresh arrivals waiting for the server's word
 const dateText = (at: number): string =>
@@ -397,8 +389,9 @@ function applyClaim(id: string, res: { first: { name: string; at: number }; you:
   const p = pendingClaims.get(id);
   pendingClaims.delete(id);
   if (p && p.city && Date.now() - p.at <= 15_000) {
-    if (res.you) queueBanner('You are the first to find', p.name);
-    else queueBanner('Island discovered', p.name, `First discovered by ${res.first.name} · ${dateText(res.first.at)}`);
+    if (res.you) shell.announce('You are the first to find', p.name);
+    else
+      shell.announce('Island discovered', p.name, `First discovered by ${res.first.name} · ${dateText(res.first.at)}`);
   }
   giftWaiting.get(id)?.();
 }
@@ -447,7 +440,9 @@ const bookOpts = {
     if (buf) audio.playOneShot(buf, { gain: 0.8 });
   },
   canOpen: () =>
-    (shell.state === 'playing' || shell.state === 'paused' || shell.state === 'title') && !stampbook.isOpen,
+    (shell.state === 'playing' || shell.state === 'paused' || shell.state === 'title') &&
+    !stampbook.isOpen &&
+    !plantFocus.isOpen,
   onChange(open: boolean): void {
     if (open) void loadStampSounds();
   },
@@ -458,9 +453,8 @@ const stampbook = createStampbook({
   getStamps: () => (params.debug && params.stampbook !== null ? demoStamps() : collectStamps(seed, params.city)),
 });
 
-const letter = createLetter();
 const prompt = createPrompt({
-  enabled: () => shell.state === 'playing' && !cairns.focused && !letter.isOpen && !stampbook.isOpen && !map.isOpen,
+  enabled: () => shell.state === 'playing' && !cairns.focused && !stampbook.isOpen && !map.isOpen,
   use: () => cairns.use(),
 });
 // Cairns: a stone pile beside each city dock; the dock prompt adds a stone, C (or a tap) focuses the pile.
@@ -516,7 +510,7 @@ function refreshCairn(): void {
     cairns.setRemote(cid, list);
   });
 }
-const overlayOpen = (): boolean => letter.isOpen || stampbook.isOpen || map.isOpen;
+const overlayOpen = (): boolean => plantFocus.isOpen || stampbook.isOpen || map.isOpen;
 // The windowsill plant grows one stage per local date sailed 5+ min.
 const garden = createGarden({
   persist: () => !noSave && !params.plant,
@@ -536,9 +530,9 @@ const garden = createGarden({
     : {}),
 });
 let dripBuf: AudioBuffer | null = null;
-const plantPanel = createPlantPanel({
+const plantFocus = createPlantFocus({
   garden,
-  letter,
+  onToggle: (on) => cabin.focusPlant(on),
   canOpen: () => shell.state === 'paused' || shell.state === 'title',
   onWater() {
     if (dripBuf) audio.playOneShot(dripBuf, { gain: 0.9, rate: 1.1 });
@@ -560,7 +554,7 @@ const remotes = createRemotes({
   scene: r.scene,
   camera: r.camera,
   height: waveHeight,
-  anchored: (name) => queueBanner(null, `Anchored alongside ${name}`),
+  anchored: (name) => shell.announce(null, `Anchored alongside ${name}`),
 });
 online.subscribe((m) => {
   if (seed === WORLD_SEED) remotes.handle(m, performance.now());
@@ -650,7 +644,7 @@ const cabin = createCabin(
           .loadBuffer(catalog.audio['drip']!.url)
           .then((b) => void (dripBuf = b))
           .catch(() => {});
-      plantPanel.open();
+      plantFocus.open();
     },
   },
   garden,
@@ -658,7 +652,7 @@ const cabin = createCabin(
 ); // ?debug&cabin settles at once (headless screenshots run at ~2 fps)
 cabin.setBoat(settings.boat);
 // The title IS the cabin: it is there from the first frame (no ease in from the sea) and eases out to the boat at start. Dev params that skip the title never show it.
-const skipsTitle = params.autostart || params.cabin || params.plantPanel || (params.debug && params.stampbook !== null);
+const skipsTitle = params.autostart || params.cabin || params.plantFocus || (params.debug && params.stampbook !== null);
 if (!skipsTitle) {
   cabin.settle();
   audio.setPaused(true); // muffled like the pause menu until the first start
@@ -699,7 +693,7 @@ function festivalTick(dt: number): void {
   stampbook.markNew(`festival:${stampId}`);
   shell.announce('Festival stamp', FESTIVALS[n.theme].name);
   const sp = speciesForTheme(n.theme);
-  if (garden.addSeed(sp.id)) window.setTimeout(() => shell.announce('A festival seed', sp.name), 4500);
+  if (garden.addSeed(sp.id)) shell.announce('A festival seed', sp.name);
 }
 let heldThrottle: number | null = null;
 let last = performance.now(),
@@ -713,7 +707,7 @@ function frame(now: number): void {
   const playing = shell.state === 'playing';
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
-  input.enabled = playing && !cairns.focused && !stampbook.isOpen && !letter.isOpen;
+  input.enabled = playing && !cairns.focused && !stampbook.isOpen && !plantFocus.isOpen;
   input.cameraEnabled = playing && !cairns.focused; // the title is the cabin: no orbit
   if ((playing || shell.inCabin) && musicStarted) {
     musicT += dt;
@@ -798,7 +792,7 @@ function frame(now: number): void {
           addChartMark('visited', ev.id);
         }
       }
-      queueBanner(first ? 'Island discovered' : null, ev.name, THEMES[ev.theme].label);
+      shell.announce(first ? 'Island discovered' : null, ev.name, THEMES[ev.theme].label);
       if (first) {
         const gift = garden.cityGift(ev.theme);
         if (gift) {
@@ -808,7 +802,7 @@ function frame(now: number): void {
             if (done) return;
             done = true;
             giftWaiting.delete(ev.id);
-            queueBanner('A seed from the harbour', gift.name);
+            shell.announce('A seed from the harbour', gift.name);
           };
           if (pendingClaims.has(ev.id)) {
             giftWaiting.set(ev.id, () => window.setTimeout(show, 0));
@@ -932,7 +926,7 @@ function frame(now: number): void {
   cairns.update(dt, boat, ox, oz, playing, cairnNear ? nearCairn : null, r.camera);
   cairns.apply(r.camera);
   refreshCairn();
-  garden.tick(dt, playing && Math.abs(boat.speed) > 0.5 && !stampbook.isOpen && !letter.isOpen && !map.isOpen);
+  garden.tick(dt, playing && Math.abs(boat.speed) > 0.5 && !stampbook.isOpen && !plantFocus.isOpen && !map.isOpen);
   cabin.update(
     dt,
     shell.inCabin || (shell.state === 'loading' && !skipsTitle),
@@ -1001,7 +995,7 @@ frame(performance.now()); // first frame before the loading screen goes away
 r.gl.setAnimationLoop(frame);
 // Only the selected boat's GLB is awaited before the title; setBoat never rejects.
 void boatLoad.then(() => {
-  if (params.autostart || params.cabin || params.plantPanel || (params.debug && params.stampbook !== null))
+  if (params.autostart || params.cabin || params.plantFocus || (params.debug && params.stampbook !== null))
     shell.begin();
   else shell.ready();
   if (params.cabin) shell.pause();
@@ -1009,7 +1003,20 @@ void boatLoad.then(() => {
     shell.openBoats();
     if (BOATS[params.boats]?.id !== settings.boat) shell.pickBoat(params.boats); // (the current boat's toy is already in the middle)
   }
-  if (params.plantPanel) plantPanel.open();
+  if (params.plantFocus) plantFocus.open();
   if (params.debug && params.stampbook !== null)
     stampbook.open(params.stampbook, params.almanac ? 'almanac' : 'stamps');
+  // ?debug&announce=<n>: n demo announcements at once (screenshots)
+  const demoAnn = params.announce;
+  if (demoAnn > 0)
+    window.setTimeout(() => {
+      const demo: [string | null, string, string?][] = [
+        ['Island discovered', 'Puerdeverde', 'First discovered by Mira · 6 Jan 2026'],
+        ['Festival stamp', 'Lantern festival'],
+        ['A festival seed', 'Paper lily'],
+        [null, 'Anchored alongside Kassa'],
+        ['Hidden spot found', 'A quiet cove'],
+      ];
+      for (const d of demo.slice(0, demoAnn)) shell.announce(...d);
+    }, 1500);
 });

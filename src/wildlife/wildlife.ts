@@ -92,6 +92,7 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
     treesX: 0,
     treesZ: 0,
   } satisfies NearestIsland;
+  const isl2: NearestIsland = { ...isl };
   const pools: { dispose(): void }[] = [];
   const gullPools: Pool[] = [];
   const seedIslands = (x: number, z: number, radius: number, out: IslandData[]): void => {
@@ -119,6 +120,7 @@ export function createWildlife(scene: Scene, opts: WildlifeOpts): Wildlife {
     rx: 1,
     rz: 0,
     spray,
+    shore: (x, z) => (opts.nearestIsland(x, z, isl2) ? isl2 : null),
     emit(type: EventType, x: number, y: number, z: number, size: number) {
       ev.type = type;
       ev.x = x;

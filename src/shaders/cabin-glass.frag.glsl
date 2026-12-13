@@ -37,7 +37,8 @@ void main(){
   float s=fract((p.x+p.y)*0.9+0.12);
   float sheen=step(0.56,s)*step(s,0.64)+0.6*step(0.8,s)*step(s,0.84);
   float drop=0.0,trail=0.0,hl=0.0;
-  float wet=max(uWet,uRain);
+  // uWet has a dew baseline in haze (0.1) and mist (0.3): only real post-rain wetness (aftercalm 0.6, drizzle/rain 0.8+) wets the glass
+  float wet=max(uRain,clamp((uWet-0.45)/0.55,0.0,1.0));
   if(wet>0.01){
     vec3 b=drops(p,4.5,0.0,wet,uTime,0.2,0.5);
     vec3 c=drops(p,7.5,2.0,wet,uTime,0.2,0.3);

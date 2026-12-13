@@ -18,6 +18,7 @@ import {
   type Ctx,
   type Pool,
 } from './kit.ts';
+import { DEEP_DEPTH, MIN_DEPTH, SAFE_DEPTH, newProbe, probe, steerOff, swimmable, wet } from './swim.ts';
 
 export interface Res {
   scene: Scene;
@@ -32,6 +33,9 @@ export interface Res {
 const _m = new Matrix4();
 const kOf = (m: LoadedModel): number =>
   m.scene.getObjectByProperty('isMesh', true)?.matrixWorld.getMaxScaleOnAxis() ?? 1;
+const _pr = newProbe(),
+  _ahead = newProbe(),
+  _v = { x: 0, z: 0 };
 const dist = (c: Ctx, x: number, z: number): number => Math.hypot(x - c.bx, z - c.bz);
 const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)]!;
 
@@ -68,6 +72,7 @@ export function fishSchool(res: Res, c: Ctx, n: number, near: boolean): Actor | 
   let cx = c.bx - Math.sin(ang) * d,
     cz = c.bz - Math.cos(ang) * d,
     hdg = rand(0, TAU);
+  if (!swimmable(c, cx, cz, SAFE_DEPTH + 4)) return null; // schools stay over water at least ~9 m deep, with room for their circle
   const fish: Fish[] = [];
   for (let i = 0; i < n; i++) {
     const slot = pool.alloc();
@@ -97,11 +102,15 @@ export function fishSchool(res: Res, c: Ctx, n: number, near: boolean): Actor | 
     update(c) {
       age += c.dt;
       hdg += Math.sin(c.T * 0.13 + fish[0]!.ph) * 0.12 * c.dt;
+      // shore: look 12 m ahead and turn out to sea; a school that still ends up in the shallows sinks out of sight
+      probe(c, cx - Math.sin(hdg) * 12, cz - Math.cos(hdg) * 12, _pr);
+      if (_pr.depth < SAFE_DEPTH + 4) hdg += wrapPi(yawOf(_pr.ax, _pr.az) - hdg) * Math.min(1, c.dt * 1.5);
       cx -= Math.sin(hdg) * 1.1 * c.dt;
       cz -= Math.cos(hdg) * 1.1 * c.dt;
       const bd = dist(c, cx, cz);
-      const k = smooth(0, 2.5, age) * smooth(160, 140, bd);
-      if (bd > 160 && age > 3) gone = true;
+      const here = probe(c, cx, cz, _ahead).depth;
+      const k = smooth(0, 2.5, age) * smooth(160, 140, bd) * wet(here, MIN_DEPTH - 1, MIN_DEPTH + 3);
+      if ((bd > 160 && age > 3) || (here < MIN_DEPTH - 1 && age > 1)) gone = true;
       if ((jumpIn -= c.dt) <= 0) {
         jumpIn = rand(9, 22);
         const f = pick(fish);
@@ -176,6 +185,7 @@ export function dolphinPod(res: Res, c: Ctx, n: number, near: boolean): Actor | 
   const d = near ? rand(34, 44) : rand(110, 135);
   const sx = c.bx + c.fx * d + c.rx * podSide * (near ? 12 : rand(30, 60)),
     sz = c.bz + c.fz * d + c.rz * podSide * (near ? 12 : rand(30, 60));
+  if (!swimmable(c, sx, sz) || !swimmable(c, c.bx, c.bz, MIN_DEPTH + 1)) return null; // no pod where the boat or the spot is shallow
   const dl: Dolphin[] = [];
   for (let i = 0; i < n; i++) {
     const inst = spawnInst(res, model, 1, 0.05);
@@ -209,6 +219,8 @@ export function dolphinPod(res: Res, c: Ctx, n: number, near: boolean): Actor | 
       if (age > life) leaving = true;
       let alive = 0;
       const bv = Math.max(c.speed, 2.5) * 1.08 + 0.8;
+      // the boat hugs an island: the pod breaks off (and swims away, out to sea) instead of following it into the shallows
+      if (probe(c, c.bx, c.bz, _pr).depth < MIN_DEPTH + 1) leaving = true;
       for (const p of dl) {
         // steer: alongside the boat (a little faster than it), or away when leaving
         let dx: number, dz: number;
@@ -222,10 +234,21 @@ export function dolphinPod(res: Res, c: Ctx, n: number, near: boolean): Actor | 
           dx = c.fx * bv + (c.bx + c.fx * p.along + c.rx * p.side - p.x) * 0.45;
           dz = c.fz * bv + (c.bz + c.fz * p.along + c.rz * p.side - p.z) * 0.45;
         }
-        const l = Math.hypot(dx, dz);
+        let l = Math.hypot(dx, dz);
         if (l > 11) {
           dx *= 11 / l;
           dz *= 11 / l;
+        }
+        // shore: judge the water here and ~3 s ahead, whichever is shallower, and steer out to sea
+        const here = probe(c, p.x, p.z, _pr).depth,
+          ahead = probe(c, p.x + p.vx * 3, p.z + p.vz * 3, _ahead);
+        const depthN = Math.min(here, ahead.depth),
+          sh = here <= ahead.depth ? _pr : _ahead;
+        if (depthN < SAFE_DEPTH + 3) {
+          steerOff(depthN, sh.ax, sh.az, dx, dz, MIN_DEPTH, SAFE_DEPTH + 3, 7, _v);
+          dx = _v.x;
+          dz = _v.z;
+          if (here < MIN_DEPTH) leaving = true; // stranded: the whole pod dives away
         }
         const k = Math.min(1, c.dt * 1.2);
         p.vx += (dx - p.vx) * k;
@@ -242,8 +265,12 @@ export function dolphinPod(res: Res, c: Ctx, n: number, near: boolean): Actor | 
         const tgt = leaving ? -8 : age < 4 ? -7 + 6.4 * smooth(0, 4, age) : -0.6;
         p.depth += (tgt - p.depth) * Math.min(1, c.dt * (leaving ? 0.8 : 3));
         const sy = waveHeight(p.x, p.z, c.T);
-        let y = sy + p.depth,
+        // never below the seabed: in thin water the dive stops short and the body sinks out of sight (scale) rather than into the sand
+        const floor = -here + 0.5;
+        let y = Math.max(sy + p.depth, floor),
           vy = 0;
+        const gone = wet(here, 1.5, MIN_DEPTH);
+        if (here < MIN_DEPTH) p.wait = 3; // no jumping in the shallows
         if (!leaving && age > 4 && p.arc < 0 && (p.wait -= c.dt) <= 0) {
           p.arc = 0;
           p.jumping = Math.random() < 0.6;
@@ -281,9 +308,9 @@ export function dolphinPod(res: Res, c: Ctx, n: number, near: boolean): Actor | 
           }
         }
         const pitch = clamp(Math.atan2(vy, Math.max(hs, 1)), -1.0, 1.0);
-        setPose(p.inst.root, p.x - c.ox, y, p.z - c.oz, p.yaw, pitch, p.bank, 1);
+        setPose(p.inst.root, p.x - c.ox, y, p.z - c.oz, p.yaw, pitch, p.bank, gone);
         p.inst.mixer?.update(c.dt);
-        if (!(leaving && (p.depth < -6.5 || dist(c, p.x, p.z) > 200))) alive++;
+        if (gone > 0 && !(leaving && (p.depth < -6.5 || dist(c, p.x, p.z) > 200))) alive++;
       }
       return alive > 0;
     },
@@ -343,7 +370,6 @@ export function storkCrossing(res: Res, c: Ctx, near: boolean): Actor | null {
 export function swimmerPass(res: Res, c: Ctx, which: 'manta' | 'shark', near: boolean): Actor | null {
   const model = res[which];
   if (!model) return null;
-  const inst = spawnInst(res, model, 1, 0.05);
   // near (debug): crosses 10-16 m ahead of the boat at the 8 s mark (= after the default ?warm=8 fast-forward)
   const spd = near ? 1.2 : which === 'manta' ? 3.5 : 4.5,
     tHit = near ? 8 : 25,
@@ -358,6 +384,8 @@ export function swimmerPass(res: Res, c: Ctx, which: 'manta' | 'shark', near: bo
     age = 0,
     yaw = hdg,
     cur = 0;
+  if (!swimmable(c, x, z, DEEP_DEPTH) || !swimmable(c, px, pz, DEEP_DEPTH)) return null; // rays and sharks pass only over deep water
+  const inst = spawnInst(res, model, 1, 0.05);
   const base = near ? rand(-0.8, -0.6) : which === 'manta' ? rand(-4.5, -3) : rand(-5.5, -3.5),
     ph = rand(0, TAU); // water absorbs fast: forced spawns stay <0.8 m deep (the first absorption band): below that the water washes the silhouette out
   return {
@@ -368,7 +396,8 @@ export function swimmerPass(res: Res, c: Ctx, which: 'manta' | 'shark', near: bo
       x += dx * spd * c.dt;
       z += dz * spd * c.dt;
       const bd = dist(c, x, z),
-        ending = age > 100 || (age > tHit + 5 && bd > 150);
+        shallow = probe(c, x + dx * 25, z + dz * 25, _pr).depth < DEEP_DEPTH, // the water ahead gets shallow: sink away
+        ending = age > 100 || (age > tHit + 5 && bd > 150) || shallow;
       yaw += wrapPi(hdg + Math.sin(age * 0.2 + ph) * 0.12 - yaw) * Math.min(1, c.dt);
       const depth = base - (ending ? 10 : 0) + (1 - smooth(0, 6, age)) * -5 + Math.sin(age * 0.35 + ph) * 0.5;
       cur = cur === 0 ? depth : cur + (depth - cur) * Math.min(1, c.dt * (ending ? 0.5 : 2));
@@ -397,8 +426,6 @@ type WState = 'cruise' | 'rise' | 'blow' | 'sink' | 'dive';
 export function whaleCruise(res: Res, c: Ctx, near: boolean): Actor | null {
   const model = res.whale;
   if (!model) return null;
-  const inst = spawnInst(res, model, 1, 0.12);
-  inst.mixer!.timeScale = 0.55;
   const side = Math.random() < 0.5 ? -1 : 1;
   const d = near ? 34 : rand(145, 165),
     lat = near ? 20 : rand(55, 95);
@@ -408,6 +435,9 @@ export function whaleCruise(res: Res, c: Ctx, near: boolean): Actor | null {
   const dx = -Math.sin(hdg),
     dz = -Math.cos(hdg),
     spd = 2.8;
+  if (!swimmable(c, x, z, DEEP_DEPTH + 2)) return null;
+  const inst = spawnInst(res, model, 1, 0.12);
+  inst.mixer!.timeScale = 0.55;
   let yaw = hdg,
     depth = -9,
     vyS = 0,
@@ -495,7 +525,7 @@ export function whaleCruise(res: Res, c: Ctx, near: boolean): Actor | null {
           }
           break; // tail-up: the steep descent pitches the nose down
       }
-      if (age > 100 && bd > 230) tgt = -14; // wandered off: sink out
+      if ((age > 100 && bd > 230) || probe(c, x + dx * 90, z + dz * 90, _pr).depth < DEEP_DEPTH + 2) tgt = -14; // wandered off, or shallows ahead: sink out
       const nd = depth + (tgt - depth) * Math.min(1, c.dt * rate);
       const vy = c.dt > 0 ? (nd - depth) / c.dt : 0;
       depth = nd;

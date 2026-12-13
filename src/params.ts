@@ -10,6 +10,8 @@ import { SECRET_KINDS, type SecretKind } from './world/secrets.ts';
 /** Every field is null when the URL doesn't give it. */
 export interface Params {
   debug: boolean;
+  /** ?debug&announce=<n>: n demo announcements at once (screenshots). */
+  announce: number;
   /** Skip the title screen and start sailing (dev / screenshots). */
   autostart: boolean;
   /** ?hour=<0..24>: debug clock offset (the clock keeps running from there). */
@@ -51,9 +53,9 @@ export interface Params {
   cabin: boolean;
   /** ?debug&boats=<n>: open the toy-boat picker on boat n (1-based) at the title (screenshots). */
   boats: number | null;
-  /** ?debug&plant=<species id>[:<stage 0-5>[:<water 0-8>]]: the sill plant is this (never saved); ?debug&plantpanel opens the panel. */
+  /** ?debug&plant=<species id>[:<stage 0-5>[:<water 0-8>]]: the sill plant is this (never saved); ?debug&plantfocus opens the plant view. */
   plant: { species: string; stage: number; water: number } | null;
-  plantPanel: boolean;
+  plantFocus: boolean;
   /** ?debug&stampbook&almanac: the stampbook opens on the almanac tab (screenshots). */
   almanac: boolean;
   /** ?debug&festival=<themeId>: the world clock jumps to 23:00 on that theme's festival night (never saved). */
@@ -81,6 +83,7 @@ export function parseParams(search: string): Params {
   };
   return {
     debug: q.has('debug'),
+    announce: q.has('debug') ? Math.max(0, Math.floor(num('announce') ?? 0)) : 0,
     autostart: q.has('autostart'),
     hour: num('hour'),
     moon: num('moon'),
@@ -101,10 +104,10 @@ export function parseParams(search: string): Params {
     cairn: q.has('debug') && q.has('cairn') ? Math.min(20000, Math.max(1, Math.floor(num('cairn') ?? 1))) : null,
     cairnFocus: q.has('debug') && q.has('cairnfocus') ? Math.min(1, Math.max(0, num('cairnfocus') ?? 1)) : null,
     secret: q.has('debug') ? (SECRET_KINDS.find((k) => k === q.get('secret')) ?? null) : null,
-    cabin: q.has('debug') && (q.has('cabin') || q.has('plantpanel')),
+    cabin: q.has('debug') && (q.has('cabin') || q.has('plantfocus')),
     boats: q.has('debug') && q.has('boats') ? Math.max(1, Math.floor(num('boats') ?? 1)) - 1 : null,
     plant: q.has('debug') && q.has('plant') ? parsePlant(q.get('plant') ?? '') : null,
-    plantPanel: q.has('debug') && q.has('plantpanel'),
+    plantFocus: q.has('debug') && q.has('plantfocus'),
     almanac: q.has('debug') && q.has('almanac'),
     festival: q.has('debug') ? (THEME_IDS.find((v) => v === q.get('festival')) ?? null) : null,
     beam: q.has('debug') ? (q.get('beam') === 'toward' ? 'toward' : q.get('beam') === 'away' ? 'away' : null) : null,
