@@ -90,6 +90,7 @@ import { catchSentence } from './fishing/text.ts';
 import { createCatchCard } from './ui/catchcard.ts';
 import { createPrompt } from './ui/prompt.ts';
 import { createLanterns, LANTERN_PROMPT } from './lanterns/lanterns.ts';
+import { fetchLanterns, handleLanterns, postLantern } from './net/sharedlanterns.ts';
 import { createCairns, CAIRN_PROMPT, CAIRN_RANGE } from './cairns/cairns.ts';
 import { createLetter } from './ui/letter.ts';
 import { createStampbook } from './ui/stampbook.ts';
@@ -599,7 +600,39 @@ const lanterns = createLanterns(r.scene, {
   deliveryBusy: () => letter.isOpen || prompt.id === PROMPT_DELIVER,
   restorePrompt: () => requests.repaint(),
   demo: params.lanterns,
+  autoRelease: params.lanternRelease,
+  onRelease(l, cityId) {
+    if (lanternsPostOn()) postLantern(outbox, l, cityId);
+  },
 });
+// Lanterns online: dev seeds, no-save sessions, debug teleports and a debug clock never post (the server would refuse a daytime one).
+const lanternsPostOn = (): boolean =>
+  seed === WORLD_SEED &&
+  !noSave &&
+  params.hour === null &&
+  params.moon === null &&
+  params.city === null &&
+  (params.lanternRelease || !(params.debug && (params.x !== null || params.z !== null || params.secret !== null)));
+let lanternsFetchAt = 0,
+  lanternsFetchCell = '',
+  lanternsFetching = false,
+  lanternsNextTry = 0;
+/** Others' lanterns around the boat: on entering a new cell or every 3 minutes; offline does nothing. */
+function refreshLanterns(): void {
+  if (lanternsFetching || seed !== WORLD_SEED || online.status !== 'online') return;
+  const key = `${Math.floor(boat.x / 512)},${Math.floor(boat.z / 512)}`;
+  const now = Date.now();
+  if (now < lanternsNextTry || (key === lanternsFetchCell && now - lanternsFetchAt < 180_000)) return;
+  lanternsNextTry = now + 30_000;
+  lanternsFetching = true;
+  void fetchLanterns(online, cellsAround(boat.x, boat.z, 2)).then((list) => {
+    lanternsFetching = false;
+    if (!list) return;
+    lanternsFetchAt = Date.now();
+    lanternsFetchCell = key;
+    lanterns.setRemote(list);
+  });
+}
 // Cairns: a stone pile beside each city dock; the dock prompt adds a stone, C (or a tap) focuses the pile.
 const nearCairn = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 const cairns = createCairns(r.scene, {
@@ -741,6 +774,7 @@ const gestureHud = createGestureHud({
 let posT = 0;
 const cabinItems = createCabinItems();
 if (claimsOn) handleClaims(outbox, online, applyClaim);
+if (lanternsPostOn()) handleLanterns(outbox, online, (id, at, sd) => lanterns.ack(id, at, sd));
 const shell = createShell({
   items: cabinItems,
   initialSettings: settings,
@@ -1000,6 +1034,7 @@ function frame(now: number): void {
     }
     if (changed && !noSave && !params.chartsDemo) saveCharts(seed, charts);
     refreshSharedCharts();
+    refreshLanterns();
     for (const q of secretsNear(boat.x, boat.z, VISIT_R, seed, nearSecrets, params.city)) foundSecret(q);
   }
 

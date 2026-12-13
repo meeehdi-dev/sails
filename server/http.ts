@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { findIsland, parseCells } from '../src/shared/discoveries.ts';
+import { lanternsIn, release } from './lanterns.ts';
 import { validateName } from '../src/shared/names.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
 import { bearer, newRecoveryCode, newToken, normalizeRecoveryCode, sha256 } from './auth.ts';
@@ -33,6 +34,8 @@ export interface Ctx {
   discoveryLimit: RateLimiter;
   /** Claims without one (offline queue, no socket yet): existence check only, so stricter. */
   discoveryLimitStrict: RateLimiter;
+  /** Lantern releases, per player. */
+  lanternLimit: RateLimiter;
   /** Last known boat position per player id; the WebSocket session (S24) fills it. */
   positions: Map<string, PlayerPos>;
   clientIp(req: IncomingMessage): string;
@@ -63,6 +66,7 @@ export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = 
     signupLimit: new RateLimiter({ capacity: 5, perSec: 1 / 30 }),
     discoveryLimit: new RateLimiter({ capacity: 20, perSec: 0.5 }),
     discoveryLimitStrict: new RateLimiter({ capacity: 10, perSec: 1 / 20 }),
+    lanternLimit: new RateLimiter({ capacity: 5, perSec: 1 / 60 }),
     positions: new Map(),
     clientIp(req) {
       if (config.trustProxy) {
@@ -204,6 +208,19 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
       .discoveriesIn(cells)
       .map((d) => ({ id: d.id, name: d.name, at: Math.floor(d.at / DAY_MS) * DAY_MS, you: d.playerId === me?.id }));
     return { status: 200, body: { islands } };
+  }
+  if (path === '/v1/lanterns' && method === 'POST') {
+    const p = authed(ctx, req);
+    limit(ctx.lanternLimit, p.id, now);
+    const r = release(ctx.db, p.id, await readJson(req, ctx.config.maxBodyBytes), now);
+    if (!r.ok) throw new HttpError(r.status, r.error);
+    return { status: 200, body: { releasedAt: r.lantern.releasedAt, seed: r.lantern.seed } };
+  }
+  if (path === '/v1/lanterns' && method === 'GET') {
+    const me = req.headers.authorization ? authed(ctx, req) : null;
+    const cells = parseCells(new URL(req.url ?? '', 'http://x').searchParams.get('cells'));
+    if (!cells) throw new HttpError(422, 'Bad cells');
+    return { status: 200, body: { lanterns: lanternsIn(ctx.db, cells, now, me?.id ?? null) } };
   }
   throw new HttpError(
     path.startsWith('/v1/') ? 405 : 404,

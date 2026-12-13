@@ -54,6 +54,8 @@ export interface Params {
   cairnFocus: number | null;
   /** ?debug&lanterns=<n>: n demo lanterns float around the boat (never saved). */
   lanterns: number;
+  /** ?debug&lanternrelease: release a lantern at the first dock prompt (and post it even when teleported). */
+  lanternRelease: boolean;
   /** ?debug&request[=parcel|plant|cat|fisherman]: every dock arrival offers a request (this cargo, or random). Nothing is saved. */
   request: Cargo | 'any' | null;
   /** ?debug&requestopen (with ?request): the invitation letter opens on arrival (screenshots). */
@@ -131,6 +133,7 @@ export function parseParams(search: string): Params {
     cairn: q.has('debug') && q.has('cairn') ? Math.min(20000, Math.max(1, Math.floor(num('cairn') ?? 1))) : null,
     cairnFocus: q.has('debug') && q.has('cairnfocus') ? Math.min(1, Math.max(0, num('cairnfocus') ?? 1)) : null,
     lanterns: q.has('debug') ? Math.min(96, Math.max(0, Math.floor(num('lanterns') ?? 0))) : 0,
+    lanternRelease: q.has('debug') && q.has('lanternrelease'),
     request: q.has('debug') && q.has('request') ? (CARGO_KINDS.find((k) => k === q.get('request')) ?? 'any') : null,
     requestOpen: q.has('debug') && q.has('requestopen'),
     cargo: q.has('debug')

@@ -31,6 +31,7 @@ import type { ThemeId } from '../world/themes.ts';
 import { lanternPos, nightOf, type LanternPos } from './drift.ts';
 import { lanternLabel } from './text.ts';
 import { loadLanterns, saveLanterns, OWN_CAP, type Lantern } from './store.ts';
+import { mergeLanterns } from '../net/sharedlanterns.ts';
 import './lanterns.css';
 
 export const LANTERN_PROMPT = 'lantern';
@@ -90,6 +91,10 @@ export interface LanternDeps {
   restorePrompt(): void;
   /** ?debug&lanterns=<n>: scatter this many demo lanterns around the boat (never saved). */
   demo: number;
+  /** S25: a lantern was released from this city's dock (the caller queues it for the server when it may). */
+  onRelease(l: Lantern, cityId: string): void;
+  /** ?debug&lanternrelease: release one as soon as the prompt would show. */
+  autoRelease: boolean;
 }
 export interface Lanterns {
   update(
@@ -108,6 +113,8 @@ export interface Lanterns {
   use(): void;
   /** S25: other players' lanterns (replaces the previous list; `by` is their name). */
   setRemote(list: readonly Lantern[]): void;
+  /** S25: the server's time and seed for our own lantern; the position eases from the local one to the shared one. */
+  ack(id: string, releasedAtMs: number, seed: number): void;
   dispose(): void;
 }
 
@@ -137,10 +144,10 @@ export function createLanterns(scene: Scene, deps: LanternDeps): Lanterns {
     selD = new Float64Array(GLOW_MAX);
   let dirty = true;
   const rebuild = (): void => {
-    all.length = 0;
     // own lanterns belong to the shared sea only: a dev seed has different islands
-    if (deps.getSeed() === WORLD_SEED) for (const l of save.lanterns) all.push(l);
-    for (const l of remote) if (all.length < LIST_MAX) all.push(l);
+    const merged = mergeLanterns(deps.getSeed() === WORLD_SEED ? save.lanterns : [], remote, LIST_MAX);
+    all.length = 0;
+    for (const l of merged) all.push(l);
     cX = new Float64Array(all.length);
     cZ = new Float64Array(all.length);
     cF = new Float64Array(all.length);
@@ -207,7 +214,8 @@ export function createLanterns(scene: Scene, deps: LanternDeps): Lanterns {
     labelFor = -1;
 
   // --- release ---------------------------------------------------------------------------------------------------
-  let canRelease = false,
+  let autoDone = false,
+    canRelease = false,
     prompted = false,
     lastBoat: LanternBoat = { x: 0, z: 0, yaw: 0, speed: 0 },
     lastDock: NearestCity | null = null,
@@ -229,7 +237,12 @@ export function createLanterns(scene: Scene, deps: LanternDeps): Lanterns {
     save = { lanterns: [...save.lanterns, lantern].slice(-OWN_CAP), night };
     dirty = true;
     if (deps.persist() && deps.demo === 0) saveLanterns(save);
+    if (deps.demo === 0) deps.onRelease(lantern, d.id);
   };
+  // Ack: swap in the server's time and seed, and ease the jump away: the old-minus-new offset shrinks to 0 over EASE_S.
+  const ease = new Map<string, { dx: number; dz: number; t0: number }>();
+  const EASE_S = 8;
+  const _a: LanternPos = { x: 0, z: 0, fade: 0 };
 
   // Demo: positions are chosen first, then the release point is backed out of the drift so they end up there now.
   let demoDone = deps.demo <= 0;
@@ -265,6 +278,20 @@ export function createLanterns(scene: Scene, deps: LanternDeps): Lanterns {
   }
 
   return {
+    ack(id, releasedAtMs, seed) {
+      const l = save.lanterns.find((o) => o.id === id);
+      if (!l || (l.releasedAtMs === releasedAtMs && l.seed === seed)) return;
+      const ws = lastWorldSec;
+      lanternPos(l, ws, _a, deps.getSeed());
+      const ox0 = _a.x,
+        oz0 = _a.z;
+      l.releasedAtMs = releasedAtMs;
+      l.seed = seed;
+      lanternPos(l, ws, _a, deps.getSeed());
+      ease.set(id, { dx: ox0 - _a.x, dz: oz0 - _a.z, t0: ws });
+      if (deps.persist() && deps.demo === 0) saveLanterns(save);
+      dirty = true; // caches rebuilt: positions recomputed
+    },
     setRemote(list) {
       remote = list;
       dirty = true;
@@ -286,6 +313,11 @@ export function createLanterns(scene: Scene, deps: LanternDeps): Lanterns {
         save.night !== nightOf(worldSec) &&
         Math.hypot(boat.x - tip.x, boat.z - tip.z) <= DOCK_RANGE &&
         Math.abs(boat.speed) <= DOCK_SPEED;
+      if (canRelease && deps.autoRelease && !autoDone) {
+        autoDone = true;
+        release();
+        canRelease = false;
+      }
       if (canRelease !== prompted) {
         prompted = canRelease;
         if (canRelease) deps.showPrompt(LANTERN_PROMPT, 'Release a lantern');
@@ -305,10 +337,21 @@ export function createLanterns(scene: Scene, deps: LanternDeps): Lanterns {
       for (let i = 0; i < all.length; i++) {
         if (worldSec - cT[i]! >= COARSE_S || cD[i]! < NEAR_KEEP) {
           lanternPos(all[i]!, worldSec, _pos, seed);
+          const e = ease.size > 0 ? ease.get(all[i]!.id) : undefined;
+          let live = false; // easing toward the server's position: recomputed every frame until done
+          if (e) {
+            const k = 1 - (worldSec - e.t0) / EASE_S;
+            if (k <= 0) ease.delete(all[i]!.id);
+            else {
+              _pos.x += e.dx * k;
+              _pos.z += e.dz * k;
+              live = true;
+            }
+          }
+          cT[i] = live ? -Infinity : worldSec;
           cX[i] = _pos.x;
           cZ[i] = _pos.z;
           cF[i] = _pos.fade;
-          cT[i] = worldSec;
         }
         const d = (cD[i] = Math.hypot(cX[i]! - boat.x, cZ[i]! - boat.z));
         if (cF[i]! <= 0 || d > GLOW_R || (nSel === GLOW_MAX && d >= selD[nSel - 1]!)) continue;

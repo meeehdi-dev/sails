@@ -20,3 +20,7 @@ Per-IP rate limits and WebSocket connection caps key on the client IP. Behind a 
 ## Dev: Vite proxy and WebSocket origin
 
 `pnpm dev` proxies `/v1` and `/ws` to 8787 (`vite.config.ts`). The `/ws` proxy sets `changeOrigin` and `rewriteWsOrigin`, so `Origin` and `Host` both name the server and the handshake passes the server's same-origin rule (a WebSocket whose `Origin` host equals its `Host` is allowed even when `ALLOWED_ORIGINS` is empty). `ALLOWED_ORIGINS` stays empty in dev. WebSocket close codes: `4401` bad token (the client must re-authenticate), `4408` auth timeout (the client just reconnects).
+
+## Lanterns
+
+`POST /v1/lanterns` (once per player per in-game night, night only, at an existing dock; the body's `night` must match the receipt night) and `GET /v1/lanterns?cells=` (unexpired, 7 days, bounded). Expired rows are pruned at boot and hourly by `server/main.ts`.

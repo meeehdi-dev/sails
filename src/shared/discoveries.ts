@@ -50,7 +50,7 @@ export interface ChartedIsland extends FirstInfo {
   you: boolean;
 }
 
-const obj = (v: unknown): Record<string, unknown> | null =>
+export const obj = (v: unknown): Record<string, unknown> | null =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const at = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 8.64e15;
 

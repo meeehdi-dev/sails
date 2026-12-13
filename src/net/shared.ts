@@ -17,6 +17,10 @@ export const DISCOVERY_KIND = 'discovery';
 export const claimIsland = (outbox: Outbox, islandId: string): void =>
   outbox.enqueue(DISCOVERY_KIND, islandId, { islandId });
 
+/** Unknown token, server too old or in trouble, rate limited: try later; anything else is a refusal for good. */
+export const transient = (status: number): boolean =>
+  status === 0 || status === 401 || status === 404 || status === 405 || status === 429 || status >= 500;
+
 export function handleClaims(
   outbox: Outbox,
   online: Pick<Online, 'api'>,
@@ -32,15 +36,7 @@ export function handleClaims(
       if (res) onResult(islandId, res);
       return 'ok';
     }
-    // unknown token, server too old or in trouble, rate limited: later; anything else is a refusal for good
-    return r.status === 0 ||
-      r.status === 401 ||
-      r.status === 404 ||
-      r.status === 405 ||
-      r.status === 429 ||
-      r.status >= 500
-      ? 'retry'
-      : 'drop';
+    return transient(r.status) ? 'retry' : 'drop';
   });
 }
 
