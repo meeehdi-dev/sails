@@ -4,6 +4,8 @@ import { isBoatId } from './boat/catalog.ts';
 import { QUALITIES, type Quality } from './settings.ts';
 import { THEME_IDS, type ThemeId } from './world/themes.ts';
 import { WEATHER_STATES, type WeatherState } from './sky/weather.ts';
+import { LAST_STAGE, MAX_WATER } from './plant/growth.ts';
+import { speciesById } from './plant/species.ts';
 import { parseSeed } from './world/rng.ts';
 import { SECRET_KINDS, type SecretKind } from './world/secrets.ts';
 
@@ -67,8 +69,18 @@ export interface Params {
   fishlogOpen: string | null;
   /** ?debug&fishzoo: a gallery of every species in 3D. */
   fishzoo: boolean;
+  /** ?debug&plant=<species id>[:<stage 0-5>[:<water 0-8>]]: the sill plant is this (never saved); ?debug&plantpanel opens the panel. */
+  plant: { species: string; stage: number; water: number } | null;
+  plantPanel: boolean;
   /** ?city=<themeId>: force every city island to this theme (debug). */
   city: ThemeId | null;
+}
+
+function parsePlant(v: string): Params['plant'] {
+  const [id = '', st = '', w = ''] = v.split(':');
+  const species = id === 'empty' || speciesById(id) ? id : 'bougainvillea';
+  const n = (t: string, hi: number): number => Math.min(hi, Math.max(0, Math.floor(Number(t)) || 0));
+  return { species, stage: n(st, LAST_STAGE), water: n(w, MAX_WATER) };
 }
 
 export function parseParams(search: string): Params {
@@ -110,12 +122,14 @@ export function parseParams(search: string): Params {
           .slice(0, 3)
       : [],
     secret: q.has('debug') ? (SECRET_KINDS.find((k) => k === q.get('secret')) ?? null) : null,
-    cabin: q.has('debug') && q.has('cabin'),
+    cabin: q.has('debug') && (q.has('cabin') || q.has('plantpanel')),
     fish: q.has('debug') ? (q.get('fish') === 'bite' ? 'bite' : q.get('fish') === 'cast' ? 'cast' : null) : null,
     catchId: q.has('debug') && q.has('catch') ? (q.get('catch') ?? '') : null,
     fishlog: q.has('debug') && (q.has('fishlog') || q.has('fishlogopen')),
     fishlogOpen: q.has('debug') && q.has('fishlogopen') ? (q.get('fishlogopen') ?? '') : null,
     fishzoo: q.has('debug') && q.has('fishzoo'),
+    plant: q.has('debug') && q.has('plant') ? parsePlant(q.get('plant') ?? '') : null,
+    plantPanel: q.has('debug') && q.has('plantpanel'),
     city: THEME_IDS.find((v) => v === q.get('city')) ?? null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
   };

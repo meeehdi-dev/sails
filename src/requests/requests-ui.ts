@@ -42,6 +42,8 @@ export interface RequestsDeps {
   /** `?debug&request=<cargo>`: every dock arrival offers this cargo. `?debug&cargo=<a,b>`: these start aboard. */
   forceOffer?: Cargo | null;
   forceAboard?: readonly Cargo[];
+  /** A delivery was handed over at `cityId` (a plant cutting there becomes that city's seed). */
+  onDelivered?(cargo: Cargo, cityId: string): void;
   /** Open the invitation as soon as it is offered (screenshots). */
   forceOpen?: boolean;
 }
@@ -185,6 +187,7 @@ export function createRequests(d: RequestsDeps): Requests {
     if (stamp) d.stamped(`request:${done.id}`);
     const t = thanksLetter(r.cargo, to);
     d.letter.show(stamp ? t : { ...t, note: d.persist() ? null : 'Debug delivery: nothing is saved.' });
+    d.onDelivered?.(r.cargo, r.to);
     refresh();
     showPrompt();
   }

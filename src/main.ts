@@ -55,6 +55,11 @@ import { SHORE } from './world/shore.ts';
 import { loadProfile, saveProfile } from './profile.ts';
 import { createShell } from './ui/shell.ts';
 import { createCabin } from './cabin/cabin.ts';
+import { createGarden } from './plant/garden.ts';
+import { defaultGarden } from './plant/store.ts';
+import { speciesById, speciesForTheme } from './plant/species.ts';
+import { plant as plantSeed, emptyPot } from './plant/growth.ts';
+import { createPlantPanel } from './ui/plantpanel.ts';
 import { createCabinItems } from './cabin/items.ts';
 import { createBottles } from './bottles/bottles.ts';
 import { createDrawer } from './bottles/drawer.ts';
@@ -492,6 +497,12 @@ const requests = createRequests({
   forceOffer: params.request === null || params.request === 'any' ? null : params.request,
   forceAboard: params.cargo,
   forceOpen: params.requestOpen,
+  onDelivered(kind, cityId) {
+    const c = kind === 'plant' || kind === 'cutting' ? cityById(cityId, seed, params.city) : null;
+    if (!c) return;
+    const sp = speciesForTheme(c.theme);
+    if (garden.addSeed(sp.id)) shell.announce('A cutting for your sill', `${sp.name} seeds`);
+  },
 });
 const drawer = createDrawer({
   getActive: () => requests.list(),
@@ -499,6 +510,37 @@ const drawer = createDrawer({
   read: (f) => finds.read(f),
   canOpen: () => shell.state === 'playing' || shell.state === 'paused',
   letterOpen: () => letter.isOpen,
+});
+
+// The windowsill plant grows one stage per local date sailed 5+ min; an open porthole in the rain waters it.
+const garden = createGarden({
+  persist: () => !devSeed && !params.plant,
+  ...(params.plant
+    ? {
+        initial: (() => {
+          const g = defaultGarden(),
+            p = plantSeed(emptyPot(), speciesById(params.plant.species) ? params.plant.species : 'bougainvillea', 0);
+          g.pots[0] =
+            params.plant.species === 'empty'
+              ? emptyPot()
+              : { ...p, stage: params.plant.stage, water: params.plant.water, watered: true };
+          g.seeds = { monstera: 2, glowcap: 1, 'sakura-bonsai': 3 };
+          return g;
+        })(),
+      }
+    : {}),
+});
+let dripBuf: AudioBuffer | null = null;
+const plantPanel = createPlantPanel({
+  garden,
+  letter,
+  canOpen: () => shell.state === 'paused',
+  onWater() {
+    if (dripBuf) audio.playOneShot(dripBuf, { gain: 0.9, rate: 1.1 });
+  },
+});
+garden.onChange((w) => {
+  if (w === 'rain' && dripBuf) audio.playOneShot(dripBuf, { gain: 0.5, rate: 0.9 });
 });
 
 const profile = loadProfile();
@@ -552,9 +594,17 @@ const cabin = createCabin(
     credits: () => shell.openCredits(),
     fishlog: () => fishLog.open(),
     aquarium: (id) => fishLog.open(id),
-    plant: () => {}, // S16
+    plant: () => {
+      if (!dripBuf)
+        void audio
+          .loadBuffer(catalog.audio['drip']!.url)
+          .then((b) => void (dripBuf = b))
+          .catch(() => {});
+      plantPanel.open();
+    },
   },
   () => (params.fishlog ? demoFish() : loadFish()),
+  garden,
   params.cabin,
 ); // ?debug&cabin settles at once (headless screenshots run at ~2 fps)
 if (params.cabin) document.getElementById('ui')?.style.setProperty('display', 'none');
@@ -669,6 +719,10 @@ function frame(now: number): void {
         }
       }
       shell.announce(first ? 'Island discovered' : null, ev.name, THEMES[ev.theme].label);
+      if (first) {
+        const gift = garden.cityGift(ev.theme);
+        if (gift) window.setTimeout(() => shell.announce('A seed from the harbour', gift.name), 4500);
+      }
     }
   }
 
@@ -729,6 +783,18 @@ function frame(now: number): void {
   // camera
   if (params.camyaw !== null) input.idle = 0;
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
+  garden.tick(
+    dt,
+    playing &&
+      Math.abs(boat.speed) > 0.5 &&
+      !stampbook.isOpen &&
+      !fishLog.isOpen &&
+      !letter.isOpen &&
+      !drawer.isOpen &&
+      !map.isOpen &&
+      !catchCard.isOpen,
+  );
+  garden.rain(weather.rain + weather.drizzle * 0.5 > 0.25);
   cabin.update(dt, shell.inCabin, T, boat.roll);
   cabin.blendCamera(r.camera, model.group, boat.roll);
   r.cabin = cabin.k > 0;
@@ -811,10 +877,17 @@ frame(performance.now()); // first frame before the loading screen goes away
 r.gl.setAnimationLoop(frame);
 // Only the selected boat's GLB is awaited before the title; setBoat never rejects.
 void boatLoad.then(() => {
-  if (params.autostart || params.cabin || (params.debug && params.stampbook !== null) || params.fishlogOpen !== null)
+  if (
+    params.autostart ||
+    params.cabin ||
+    params.plantPanel ||
+    (params.debug && params.stampbook !== null) ||
+    params.fishlogOpen !== null
+  )
     shell.begin();
   else shell.ready();
   if (params.cabin) shell.pause();
+  if (params.plantPanel) plantPanel.open();
   if (params.debug && params.stampbook !== null) stampbook.open(params.stampbook);
   if (params.fishlogOpen !== null) fishLog.open(params.fishlogOpen || undefined);
 });

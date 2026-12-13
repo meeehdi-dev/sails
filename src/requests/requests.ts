@@ -5,7 +5,7 @@ import { islandsInCell } from '../world/gen.ts';
 import { hash3, mulberry32, seedFromString } from '../world/rng.ts';
 import type { ThemeId } from '../world/themes.ts';
 
-export const CARGO_KINDS = ['parcel', 'plant', 'cat', 'fisherman'] as const;
+export const CARGO_KINDS = ['parcel', 'plant', 'cutting', 'cat', 'fisherman'] as const;
 export type Cargo = (typeof CARGO_KINDS)[number];
 export type Phase = 'offered' | 'accepted' | 'delivered';
 

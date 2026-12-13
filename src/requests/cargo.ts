@@ -33,8 +33,9 @@ function parcel(): Group {
   return g;
 }
 
-function plant(): Group {
+function plant(k = 1): Group {
   const g = new Group();
+  g.scale.setScalar(k);
   addOutlined(g, new CylinderGeometry(0.2, 0.14, 0.26, 8).translate(0, 0.13, 0), toonMat(0xb5603d), OUT);
   addOutlined(g, new CylinderGeometry(0.21, 0.21, 0.05, 8).translate(0, 0.27, 0), toonMat(0xc26f49), OUT);
   const leaf = toonMat(0x4f9d54);
@@ -124,8 +125,8 @@ export function createCargo(slots: readonly Group[]): CargoView {
         const s = list[i]!;
         s.id = q.id;
         s.kind = q.cargo;
-        if (q.cargo === 'parcel' || q.cargo === 'plant') {
-          s.obj = q.cargo === 'parcel' ? parcel() : plant();
+        if (q.cargo === 'parcel' || q.cargo === 'plant' || q.cargo === 'cutting') {
+          s.obj = q.cargo === 'parcel' ? parcel() : plant(q.cargo === 'cutting' ? 0.6 : 1);
           markShadow(s.obj);
           slots[i]!.add(s.obj);
         } else {

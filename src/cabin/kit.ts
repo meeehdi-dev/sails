@@ -59,6 +59,8 @@ export interface Kit {
   part(parent: Object3D, geo: BufferGeometry, m: ShaderMaterial, ink?: number): Mesh;
   /** Sets the hover glow on every material under `root`. */
   highlight(root: Object3D, on: number): void;
+  /** Disposes and forgets the geometries of every mesh under `root` (parts that were replaced). */
+  release(root: Object3D): void;
   dispose(): void;
 }
 
@@ -187,6 +189,14 @@ export function createKit(): Kit {
       root.traverse((o) => {
         const m = o instanceof Mesh ? o.material : null;
         if (m instanceof ShaderMaterial && m.uniforms['uHi']) m.uniforms['uHi'].value = on;
+      });
+    },
+    release(root) {
+      root.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        const g = o.geometry as BufferGeometry;
+        g.dispose();
+        geos.delete(g);
       });
     },
     dispose() {

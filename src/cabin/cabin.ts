@@ -36,6 +36,10 @@ import type { Renderer } from '../render/renderer.ts';
 import { CABIN_LAYER } from '../render/toon.ts';
 import { chartTexture } from './chart.ts';
 import { createAquarium } from './aquarium.ts';
+import { createPlantView } from './plant.ts';
+import { lush } from '../plant/growth.ts';
+import type { Garden } from '../plant/garden.ts';
+import { speciesById } from '../plant/species.ts';
 import { createKit, type Kit, type Planks } from './kit.ts';
 import type { CabinItems } from './items.ts';
 import { G } from '../uniforms.ts';
@@ -92,6 +96,7 @@ export function createCabin(
   items: CabinItems,
   act: CabinActions,
   fishEntries: () => readonly FishEntry[],
+  garden: Garden,
   instant = false,
 ): Cabin {
   const kit: Kit = createKit();
@@ -232,7 +237,8 @@ export function createCabin(
     g.renderOrder = 5;
   }
 
-  // sill + plant pot (item: plant, placeholder for S16)
+  // sill + plant pot (item: plant)
+  let plantAt: [number, number, number] = [0, 0, 0];
   const plant = group(root, 'plant');
   {
     const sy = PORT.y - PORT.r + 0.02;
@@ -241,7 +247,19 @@ export function createCabin(
     put(plant, new CylinderGeometry(0.115, 0.082, 0.17, 8), mats.clay, px, sy + 0.085, ROOM.back + 0.2);
     put(plant, new CylinderGeometry(0.128, 0.128, 0.035, 8), mats.clay, px, sy + 0.16, ROOM.back + 0.2);
     put(plant, new CylinderGeometry(0.1, 0.1, 0.02, 8), mats.soil, px, sy + 0.165, ROOM.back + 0.2, 0, 0, 0, 0);
+    plantAt = [px, sy + 0.175, ROOM.back + 0.2];
   }
+  const plantView = createPlantView(kit, plant, plantAt, reduced);
+  const syncPlant = (): void => {
+    const p = garden.pot;
+    plantView.sync(speciesById(p.species), p.stage, lush(p));
+    plant.traverse((o) => o.layers.set(CABIN_LAYER));
+  };
+  garden.onChange((w) => {
+    if (!root.visible) return;
+    syncPlant();
+    if (w) plantView.sparkle();
+  });
 
   // --- desk with the drawer (item: letters) ------------------------------------------------------------------
   const letters = group(root, 'letters');
@@ -433,7 +451,7 @@ export function createCabin(
     ['credits', 'Credits', 'credits', frame, false],
     ['fishlog', 'Fish of the sea', 'book', fishlog, false],
     ['aquarium', 'Aquarium', 'fish', aquarium, false],
-    ['plant', 'Plant', 'plant', plant, true],
+    ['plant', 'Plant', 'plant', plant, false],
   ];
   for (const [id, label, icon, mesh, soon] of reg) items.add({ id, label, icon, mesh, soon, open: () => act[id]() });
 
@@ -539,6 +557,7 @@ export function createCabin(
       const vis = k > 0;
       if (vis && !root.visible) {
         fishTank.sync(fishEntries()); // the log may have changed while the cabin was closed
+        syncPlant();
         tank.traverse((o) => o.layers.set(CABIN_LAYER));
       }
       root.visible = vis;
@@ -558,6 +577,7 @@ export function createCabin(
       }
       if (!vis) return;
       fishTank.update(Math.min(dt, 0.05), T);
+      plantView.update(Math.min(dt, 0.05), T);
       rollNow = roll * 0.3;
       root.rotation.z = rollNow * 0.4;
       kit.shared.uAlpha.value = MathUtils.smoothstep(k, 0, 0.7);
@@ -627,6 +647,7 @@ export function createCabin(
         if (o instanceof Mesh) o.geometry.dispose();
       });
       fishTank.dispose();
+      plantView.dispose();
       kit.dispose();
       for (const t of textures) t.dispose();
     },
