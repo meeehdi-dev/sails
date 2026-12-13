@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { islandsInCell } from '../world/gen.ts';
 import { SHORE } from '../world/shore.ts';
 import { mulberry32 } from '../world/rng.ts';
-import { FLOCK_CAPS, FLOCK_POOL, RING_BIRDS, createEscort, flockSite, type EscortPhase } from './flock.ts';
+import { FLOCK_CAPS, FLOCK_POOL, createEscort, flockSite, type EscortPhase } from './flock.ts';
 
 const islands = (seed: number) => {
   const o = [];
@@ -34,7 +34,7 @@ test('flock sites are deterministic, in range, and ~70% of islands have one', ()
 });
 
 test('caps are ordered and pool covers the high tier', () => {
-  assert.equal(FLOCK_POOL, 6 * 9 + FLOCK_CAPS.high.escort[1] + RING_BIRDS);
+  assert.equal(FLOCK_POOL, 6 * 9 + FLOCK_CAPS.high.escort[1]);
   assert.ok(FLOCK_CAPS.low.flocks < FLOCK_CAPS.medium.flocks && FLOCK_CAPS.medium.flocks < FLOCK_CAPS.high.flocks);
 });
 

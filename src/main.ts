@@ -73,25 +73,6 @@ import { speciesById, speciesForTheme } from './plant/species.ts';
 import { plant as plantSeed, emptyPot } from './plant/growth.ts';
 import { createPlantPanel } from './ui/plantpanel.ts';
 import { createCabinItems } from './cabin/items.ts';
-import { createBottles } from './bottles/bottles.ts';
-import { createDrawer } from './bottles/drawer.ts';
-import { createFinds } from './bottles/finds.ts';
-import { loadLog } from './bottles/log.ts';
-import { newBottleId } from './bottles/pick.ts';
-import { clearOfIslands } from './bottles/spawn.ts';
-import { addThrow, loadThrows, throwsLeft } from './bottles/throws.ts';
-import { createWriter } from './bottles/writer.ts';
-import { BOTTLE_RANGE_M, DAILY_ERROR } from './shared/bottles.ts';
-import {
-  fetchBottles,
-  fetchMine,
-  handleBottles,
-  mergeRemote,
-  nearestRemote,
-  postBottle,
-  postFound,
-  type RemoteBottle,
-} from './net/sharedbottles.ts';
 import { loadFish } from './fishing/log.ts';
 import { demoFish } from './fishing/demo.ts';
 import { SPECIES as FISH_SPECIES } from './fishing/species.ts';
@@ -341,7 +322,6 @@ const unlock = (): void => {
       ambience.start();
       weatherAudio.start();
       startMusic();
-      void loadBottleSounds();
       void loadFishSounds();
       loadHorn();
       if (audio.graph()?.ctx.state === 'running') removeGestures();
@@ -519,117 +499,7 @@ const fishLog = createFishLog({
   },
 });
 
-// Bottles: a floating bottle every 10-20 min of sailing; the letter overlay is shared (requests reuse it later).
-const bottleSounds: Partial<Record<'clink' | 'cork-pop' | 'splash-small-1', AudioBuffer>> = {};
-let bottleLoad: Promise<void> | null = null;
-const loadBottleSounds = (): Promise<void> =>
-  (bottleLoad ??= Promise.all(
-    (['clink', 'cork-pop', 'splash-small-1'] as const).map((name) =>
-      audio
-        .loadBuffer(catalog.audio[name]!.url)
-        .then((b) => void (bottleSounds[name] = b))
-        .catch(() => {}),
-    ),
-  ).then(() => {}));
 const letter = createLetter();
-const finds = createFinds({
-  letter,
-  map,
-  getSeed: () => seed,
-  persist: () => !noSave,
-  playSong: (theme) => cityAudio.play(theme, 75),
-  stamped: (key) => stampbook.markNew(key),
-});
-const bottles = createBottles(r.scene, {
-  getSeed: () => seed,
-  cityTheme: params.city,
-  known: () => charts.visited,
-  secrets: () => charts.secrets,
-  setOrbit: (site, warm) => wildlife?.setOrbit(site, warm),
-  play(sound, lx, y, lz) {
-    const buf = bottleSounds[sound];
-    if (buf) audio.playOneShot(buf, { x: lx, y, z: lz, gain: sound === 'clink' ? 0.9 : 0.8 });
-  },
-  onPickup(b, debug) {
-    finds.receive(b, debug);
-    if (b.source === 'remote' && bottlesOn()) postFound(outbox, b.id); // the first finder claims it for good
-  },
-  forceKind: params.bottle,
-  remote(x, z) {
-    const pick = nearestRemote(remotePool, x, z, BOTTLE_RANGE_M);
-    if (pick) remotePool.splice(remotePool.indexOf(pick), 1); // floating now; a fetch brings it back if it is lost
-    return pick;
-  },
-  remoteFirst: params.bottleRemote,
-});
-// Player bottles: throws and finds go through the outbox; others' unfound bottles are fetched per area into a pool the spawner draws from.
-// Dev seeds, no-save sessions, forced themes, debug clocks and debug teleports stay local (the ?bottlethrow / ?bottleremote helpers override the teleport rule).
-const bottlesOn = (): boolean =>
-  seed === WORLD_SEED &&
-  !noSave &&
-  params.city === null &&
-  params.hour === null &&
-  params.moon === null &&
-  (params.bottleThrow ||
-    params.bottleRemote ||
-    !(params.debug && (params.x !== null || params.z !== null || params.secret !== null)));
-let remotePool: RemoteBottle[] = [];
-let bottlesFetchAt = 0,
-  bottlesFetchCell = '',
-  bottlesFetching = false,
-  bottlesNextTry = 0,
-  mineNextTry = 0;
-/** Others' bottles around the boat: on entering a new cell or every 3 minutes; at most one try per 30 s, failures included. */
-function refreshBottles(): void {
-  if (bottlesFetching || !bottlesOn() || online.status !== 'online') return;
-  const key = `${Math.floor(boat.x / 512)},${Math.floor(boat.z / 512)}`;
-  const now = Date.now();
-  if (now < bottlesNextTry || (key === bottlesFetchCell && now - bottlesFetchAt < 180_000)) return;
-  bottlesNextTry = now + 30_000;
-  bottlesFetching = true;
-  void fetchBottles(online, cellsAround(boat.x, boat.z, 2)).then((list) => {
-    bottlesFetching = false;
-    if (!list) return;
-    bottlesFetchAt = Date.now();
-    bottlesFetchCell = key;
-    const skip = new Set(loadLog().map((f) => f.bottle.id));
-    if (bottles.floatingId) skip.add(bottles.floatingId);
-    remotePool = mergeRemote(list, skip);
-  });
-}
-const writer = createWriter({
-  getName: () => profile.name,
-  letterOpen: () => letter.isOpen,
-  left: () => throwsLeft(loadThrows(), Date.now()),
-  async mine() {
-    if (!bottlesOn() || online.status !== 'online' || Date.now() < mineNextTry) return null;
-    mineNextTry = Date.now() + 30_000;
-    const m = await fetchMine(online);
-    if (!m) return null;
-    return {
-      left: m.left,
-      note: m.found > 0 ? `Your bottles were found ${m.found} ${m.found === 1 ? 'time' : 'times'}.` : null,
-    };
-  },
-  throwIt(phrases) {
-    const d = 14,
-      tx = boat.x + Math.sin(boat.yaw) * d,
-      tz = boat.z + Math.cos(boat.yaw) * d;
-    if (!clearOfIslands(tx, tz, seed)) return 'Too close to land. Sail into open water to throw it.';
-    throwBottle(phrases, tx, tz);
-    writer.close(); // before the drawer, so focus is not handed back into a hidden root
-    drawer.close();
-    if (shell.state === 'paused') shell.resume();
-    return null;
-  },
-});
-function throwBottle(phrases: readonly string[], tx: number, tz: number): void {
-  if (bottlesOn() && !noSave) addThrow(Date.now());
-  if (bottlesOn()) postBottle(outbox, newBottleId(), phrases, tx, tz);
-  bottles.toss(boat.x, boat.z, tx, tz);
-  void loadBottleSounds();
-  shell.announce(null, 'The bottle is away');
-}
 // Fishing: F casts when the boat is nearly still; a catch opens the card (keep / release).
 const fishSounds: Partial<Record<FishSound, AudioBuffer>> = {};
 let fishLoad: Promise<void> | null = null;
@@ -711,7 +581,6 @@ const fishing = createFishing({
     !telescope.active &&
     !cairns.focused &&
     !letter.isOpen &&
-    !drawer.isOpen &&
     !stampbook.isOpen &&
     !fishLog.isOpen &&
     !map.isOpen &&
@@ -731,7 +600,6 @@ const prompt = createPrompt({
     shell.state === 'playing' &&
     !cairns.focused &&
     !letter.isOpen &&
-    !drawer.isOpen &&
     !stampbook.isOpen &&
     !fishLog.isOpen &&
     !map.isOpen,
@@ -867,7 +735,7 @@ function refreshSharedSky(night: boolean): void {
 }
 // Telescope (T): found stars shine in the sky; a twinkling hidden star is the hint to look for it.
 const overlayOpen = (): boolean =>
-  letter.isOpen || drawer.isOpen || stampbook.isOpen || fishLog.isOpen || map.isOpen || catchCard.isOpen;
+  letter.isOpen || stampbook.isOpen || fishLog.isOpen || map.isOpen || catchCard.isOpen;
 const telescope = createTelescope({
   camera: r.camera,
   canvas: r.gl.domElement,
@@ -910,15 +778,6 @@ const requests = createRequests({
     if (garden.addSeed(sp.id)) shell.announce('A cutting for your sill', `${sp.name} seeds`);
   },
 });
-const drawer = createDrawer({
-  getActive: () => requests.list(),
-  getFound: () => loadLog(),
-  write: () => writer.open(),
-  read: (f) => finds.read(f),
-  canOpen: () => shell.state === 'playing' || shell.state === 'paused',
-  letterOpen: () => letter.isOpen || writer.isOpen,
-});
-
 // The windowsill plant grows one stage per local date sailed 5+ min; an open porthole in the rain waters it.
 const garden = createGarden({
   persist: () => !noSave && !params.plant,
@@ -1003,10 +862,6 @@ if (fishPostOn())
     else shell.announce(null, text, FISH_SPECIES.find((s) => s.id === species)?.name);
   });
 if (claimsOn) handleClaims(outbox, online, applyClaim);
-if (bottlesOn())
-  handleBottles(outbox, online, (status, error) => {
-    if (status === 409 && error === DAILY_ERROR) shell.announce(null, 'The sea sent your bottle back: three a day.');
-  });
 if (lanternsPostOn()) handleLanterns(outbox, online, (id, at, sd) => lanterns.ack(id, at, sd));
 if (cairnsOn()) {
   handleStones(outbox, online, (cid, sid, res) => {
@@ -1077,7 +932,6 @@ const cabin = createCabin(
   {
     porthole: () => shell.resume(),
     stampbook: () => stampbook.open(),
-    letters: () => drawer.open(),
     chart: () => {
       shell.resume();
       map.open();
@@ -1147,8 +1001,6 @@ function festivalTick(dt: number): void {
 }
 let scopeWas = false;
 let heldThrottle: number | null = null,
-  bottleDebug = false,
-  bottleThrown = false,
   fishDebug = false;
 let last = performance.now(),
   acc = 0,
@@ -1166,13 +1018,7 @@ function frame(now: number): void {
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
   input.enabled =
-    playing &&
-    !cairns.focused &&
-    !telescope.active &&
-    !stampbook.isOpen &&
-    !fishLog.isOpen &&
-    !letter.isOpen &&
-    !drawer.isOpen;
+    playing && !cairns.focused && !telescope.active && !stampbook.isOpen && !fishLog.isOpen && !letter.isOpen;
   input.cameraEnabled = (playing && !telescope.active && !cairns.focused) || title; // the title lets you look around the boat
   if (playing && musicStarted) {
     musicT += dt;
@@ -1238,7 +1084,6 @@ function frame(now: number): void {
       if (changed && !noSave && !params.chartsDemo) saveCharts(seed, charts);
       charting.reset([...charts.ghost, ...charts.visited], charts.isles);
       resetChartMarks();
-      finds.resetMarks();
       const shown = params.chartsDemo ? [...found, ...charts.visited] : found; // the demo's visited city shows its icon too
       map.setCities(shown.map((id) => cityById(id, seed, params.city)).filter((c): c is AtlasCity => c !== null));
     }
@@ -1294,7 +1139,6 @@ function frame(now: number): void {
     if (changed && !noSave && !params.chartsDemo) saveCharts(seed, charts);
     refreshSharedCharts();
     refreshLanterns();
-    refreshBottles();
     for (const q of secretsNear(boat.x, boat.z, VISIT_R, seed, nearSecrets, params.city)) foundSecret(q);
   }
 
@@ -1392,7 +1236,6 @@ function frame(now: number): void {
       !stampbook.isOpen &&
       !fishLog.isOpen &&
       !letter.isOpen &&
-      !drawer.isOpen &&
       !map.isOpen &&
       !catchCard.isOpen,
   );
@@ -1425,17 +1268,6 @@ function frame(now: number): void {
   prompt.update();
   if (live) wildlife?.update(dt, T, boat, clock.hour, origin, params.quality ?? settings.quality);
   if (live) {
-    if (params.bottle !== null && started && playing && !bottleDebug) {
-      bottleDebug = true;
-      if (params.bottleOpen) finds.receive(bottles.fresh(boat), true);
-      else bottles.spawnNear(boat, params.bottleDist ?? 150);
-      void loadBottleSounds();
-    }
-    if (params.bottleThrow && started && playing && !bottleThrown) {
-      bottleThrown = true;
-      throwBottle(['hello', 'sunset', 'wave'], boat.x + Math.sin(boat.yaw) * 14, boat.z + Math.cos(boat.yaw) * 14);
-    }
-    bottles.update(dt, T, boat, ox, oz, sky.env.lampFade, playing);
   }
   fishing.update(dt, T, boat, input, ox, oz);
   if (live && started && playing && fishDebug === false && (params.fish || params.catchId !== null)) {

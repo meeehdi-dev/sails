@@ -12,7 +12,6 @@ import { HUSH_RANGE, bonfireGain, chatterGain, cityMusicGain, fireworksGain } fr
 const TICK = 0.1;
 const SWAP = 1.2; // s to fade the old source out before the next one starts
 const TC = 0.25;
-const TUNE_GAIN = 0.85;
 /** Festive variant: the town music's high shelf lifts (brighter) and the crowd gets louder. */
 const FEST_SHELF_DB = 6,
   FEST_CHATTER = 1.7;
@@ -100,10 +99,8 @@ function createBed(audio: AudioEngine): {
 export interface CityAudio {
   /** `fest`: the nearest celebrating city (festive music, louder crowd, fireworks and bonfire), null/inactive when none. */
   update(dt: number, wx: number, wz: number, ox: number, oz: number, night: number, fest?: FestiveNear | null): void;
-  /** Within HUSH_RANGE of a city: the game music hushes (also while a tune is being played). */
+  /** Within HUSH_RANGE of a city: the game music hushes. */
   readonly near: boolean;
-  /** Plays a theme's town track right at the listener (a song from a bottle) for `seconds`, then fades it out. */
-  play(theme: string, seconds: number): void;
 }
 
 export function createCityAudio(audio: AudioEngine): CityAudio {
@@ -111,8 +108,6 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
   let acc = 0;
   let isNear = false;
   let evening = false;
-  let tune = '',
-    tuneLeft = 0;
   // music
   let el: HTMLAudioElement | null = null,
     mGain: GainNode | null = null,
@@ -164,21 +159,18 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
     const { ctx } = gr,
       t = ctx.currentTime;
     const found = nearestCity(wx, wz, near, HUSH_RANGE);
-    tuneLeft -= dt;
-    const tuning = tuneLeft > 0 && tune !== '';
-    isNear = found || tuning;
+    isNear = found;
 
-    // ---- town music (a played tune wins over the nearest city's)
-    const wantM = tuning ? tune : found ? (catalog.town.music[near.theme] ?? '') : '';
+    // ---- town music
+    const wantM = found ? (catalog.town.music[near.theme] ?? '') : '';
     if (wantM !== mUrl && mUrl !== '') {
       mGain?.gain.setTargetAtTime(0, t, 0.3);
       mSwap = mSwap < 0 ? SWAP : mSwap - dt;
       if (mSwap <= 0) releaseMusic();
     } else if (wantM !== '' && wantM === mUrl) {
       mSwap = -1;
-      mGain!.gain.setTargetAtTime(tuning ? TUNE_GAIN : cityMusicGain(near.dist), t, TC);
-      if (tuning) setPos(mPan!, wx - ox, wz - oz, t);
-      else setPos(mPan!, near.x - ox, near.z - oz, t);
+      mGain!.gain.setTargetAtTime(cityMusicGain(near.dist), t, TC);
+      setPos(mPan!, near.x - ox, near.z - oz, t);
     } else if (wantM !== '') {
       const e = ensureMusic(ctx, gr.music);
       e.src = wantM;
@@ -257,11 +249,6 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
   return {
     get near() {
       return isNear;
-    },
-    play(theme, seconds) {
-      tune = catalog.town.music[theme] ?? '';
-      tuneLeft = seconds;
-      acc = TICK; // react on the next update
     },
     update(dt, wx, wz, ox, oz, night, nearFest = null) {
       fest = nearFest;

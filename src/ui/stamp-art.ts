@@ -90,12 +90,6 @@ const BONUS: Record<string, { frame: StampFrame; ink: string; icon: string; titl
     icon: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',
     title: 'Delivery',
   },
-  bottle: {
-    frame: 'oval',
-    ink: '#1f6f78',
-    icon: 'M10 3h4v3l2 3v11a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9l2-3zM8 13h8',
-    title: 'Bottle',
-  },
   festival: {
     frame: 'scallop',
     ink: '#b07d12',

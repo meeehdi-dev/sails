@@ -1,10 +1,8 @@
-// PURE hidden spots (no three): hidden coves, shipwrecks and rock arches, plus the hint logic that points at them vaguely.
+// PURE hidden spots (no three): hidden coves, shipwrecks and rock arches.
 // Own RNG stream (SALT): gen.ts / decor.ts / lighthouse.ts draws never change. At most one spot per cell; it sits in open water
 // (wrecks) or just off a plain island's shore (coves, arches), and never touches an island, a lighthouse or another spot.
-import { cityById } from './atlas.ts';
-import { islandById } from './charting.ts';
 import { CELL, islandsInCell, islandsNear, type IslandData } from './gen.ts';
-import { beaconOf, lighthousesNear } from './lighthouse.ts';
+import { lighthousesNear } from './lighthouse.ts';
 import { hash3, mulberry32 } from './rng.ts';
 import { SHORE } from './shore.ts';
 import { WORLD_SPAWN } from './state.ts';
@@ -129,7 +127,6 @@ export function secretInCell(cx: number, cz: number, seed: number, force: ThemeI
 }
 
 const ID_RE = /^(-?\d{1,9}),(-?\d{1,9})$/;
-export const isSecretId = (id: string): boolean => ID_RE.test(id);
 
 /** The spot with this id on this seed, or null for malformed / unknown ids. */
 export function secretById(id: string, seed: number, force: ThemeId | null = null): Secret | null {
@@ -199,93 +196,3 @@ export function secretSolids(s: Secret): { x: number; z: number; r: number }[] {
 
 /** Stamp id for a found spot: kind first (names the stamp), then the seed (stamps are global). */
 export const secretStampId = (s: Secret, seed: number): string => `${s.kind}:${(seed >>> 0).toString(16)}:${s.id}`;
-
-// --- hints -----------------------------------------------------------------------------------------------------------
-
-export const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'] as const;
-/** Vague distances, nearest first (see distWord). */
-export const DISTS = ["a stone's throw", 'a short sail', "a day's sail"] as const;
-const DIST_CUTS = [700, 1800];
-export const HINT_RANGE = 3000;
-
-/** Compass word of the bearing from (ax, az) to (bx, bz); north is -z, east is +x. */
-export function compass(ax: number, az: number, bx: number, bz: number): (typeof DIRS)[number] {
-  const a = Math.atan2(bx - ax, az - bz); // clockwise from north
-  return DIRS[(Math.round(a / (Math.PI / 4)) + 8) % 8]!;
-}
-export function distWord(d: number): (typeof DISTS)[number] {
-  return DISTS[d < DIST_CUTS[0]! ? 0 : d < DIST_CUTS[1]! ? 1 : 2]!;
-}
-
-export type RefKind = 'city' | 'light';
-export interface Hint {
-  spotKind: SecretKind;
-  refKind: RefKind;
-  /** Bottle params: the spot id, the reference city id, the vague words, `name` (the city) and, for a light hint, `color` (its light). */
-  params: Record<string, string> & { spot: string; ref: string; dir: string; dist: string; name: string };
-}
-
-/** Where the words are measured from: the city centre, or its lighthouse when `color` is given. Null if that light does not exist. */
-function refPoint(
-  c: IslandData,
-  seed: number,
-  color: string | undefined,
-  force: ThemeId | null,
-): { x: number; z: number } | null {
-  if (color === undefined) return c;
-  const b = beaconOf(c, seed, undefined, force);
-  return b?.char.color === color ? b : null;
-}
-
-/** A hint at an unvisited spot within HINT_RANGE of (x, z), measured from the nearest city or its lighthouse; null if none works. */
-export function makeHint(
-  x: number,
-  z: number,
-  seed: number,
-  rng: () => number,
-  known: readonly string[] = [],
-  force: ThemeId | null = null,
-): Hint | null {
-  const skip = new Set(known);
-  const spots = secretsNear(x, z, HINT_RANGE, seed, [], force).filter((s) => !skip.has(s.id));
-  while (spots.length > 0) {
-    const s = spots.splice(Math.min(spots.length - 1, Math.floor(rng() * spots.length)), 1)[0]!;
-    const c = islandsNear(s.x, s.z, HINT_RANGE, seed, [])
-      .filter((i) => i.city && cityById(i.id, seed, force))
-      .sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0];
-    if (!c) continue;
-    const beacon = rng() < 0.5 ? beaconOf(c, seed, undefined, force) : null,
-      from: { x: number; z: number } = beacon ?? c;
-    return {
-      spotKind: s.kind,
-      refKind: beacon ? 'light' : 'city',
-      params: {
-        spot: s.id,
-        ref: c.id,
-        dir: compass(from.x, from.z, s.x, s.z),
-        dist: distWord(Math.hypot(s.x - from.x, s.z - from.z)),
-        name: cityById(c.id, seed, force)!.name,
-        ...(beacon ? { color: beacon.char.color } : {}),
-      },
-    };
-  }
-  return null;
-}
-
-/** The spot a hint leads to, or null unless the spot, the city (and light) exist and the words match the geometry from there. */
-export function resolveHint(
-  params: Readonly<Record<string, string>>,
-  seed: number,
-  force: ThemeId | null = null,
-): Secret | null {
-  const s = secretById(params.spot ?? '', seed, force),
-    c = cityById(params.ref ?? '', seed, force),
-    island = c ? islandById(c.id, seed) : null;
-  if (!s || !c || !island || params.name !== c.name) return null;
-  const from = refPoint(island, seed, params.color, force);
-  if (!from) return null;
-  const ok =
-    params.dir === compass(from.x, from.z, s.x, s.z) &&
-    params.dist === distWord(Math.hypot(s.x - from.x, s.z - from.z));
-  return ok ? s : null;
-}

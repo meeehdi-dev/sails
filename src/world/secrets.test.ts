@@ -1,18 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { islandById } from './charting.ts';
 import { islandsNear } from './gen.ts';
-import { beaconOf, lighthousesNear } from './lighthouse.ts';
-import { mulberry32 } from './rng.ts';
+import { lighthousesNear } from './lighthouse.ts';
 import { SHORE } from './shore.ts';
 import {
   SECRET_KINDS,
   SECRET_R,
-  compass,
-  distWord,
-  makeHint,
   nearestSecret,
-  resolveHint,
   secretById,
   secretInCell,
   secretSolids,
@@ -77,64 +71,6 @@ test('nearestSecret finds the closest of a kind', () => {
       assert.ok(Math.hypot(o.x, o.z) >= Math.hypot(s.x, s.z) - 1e-6);
   }
   assert.equal(secretInCell(0, 0, 1)?.id ?? '0,0', '0,0');
-});
-
-test('compass and distance words', () => {
-  assert.equal(compass(0, 0, 0, -10), 'north');
-  assert.equal(compass(0, 0, 10, 0), 'east');
-  assert.equal(compass(0, 0, 10, 10), 'south-east');
-  assert.equal(compass(0, 0, -10, 0), 'west');
-  assert.equal(distWord(100), "a stone's throw");
-  assert.equal(distWord(5000), "a day's sail");
-});
-
-test('every hint resolves to a real, unfound spot', () => {
-  const rng = mulberry32(5);
-  let made = 0;
-  for (const seed of SEEDS)
-    for (let n = 0; n < 150; n++) {
-      const x = (rng() - 0.5) * 40000,
-        z = (rng() - 0.5) * 40000;
-      const h = makeHint(x, z, seed, rng);
-      if (!h) continue;
-      made++;
-      const s = resolveHint(h.params, seed)!;
-      assert.ok(s, JSON.stringify(h));
-      assert.equal(s.kind, h.spotKind);
-      assert.equal(s.id, h.params.spot);
-      // the spot is within hint range of the boat, and not one we already know
-      assert.ok(Math.hypot(s.x - x, s.z - z) <= 3000);
-      assert.equal(makeHint(x, z, seed, mulberry32(1), [s.id])?.params.spot === s.id, false);
-      // a doctored hint no longer resolves
-      assert.equal(resolveHint({ ...h.params, dir: h.params.dir === 'north' ? 'south' : 'north' }, seed), null);
-      assert.equal(resolveHint({ ...h.params, spot: 'nowhere' }, seed), null);
-    }
-  assert.ok(made > 100, String(made));
-});
-
-test('light hints measure from the lighthouse and name the city; bearings are right', () => {
-  const rng = mulberry32(11);
-  let lights = 0;
-  for (const seed of SEEDS)
-    for (let n = 0; n < 300; n++) {
-      const h = makeHint((rng() - 0.5) * 40000, (rng() - 0.5) * 40000, seed, rng);
-      if (!h) continue;
-      const s = resolveHint(h.params, seed)!;
-      assert.ok(s);
-      if (h.refKind !== 'light') {
-        assert.equal(h.params.color, undefined);
-        continue;
-      }
-      lights++;
-      const island = islandById(h.params.ref, seed)!,
-        b = beaconOf(island, seed)!;
-      assert.equal(h.params.color, b.char.color);
-      assert.equal(h.params.dir, compass(b.x, b.z, s.x, s.z));
-      assert.equal(h.params.dist, distWord(Math.hypot(s.x - b.x, s.z - b.z)));
-      assert.equal(resolveHint({ ...h.params, color: b.char.color === 'red' ? 'green' : 'red' }, seed), null);
-      assert.equal(resolveHint({ ...h.params, name: 'Elsewhere' }, seed), null);
-    }
-  assert.ok(lights > 30, String(lights));
 });
 
 test('arch solids cover both pillars and caps; cove solids cover the back rock', () => {

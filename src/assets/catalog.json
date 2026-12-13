@@ -942,15 +942,6 @@
       "title": "Long Distant Foghorn.aiff",
       "source": "foghorn/507471"
     },
-    "clink": {
-      "url": "/assets/audio/sfx/clink.m4a",
-      "category": "bottle_clink",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 1,
-      "title": "Glass Bottle Clink",
-      "source": "bottle_clink/135039"
-    },
     "thunder-4": {
       "url": "/assets/audio/sfx/thunder-4.m4a",
       "category": "thunder",
@@ -968,15 +959,6 @@
       "durationSec": 0.6,
       "title": "Stamp",
       "source": "stamp/362624"
-    },
-    "cork-pop": {
-      "url": "/assets/audio/sfx/cork-pop.m4a",
-      "category": "cork_pop",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 0.87,
-      "title": "Cork pop 2",
-      "source": "cork_pop/335358"
     },
     "page-turn": {
       "url": "/assets/audio/sfx/page-turn.m4a",

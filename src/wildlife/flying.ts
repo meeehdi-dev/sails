@@ -39,9 +39,7 @@ const FLOCK_RANGE = 350,
   SPAWN = 170, // ...and where it spawns (outside the fade-in)
   FAR = 220, // lateral distance it leaves to
   FADE_FAR = 170,
-  FADE_NEAR = 110,
-  RING_SCALE = 1.6,
-  RING_MAX = 8;
+  FADE_NEAR = 110;
 /** Wing phase (clip fraction) of the fully spread glide pose: morph target 0, wings level and widest. */
 export const GLIDE_PHASE = 0;
 
@@ -77,8 +75,6 @@ interface Group {
   ang: number;
   grow: number;
   leaving: boolean;
-  /** A bottle's bird ring: own budget outside the flock cap, drawn a bit larger so it reads from afar. */
-  ring: boolean;
   /** Escort only: which side of the boat it comes from (+1 right, -1 left). */
   side: 1 | -1;
 }
@@ -87,8 +83,6 @@ export interface Flying {
   update(c: Ctx, q: Quality): void;
   /** Debug: start an escort visit now. */
   forceEscort(): void;
-  /** A point to circle by day (a floating bottle), or null. Counts like an island flock. */
-  setOrbit(site: FlockSite | null): void;
   /** Birds currently allocated. */
   count(): number;
   clear(): void;
@@ -106,9 +100,7 @@ export function createFlying(
   const found: IslandData[] = [];
   const cand: { site: FlockSite; key: string; dist: number }[] = [];
   const _m = new Matrix4();
-  let orbit: FlockSite | null = null,
-    orbitKey = '',
-    esc: Group | null = null,
+  let esc: Group | null = null,
     phase: EscortPhase = 'away',
     phaseT = 0,
     seed = NaN,
@@ -156,10 +148,10 @@ export function createFlying(
     esc = null;
   }
 
-  function addIsland(site: FlockSite, key: string, q: Quality, grow: number, ring = false): Group {
+  function addIsland(site: FlockSite, key: string, q: Quality, grow: number): Group {
     const [lo, hi] = FLOCK_CAPS[q].birds;
-    const g: Group = { key, site, birds: [], ang: site.phase * TAU, grow, leaving: false, ring, side: 1 };
-    const n = ring ? site.count : clamp(site.count, lo, hi);
+    const g: Group = { key, site, birds: [], ang: site.phase * TAU, grow, leaving: false, side: 1 };
+    const n = clamp(site.count, lo, hi);
     for (let i = 0; i < n; i++) {
       const a = g.ang + site.dir * i * 0.3;
       const tan = site.dir;
@@ -196,9 +188,7 @@ export function createFlying(
       cand.sort((a, b) => a.dist - b.dist);
     }
     const keep = Math.min(cand.length, FLOCK_CAPS[q].flocks);
-    for (const g of groups)
-      g.leaving = g.ring ? !(day && orbit && g.key === orbitKey) : !cand.some((k, i) => i < keep && k.key === g.key);
-    if (day && orbit && !groups.some((g) => g.key === orbitKey)) groups.push(addIsland(orbit, orbitKey, q, 0, true));
+    for (const g of groups) g.leaving = !cand.some((k, i) => i < keep && k.key === g.key);
     for (let i = 0; i < keep; i++) {
       const k = cand[i]!;
       if (!groups.some((g) => g.key === k.key)) groups.push(addIsland(k.site, k.key, q, 0));
@@ -214,7 +204,6 @@ export function createFlying(
       ang: 0,
       grow: 1,
       leaving: false,
-      ring: false,
       side: Math.random() < 0.5 ? 1 : -1,
     };
     const n = lo + Math.floor(Math.random() * (hi - lo + 1));
@@ -310,11 +299,7 @@ export function createFlying(
         else if (b.glide > 0.5 && b.ph > 0.995) b.ph = GLIDE_PHASE;
       }
       const bd = Math.hypot(b.x - c.bx, b.z - c.bz);
-      const sc =
-        SCALE *
-        (g.ring ? Math.min(RING_MAX, RING_SCALE + bd / 45) : 1) *
-        fade *
-        (g.site ? 1 : smooth(FADE_FAR, FADE_NEAR, bd));
+      const sc = SCALE * fade * (g.site ? 1 : smooth(FADE_FAR, FADE_NEAR, bd));
       if (sc > 0.05) vis++;
       pool().put(
         b.slot,
@@ -360,11 +345,6 @@ export function createFlying(
       }
     },
     forceEscort: () => escort.force(),
-    setOrbit(site) {
-      orbit = site;
-      orbitKey = site ? `orbit:${site.x},${site.z}` : '';
-      timer = 0; // re-evaluate at once
-    },
     count: () => groups.reduce((n, g) => n + g.birds.length, esc?.birds.length ?? 0),
     clear,
     dispose: clear,

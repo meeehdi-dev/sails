@@ -20,12 +20,12 @@ export function demoStamps(): StampView[] {
       moon: at === null ? null : (i * 0.13) % 1,
     };
   });
-  (['request', 'bottle', 'festival', 'secret'] as const).forEach((kind, i) =>
+  (['request', 'festival', 'secret'] as const).forEach((kind, i) =>
     out.push({
       key: `demo:${kind}`,
       kind,
       id: kind,
-      name: { request: 'Delivery', bottle: 'Bottle', festival: 'Festival', secret: 'Hidden cove' }[kind],
+      name: { request: 'Delivery', festival: 'Festival', secret: 'Hidden cove' }[kind],
       theme: null,
       at: base + (20 + i) * 3_600_000,
       hour: (i * 6 + 8.5) % 24,

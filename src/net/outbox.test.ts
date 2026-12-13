@@ -127,3 +127,20 @@ test('a handler that keeps throwing is dropped after the attempt cap; old claims
   assert.equal(calls, MAX_TRIES); // expired without calling the handler
   assert.equal(o.entries().length, 0);
 });
+
+test('entries of unknown kinds are dropped on load when kinds are given', () => {
+  const st = mem();
+  st.setItem(
+    OUTBOX_KEY,
+    JSON.stringify([
+      { kind: 'bottle', key: 'a' },
+      { kind: 'catch', key: 'b' },
+    ]),
+  );
+  assert.deepEqual(
+    createOutbox({ storage: st, kinds: ['catch'] })
+      .entries()
+      .map((e) => e.kind),
+    ['catch'],
+  );
+});

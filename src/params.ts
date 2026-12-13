@@ -1,5 +1,4 @@
 import { CARGO_KINDS, type Cargo } from './requests/requests.ts';
-import { BOTTLE_KINDS, type BottleKind } from './bottles/content.ts';
 import { isBoatId } from './boat/catalog.ts';
 import { QUALITIES, type Quality } from './settings.ts';
 import { THEME_IDS, type ThemeId } from './world/themes.ts';
@@ -44,15 +43,6 @@ export interface Params {
   chartsDemo: boolean;
   /** ?stampbook[=<page>]: open the stampbook on start at that 1-based page (dev); with ?debug it shows demo stamps. */
   stampbook: number | null;
-  /** ?debug&bottle[=letter|song|light]: a bottle floats ahead of the boat at once; ?bottledist=<m> (default 150). Never saved. */
-  bottle: BottleKind | 'any' | null;
-  bottleDist: number | null;
-  /** ?debug&bottleopen (with ?bottle): the found letter opens at once, as if picked up (screenshots). */
-  bottleOpen: boolean;
-  /** ?debug&bottlethrow: throw a bottle behind the start position at once and post it even when teleported (two-profile test). */
-  bottleThrow: boolean;
-  /** ?debug&bottleremote: fetch and claim player bottles even when teleported; one floats ahead as soon as one is in range. */
-  bottleRemote: boolean;
   /** ?debug&cairn=<n>: every cairn is filled with n demo stones from fake names (never saved); ?cairnfocus=<0..1> enters focus at once, the climb held at that fraction. */
   cairn: number | null;
   cairnFocus: number | null;
@@ -131,11 +121,6 @@ export function parseParams(search: string): Params {
     lampShadow: q.get('lampshadow') !== '0',
     chartsDemo: q.has('debug') && q.get('charts') === 'demo',
     stampbook: q.has('stampbook') ? Math.max(1, Math.floor(num('stampbook') ?? 0)) - 1 : null,
-    bottle: q.has('debug') && q.has('bottle') ? (BOTTLE_KINDS.find((k) => k === q.get('bottle')) ?? 'any') : null,
-    bottleDist: q.has('debug') ? num('bottledist') : null,
-    bottleOpen: q.has('debug') && q.has('bottleopen'),
-    bottleThrow: q.has('debug') && q.has('bottlethrow'),
-    bottleRemote: q.has('debug') && q.has('bottleremote'),
     cairn: q.has('debug') && q.has('cairn') ? Math.min(20000, Math.max(1, Math.floor(num('cairn') ?? 1))) : null,
     cairnFocus: q.has('debug') && q.has('cairnfocus') ? Math.min(1, Math.max(0, num('cairnfocus') ?? 1)) : null,
     lanterns: q.has('debug') ? Math.min(96, Math.max(0, Math.floor(num('lanterns') ?? 0))) : 0,

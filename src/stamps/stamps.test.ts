@@ -14,8 +14,9 @@ const mem = (): Storage => {
 
 test('bonus sanitizer drops junk and duplicates, keeps valid ink', () => {
   const out = sanitizeBonus([
-    { kind: 'bottle', id: 'a', at: 5 },
-    { kind: 'bottle', id: 'a', at: 9 },
+    { kind: 'request', id: 'a', at: 5 },
+    { kind: 'request', id: 'a', at: 9 },
+    { kind: 'bottle', id: 'old', at: 1 },
     { kind: 'nope', id: 'b', at: 1 },
     { kind: 'festival', id: 'f', at: 2, ink: '#c9a227' },
     { kind: 'secret', id: 's', at: 3, ink: 'red' },
@@ -25,7 +26,7 @@ test('bonus sanitizer drops junk and duplicates, keeps valid ink', () => {
     null,
   ]);
   assert.deepEqual(out, [
-    { kind: 'bottle', id: 'a', at: 5 },
+    { kind: 'request', id: 'a', at: 5 },
     { kind: 'festival', id: 'f', at: 2, ink: '#c9a227' },
     { kind: 'secret', id: 's', at: 3 },
   ]);
@@ -34,8 +35,8 @@ test('bonus sanitizer drops junk and duplicates, keeps valid ink', () => {
 
 test('addBonus is once per kind and id', () => {
   const s = mem();
-  assert.equal(addBonus({ kind: 'bottle', id: 'a', at: 1 }, s), true);
-  assert.equal(addBonus({ kind: 'bottle', id: 'a', at: 2 }, s), false);
+  assert.equal(addBonus({ kind: 'request', id: 'a', at: 1 }, s), true);
+  assert.equal(addBonus({ kind: 'request', id: 'a', at: 2 }, s), false);
   assert.equal(addBonus({ kind: 'secret', id: 'a', at: 2 }, s), true);
   assert.equal(loadBonus(s).length, 2);
 });

@@ -1,5 +1,10 @@
 // Claims waiting for the server (S23+ discoveries, stones, stars...). Global, persisted, capped, de-duplicated by kind+key,
 // retried strictly in order. Other slices: `outbox.enqueue(kind, key, payload)` and `outbox.setHandler(kind, fn)`.
+import { CAIRN_KIND } from './sharedcairns.ts';
+import { CATCH_KIND } from './sharedfish.ts';
+import { LANTERN_KIND } from './sharedlanterns.ts';
+import { SKY_KIND } from './sharedsky.ts';
+import { DISCOVERY_KIND } from './shared.ts';
 import { readGlobal, writeGlobal } from '../store.ts';
 
 export const OUTBOX_KEY = 'sails:outbox';
@@ -60,10 +65,18 @@ export function sanitizeOutbox(raw: unknown): OutboxEntry[] {
   return out.slice(-OUTBOX_CAP);
 }
 
-export function createOutbox(opts: { storage?: Storage | null; cap?: number; now?: () => number } = {}): Outbox {
+/** Kinds the game still sends; old clients may have queued others (removed features), which are dropped on load. */
+export const KNOWN_KINDS: readonly string[] = [DISCOVERY_KIND, CATCH_KIND, CAIRN_KIND, SKY_KIND, LANTERN_KIND];
+
+export function createOutbox(
+  opts: { storage?: Storage | null; cap?: number; now?: () => number; kinds?: readonly string[] } = {},
+): Outbox {
   const cap = opts.cap ?? OUTBOX_CAP;
   const now = opts.now ?? Date.now;
-  const load = (): OutboxEntry[] => sanitizeOutbox(readGlobal(OUTBOX_KEY, (r) => r, opts.storage)).slice(-cap);
+  const load = (): OutboxEntry[] =>
+    sanitizeOutbox(readGlobal(OUTBOX_KEY, (r) => r, opts.storage))
+      .filter((e) => !opts.kinds || opts.kinds.includes(e.kind))
+      .slice(-cap);
   let list = load();
   let enqueued: (() => void) | undefined;
   const handlers = new Map<string, OutboxHandler>();
@@ -128,4 +141,4 @@ export function createOutbox(opts: { storage?: Storage | null; cap?: number; now
 }
 
 /** The game's outbox. */
-export const outbox: Outbox = createOutbox();
+export const outbox: Outbox = createOutbox({ kinds: KNOWN_KINDS });

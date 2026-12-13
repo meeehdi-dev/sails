@@ -48,7 +48,6 @@ import './cabin.css';
 export type CabinItemId =
   | 'porthole'
   | 'stampbook'
-  | 'letters'
   | 'chart'
   | 'settings'
   | 'credits'
@@ -261,8 +260,7 @@ export function createCabin(
     if (w) plantView.sparkle();
   });
 
-  // --- desk with the drawer (item: letters) ------------------------------------------------------------------
-  const letters = group(root, 'letters');
+  // --- desk ------------------------------------------------------------------
   {
     const deskZ0 = ROOM.back,
       deskD = 1.2,
@@ -282,32 +280,10 @@ export function createCabin(
     );
     const fy = DESK_TOP - 0.34;
     // closed drawers and cupboard doors on the front, with brass knobs
-    for (const x of [-0.45, 0.65, 1.75]) {
+    for (const x of [-1.75, -0.45, 0.65, 1.75]) {
       put(root, box(0.95, 0.46, 0.04), mats.drawer, x, fy, fz - 0.03, 0, 0, 0, 0.006);
       put(root, new SphereGeometry(0.035, 6, 4), mats.brass, x, fy, fz, 0, 0, 0, 0.004);
     }
-    // the letters drawer: pulled out, with envelopes in it
-    const lx = -1.75;
-    put(letters, box(0.95, 0.46, 0.04), mats.drawer, lx, fy + 0.02, fz + 0.33, 0, 0, 0, 0.006);
-    put(letters, new SphereGeometry(0.035, 6, 4), mats.brass, lx, fy + 0.02, fz + 0.37, 0, 0, 0, 0.004);
-    put(letters, box(0.88, 0.05, 0.62), mats.cabinet, lx, fy - 0.17, fz + 0.04, 0, 0, 0, 0.005);
-    for (const sx of [-1, 1])
-      put(letters, box(0.04, 0.2, 0.62), mats.cabinet, lx + sx * 0.46, fy - 0.07, fz + 0.04, 0, 0, 0, 0.005);
-    for (let i = 0; i < 4; i++) {
-      put(
-        letters,
-        box(0.5, 0.02, 0.33),
-        i % 2 ? mats.paper : mats.cream,
-        lx - 0.1 + i * 0.07,
-        fy - 0.12 + i * 0.012,
-        fz + 0.08 - i * 0.02,
-        0.05 * i - 0.1,
-        0.12 * (i - 1.5),
-        0.16 * (i - 1.5),
-        0.004,
-      );
-    }
-    put(letters, box(0.1, 0.012, 0.07), mats.red, lx + 0.02, fy - 0.05, fz + 0.07, 0.4, 0.1, 0.12, 0);
   }
 
   // --- things on the desk ------------------------------------------------------------------------------------
@@ -445,7 +421,6 @@ export function createCabin(
   const reg: [CabinItemId, string, Parameters<typeof items.add>[0]['icon'], Object3D, boolean][] = [
     ['porthole', 'Resume sailing', 'play', porthole, false],
     ['stampbook', 'Stampbook', 'book', stampbook, false],
-    ['letters', 'Letters', 'mail', letters, false],
     ['chart', 'Map', 'map', chart, false],
     ['settings', 'Radio: settings and sound', 'settings', radio, false],
     ['credits', 'Credits', 'credits', frame, false],

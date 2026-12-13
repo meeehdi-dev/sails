@@ -417,19 +417,6 @@
   },
   {
     "kind": "sound",
-    "id": "cork_pop/335358",
-    "category": "cork_pop",
-    "title": "Cork pop 2",
-    "author": "Andre_Desartistes",
-    "license": "CC0 1.0",
-    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "sourceUrl": "https://freesound.org/people/Andre_Desartistes/sounds/335358/",
-    "nc": false,
-    "modified": "trimmed, mono, loudness-normalized, converted to AAC (.m4a)",
-    "files": ["audio/sfx/cork-pop.m4a"]
-  },
-  {
-    "kind": "sound",
     "id": "sail_flap/80079",
     "category": "sail_flap",
     "title": "Cotton Flapping.wav",
@@ -562,19 +549,6 @@
     "nc": false,
     "modified": "45 s mono crossfaded loop, loudness-normalized, converted to AAC (.m4a)",
     "files": ["audio/town/chatter-822917.m4a"]
-  },
-  {
-    "kind": "sound",
-    "id": "bottle_clink/135039",
-    "category": "bottle_clink",
-    "title": "Glass Bottle Clink",
-    "author": "twohoursago",
-    "license": "CC0 1.0",
-    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "sourceUrl": "https://freesound.org/people/twohoursago/sounds/135039/",
-    "nc": false,
-    "modified": "trimmed, mono, loudness-normalized, converted to AAC (.m4a)",
-    "files": ["audio/sfx/clink.m4a"]
   },
   {
     "kind": "sound",

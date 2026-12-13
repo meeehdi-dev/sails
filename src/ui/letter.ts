@@ -1,5 +1,5 @@
 /**
- * Letter overlay: a sheet of paper over the game. Shared by bottles and (later) requests.
+ * Letter overlay: a sheet of paper over the game. Shared by the plant panel and the catch card.
  *
  *   const letter = createLetter();
  *   letter.show({ title, lines, sign, note, actions: [{ label, primary, run }] }, onClosed);
