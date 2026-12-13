@@ -9,6 +9,7 @@
  */
 import { layoutPages, type Page } from '../stamps/layout.ts';
 import type { StampView } from '../stamps/stamps.ts';
+import { createAlmanac } from './almanac.ts';
 import { createBookShell } from './bookshell.ts';
 import { el } from './shell.ts';
 import { fitNames, stampLabel, stampSvg } from './stamp-art.ts';
@@ -16,6 +17,8 @@ import { fitNames, stampLabel, stampSvg } from './stamp-art.ts';
 export type StampSound = 'stamp' | 'page-turn';
 export interface StampbookOptions {
   getStamps(): StampView[];
+  /** World seconds now (the almanac's countdowns). */
+  getWorldSec(): number;
   play(sound: StampSound): void;
   /** False while loading, on the title and so on: B does nothing. */
   canOpen(): boolean;
@@ -24,7 +27,7 @@ export interface StampbookOptions {
 }
 export interface Stampbook {
   readonly isOpen: boolean;
-  open(startPage?: number): void;
+  open(startPage?: number, tab?: Tab): void;
   /** Returns true if it was open. */
   close(): boolean;
   toggle(): void;
@@ -32,15 +35,14 @@ export interface Stampbook {
   destroy(): void;
 }
 
-type Tab = 'stamps' | 'sky' | 'almanac';
+export type Tab = 'stamps' | 'sky' | 'almanac';
 const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'stamps', label: 'Stamps' },
   { id: 'sky', label: 'Sky' },
   { id: 'almanac', label: 'Almanac' },
 ];
-const PLACEHOLDER: Record<Exclude<Tab, 'stamps'>, [string, string]> = {
+const PLACEHOLDER: Record<'sky', [string, string]> = {
   sky: ['The night sky', 'Stars you find through the telescope will be drawn here, one by one.'],
-  almanac: ['Almanac', 'The moon wheel and the festival calendar are still being written.'],
 };
 const TURN_MS = 760,
   THUNK_MS = 330,
@@ -55,6 +57,12 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     pages: Page<StampView>[] = [],
     turning = false;
   let timers: ReturnType<typeof setTimeout>[] = [];
+  const almanac = createAlmanac(() => o.getWorldSec());
+  let tickId: ReturnType<typeof setInterval> | undefined;
+  const stopTick = (): void => {
+    clearInterval(tickId);
+    tickId = undefined;
+  };
   const later = (fn: () => void, ms: number): void => void timers.push(setTimeout(fn, ms));
 
   const shell = createBookShell({
@@ -74,6 +82,7 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     },
     onChange(open) {
       if (!open) {
+        stopTick();
         clearTimers();
         turning = false;
       }
@@ -103,8 +112,9 @@ export function createStampbook(o: StampbookOptions): Stampbook {
 
   function buildPage(index: number): HTMLElement {
     const p = el('div', 'sb-sheet');
+    if (tab === 'almanac') return almanac.page(index % 2 === 0 ? 0 : 1);
     if (tab !== 'stamps') {
-      const [title, body] = PLACEHOLDER[tab as Exclude<Tab, 'stamps'>];
+      const [title, body] = PLACEHOLDER[tab];
       const side = index % 2;
       p.classList.add('sb-blank');
       if (side === 0) {
@@ -172,7 +182,11 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     live.textContent =
       tab === 'stamps'
         ? `Pages ${spread * 2 + 1} and ${spread * 2 + 2} of ${pages.length}`
-        : `${PLACEHOLDER[tab][0]} page`;
+        : tab === 'almanac'
+          ? 'Almanac: the moon wheel and the next festivals'
+          : `${PLACEHOLDER.sky[0]} page`;
+    stopTick();
+    if (tab === 'almanac') tickId = setInterval(() => almanac.refresh(), 1000);
   }
 
   function clearTimers(): void {
@@ -233,11 +247,12 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     tabBtns.get(t.id)?.focus();
   }
 
-  function open(startPage?: number): void {
+  function open(startPage?: number, startTab: Tab = 'stamps'): void {
     shell.open(() => {
       pages = layoutPages(o.getStamps());
-      tab = 'stamps';
+      tab = startTab;
       turning = false;
+      if (tab !== 'stamps') return 0;
       // Land on the page holding the newest stamp earned this session, else the first with room (the blank one ahead if full).
       const firstFresh = pages.findIndex((p) => p.some((s) => s && fresh.has(s.item.key)));
       const room = pages.findIndex((p) => p.some((s) => s === null));
@@ -276,6 +291,7 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     markNew: (key) => void fresh.add(key),
     destroy() {
       removeEventListener('keydown', onKey, true);
+      stopTick();
       clearTimers();
       shell.destroy();
     },

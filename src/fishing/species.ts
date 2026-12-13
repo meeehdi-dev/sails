@@ -36,7 +36,7 @@ export interface FishConditions {
   weather?: readonly WeatherState[];
   /** Moon phase indices 0..7 (0 new, 4 full). */
   moons?: readonly number[];
-  /** Only during a moon festival. shortcut: nothing reports a festival yet (main.ts passes none), so this fish cannot bite until S17 wires `festival` into the roll context. */
+  /** Only while the nearest city celebrates its moon festival (fishing.ts passes the flag). */
   festival?: boolean;
 }
 

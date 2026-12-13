@@ -65,6 +65,8 @@ export interface FishingDeps {
   /** Hour and moon the game shows (a debug ?hour overrides the world clock here). */
   clock: { hour: number; moon: number };
   weather: Weather;
+  /** Is this city theme celebrating its festival right now (festival-only fish bite)? */
+  festival(theme: ThemeId): boolean;
   /** A short status line ("Something's nibbling…"); null clears it. */
   note(text: string | null, ms?: number): void;
   onLanded(f: Landed): void;
@@ -171,6 +173,7 @@ export function createFishing(d: FishingDeps): Fishing {
     water = waterType(isle ? nearIsle.dist : null, city ? nearCity.dist : null, d.weather.mist);
     ctx.water = water;
     ctx.theme = water === 'city' ? (nearCity.theme as ThemeId) : null;
+    ctx.festival = ctx.theme !== null && d.festival(ctx.theme);
     ctx.hour = d.clock.hour;
     ctx.weather = d.weather.state;
     ctx.moon = d.clock.moon;

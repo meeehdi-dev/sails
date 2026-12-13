@@ -1,0 +1,291 @@
+// Festival decorations: while a theme celebrates, its cities wear lights (bulb strings, torches, bonfires, lanterns on the water,
+// fireflies, a light parade, fireworks). One additive billboard quad per light, instanced, animated entirely in the vertex shader
+// (nothing is touched per frame but a few uniforms). A pool of SLOTS cities; layouts are built when a city is assigned
+// (world/festivelayout.ts). Far away only the glow shows: a big soft halo per town plus a pixel floor on every light.
+// update() allocates nothing.
+import {
+  InstancedBufferGeometry,
+  InstancedInterleavedBuffer,
+  InterleavedBufferAttribute,
+  Mesh,
+  ShaderMaterial,
+  Vector3,
+  type Scene,
+} from 'three';
+import { MASK_LAYER } from '../boat/model.ts';
+import { additive, quad } from './beacons.ts';
+import { G } from '../uniforms.ts';
+import { cityOf } from '../world/city.ts';
+import { decorate } from '../world/decor.ts';
+import { CELL, islandsNear, type IslandData } from '../world/gen.ts';
+import { MAX_LIGHTS, STRIDE, festiveLayout, type Layout } from '../world/festivelayout.ts';
+import { FESTIVALS } from '../world/festival.ts';
+import { SHORE } from '../world/shore.ts';
+import { WORLD_SPAWN } from '../world/state.ts';
+import { themeOf, type ThemeId } from '../world/themes.ts';
+
+const SLOTS = 4,
+  /** Collection radius (m); beyond VIS_R a town is not drawn at all. */
+  COLLECT_R = 2400,
+  VIS_R = 2000,
+  /** The loop clock wraps at this many seconds; every light's period divides it. */
+  WRAP = 600;
+
+const VERT = /* glsl */ `
+uniform vec3 uCenter; uniform float uClock, uA, uPx, uFogMul;
+attribute vec4 iA, iB, iC, iD;
+varying vec2 vP; varying vec3 vCol; varying float vI, vD, vHalo;
+const float TAU = 6.2831853;
+// every time frequency is a whole number of turns per 600 s, so the clock wraps without a jump
+float fr(float f){ float w = TAU / 600.0; return floor(f / w + 0.5) * w; }
+void main(){
+  vec3 p = iA.xyz; float size = iA.w * 1.9, kind = iB.w, ph = iC.x, per = iC.y;
+  float k = uClock / per, l = fract(k + ph), I = 1.0, halo = 0.0;
+  if (kind < 0.5) {                       // lamp: a steady bulb with a tiny shimmer
+    I = 0.86 + 0.14 * sin(uClock * fr(2.3) + ph * 60.0);
+  } else if (kind < 1.5) {                // flame / embers
+    if (iC.z > 0.5) {                     // ember: rises from the fire and cools
+      p.y += l * iC.w; p.x += sin(l * 7.0 + ph * 30.0) * 1.6; p.z += cos(l * 6.0 + ph * 20.0) * 1.6;
+      I = (1.0 - l) * (1.0 - l); size *= 0.5 + 0.5 * (1.0 - l);
+    } else I = 0.72 + 0.28 * sin(uClock * fr(9.0 + ph * 4.0) + ph * 50.0) * sin(uClock * fr(5.3) + ph * 20.0);
+  } else if (kind < 2.5) {                // paper lantern on the water: drifts a little, bobs
+    float a = TAU * k + ph * 40.0;
+    p.xz += vec2(sin(a), cos(a * 1.0)) * iC.w;
+    p.y += sin(uClock * fr(1.3) + ph * 30.0) * 0.12;
+    I = 0.75 + 0.25 * sin(uClock * fr(1.7) + ph * 33.0);
+  } else if (kind < 3.5) {                // firefly: wanders and blinks
+    float a = TAU * k + ph * 40.0;
+    p += vec3(sin(a * 3.0), 0.4 * sin(a * 4.0 + 1.0), cos(a * 2.0)) * iC.w;
+    I = smoothstep(0.25, 0.95, 0.5 + 0.5 * sin(TAU * k * 5.0 + ph * 50.0));
+  } else if (kind < 4.5) {                // parade: a ring of lights walking round the island
+    float a = TAU * l;
+    p = vec3(cos(a) * iC.z, iA.y + abs(sin(a * 40.0)) * 0.35, sin(a) * iC.z);
+    I = 0.9;
+  } else if (kind < 5.5) {                // firework: rocket (iC.w > 0.5) or a spark of the burst
+    float t = l * per, t0 = iC.z;
+    if (iC.w > 0.5) {
+      float u = t / t0;
+      if (u > 1.0) { I = 0.0; } else { p.y = iD.w * (1.0 - (1.0 - u) * (1.0 - u)) ; I = 0.6 + 0.4 * u; size *= 0.7; }
+    } else {
+      float u = t - t0;
+      if (u < 0.0 || u > 3.4) I = 0.0;
+      else {
+        p += iD.xyz * ((1.0 - exp(-u * 1.0)) / 1.0); p.y -= 3.2 * u * u;
+        float f = 1.0 - u / 3.4;
+        I = f * f * (u < 0.15 ? 2.2 : 1.0) * (0.6 + 0.4 * sin(u * 31.0 + ph * 90.0 + iD.x));
+        size *= 0.6 + 0.4 * f;
+      }
+    }
+  } else { halo = 1.0; I = 0.9 + 0.1 * sin(uClock * fr(0.9)); } // halo over the town
+  vec3 w = uCenter + p;
+  vD = length(w - cameraPosition);
+  vP = position.xy; vCol = iB.xyz; vHalo = halo; vI = I * uA;
+  if (halo > 0.5) vI *= smoothstep(40.0, 260.0, vD) * 1.1;
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  // never smaller than ~uPx pixels (half-size): 2 tan(fov/2) = 1.1547 for the 60 degree camera
+  float s = halo > 0.5 ? size : max(size, vD * uPx * 1.1547 / uRes.y);
+  if (vI < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  gl_Position = projectionMatrix * viewMatrix * vec4(w + (right * position.x + up * position.y) * s, 1.0);
+}`;
+const FRAG = /* glsl */ `
+uniform float uFogDens, uFogMul;
+varying vec2 vP; varying vec3 vCol; varying float vI, vD, vHalo;
+void main(){
+  float r = length(vP);
+  if (r > 1.0) discard;
+  float core = exp(-r * r * 40.0), halo = pow(1.0 - r, 2.5) * 0.8;
+  float f = 1.0 - exp(-pow(vD * uFogDens * uFogMul, 2.0));
+  vec3 c = vHalo > 0.5 ? vCol * pow(1.0 - r, 2.0) * vI * mix(0.0, 1.0, smoothstep(-0.25, 0.2, vP.y))
+                       : mix(vCol, vec3(1.0), core * 0.4) * (core * 2.4 + halo * 1.2) * vI;
+  gl_FragColor = vec4(c * (1.0 - f), 1.0);
+}`;
+
+interface Slot {
+  mesh: Mesh;
+  geo: InstancedBufferGeometry;
+  buf: InstancedInterleavedBuffer;
+  lay: Layout;
+  center: Vector3;
+  uniforms: ShaderMaterial['uniforms'];
+  /** Island id, '' when free. */
+  id: string;
+  x: number;
+  z: number;
+}
+
+/** The nearest celebrating city (reused object), for audio and the stamp. */
+export interface FestiveNear {
+  active: boolean;
+  id: string;
+  theme: ThemeId;
+  sound: 'fireworks' | 'bonfire' | null;
+  /** World coordinates of the island centre, metres from its shoreline. */
+  x: number;
+  z: number;
+  dist: number;
+}
+
+export interface Festive {
+  /** `active` = themes celebrating now; `night` 0..1 (lampFade). Call after the floating origin moved. */
+  update(
+    dt: number,
+    x: number,
+    z: number,
+    worldSec: number,
+    night: number,
+    active: readonly ThemeId[],
+    ox: number,
+    oz: number,
+  ): void;
+  readonly near: FestiveNear;
+  setSeed(seed: number): void;
+  dispose(): void;
+}
+
+export function createFestive(scene: Scene, seed: number, force: ThemeId | null): Festive {
+  const fog = { value: 1 };
+  const base = quad();
+  const slots: Slot[] = [];
+  for (let i = 0; i < SLOTS; i++) {
+    const geo = new InstancedBufferGeometry();
+    geo.index = base.index;
+    geo.setAttribute('position', base.getAttribute('position'));
+    const lay: Layout = { data: new Float32Array(MAX_LIGHTS * STRIDE), n: 0 };
+    const buf = new InstancedInterleavedBuffer(lay.data, STRIDE, 1);
+    for (const [j, name] of ['iA', 'iB', 'iC', 'iD'].entries())
+      geo.setAttribute(name, new InterleavedBufferAttribute(buf, 4, j * 4));
+    geo.instanceCount = 0;
+    const center = new Vector3();
+    const uniforms: ShaderMaterial['uniforms'] = {
+      uCenter: { value: center },
+      uClock: { value: 0 },
+      uA: { value: 0 },
+      uPx: { value: 2.2 },
+      uFogMul: fog,
+      uFogColor: G.uFogColor,
+      uFogDens: G.uFogDens,
+      uRes: G.uRes,
+    };
+    const mat = additive('uniform vec2 uRes;\n' + VERT, FRAG, uniforms);
+    const mesh = new Mesh(geo, mat);
+    mesh.layers.set(MASK_LAYER); // additive sprites stay out of the under-water pass
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    scene.add(mesh);
+    slots.push({ mesh, geo, buf, lay, center, uniforms, id: '', x: 0, z: 0 });
+  }
+
+  const found: IslandData[] = [],
+    cands: { island: IslandData; theme: ThemeId }[] = [];
+  const near: FestiveNear = { active: false, id: '', theme: 'celtic', sound: null, x: 0, z: 0, dist: 0 };
+  let cellKey = NaN,
+    dirty = true;
+
+  function rebuild(x: number, z: number): void {
+    islandsNear(x, z, COLLECT_R, seed, found, WORLD_SPAWN);
+    cands.length = 0;
+    for (const i of found) if (i.city) cands.push({ island: i, theme: themeOf(i, seed, force).id });
+  }
+  const taken = (id: string): boolean => {
+    for (let q = 0; q < SLOTS; q++) if (slots[q]!.id === id) return true;
+    return false;
+  };
+  function release(s: Slot): void {
+    s.id = '';
+    s.mesh.visible = false;
+    s.geo.instanceCount = 0;
+  }
+  function assign(s: Slot, i: IslandData): void {
+    const decor = decorate(i, seed, force),
+      city = cityOf(i, seed, decor, force);
+    if (!city) return;
+    festiveLayout(i, seed, city, decor, s.lay);
+    s.buf.needsUpdate = true;
+    s.geo.instanceCount = s.lay.n;
+    s.id = i.id;
+    s.x = i.x;
+    s.z = i.z;
+  }
+
+  return {
+    near,
+    setSeed(v) {
+      seed = v;
+      dirty = true;
+    },
+    update(_dt, x, z, worldSec, night, active, ox, oz) {
+      const cell = Math.floor(x / CELL) * 65536 + Math.floor(z / CELL); // one number: changes when the boat changes cell
+      if (dirty || cell !== cellKey) {
+        cellKey = cell;
+        dirty = false;
+        rebuild(x, z);
+      }
+      fog.value = 1 - 0.93 * night;
+      near.active = false;
+      let bestD = Infinity;
+      // free the slots whose town stopped celebrating or went out of range
+      for (const s of slots) {
+        if (s.id === '') continue;
+        let on = false;
+        for (let k = 0; k < cands.length; k++) {
+          const c = cands[k]!;
+          if (c.island.id === s.id) on = active.includes(c.theme);
+        }
+        if (!on || Math.hypot(s.x - x, s.z - z) > VIS_R + 200) release(s);
+      }
+      for (let k = 0; k < cands.length; k++) {
+        const c = cands[k]!,
+          i = c.island;
+        if (!active.includes(c.theme)) continue;
+        const d = Math.hypot(i.x - x, i.z - z);
+        if (d > VIS_R) continue;
+        const sd = Math.max(0, d - i.r * SHORE);
+        if (sd < bestD) {
+          bestD = sd;
+          near.active = true;
+          near.id = i.id;
+          near.theme = c.theme;
+          near.sound = FESTIVALS[c.theme].sound;
+          near.x = i.x;
+          near.z = i.z;
+          near.dist = sd;
+        }
+      }
+      // fill free slots nearest-first
+      for (let q = 0; q < SLOTS; q++) {
+        const slot = slots[q]!;
+        if (slot.id !== '') continue;
+        let pick: IslandData | null = null,
+          pd = VIS_R;
+        for (let k = 0; k < cands.length; k++) {
+          const c = cands[k]!;
+          if (!active.includes(c.theme) || taken(c.island.id)) continue;
+          const d = Math.hypot(c.island.x - x, c.island.z - z);
+          if (d < pd) {
+            pd = d;
+            pick = c.island;
+          }
+        }
+        if (pick) assign(slot, pick);
+      }
+      const clock = worldSec % WRAP;
+      for (const s of slots) {
+        if (s.id === '') continue;
+        const d = Math.hypot(s.x - x, s.z - z);
+        s.mesh.visible = d < VIS_R + 200;
+        s.center.set(s.x - ox, 0, s.z - oz);
+        s.uniforms['uClock']!.value = clock;
+        s.uniforms['uA']!.value = (0.1 + 0.9 * night) * (1 - Math.min(1, Math.max(0, (d - VIS_R) / 200)));
+      }
+    },
+    dispose() {
+      for (const s of slots) {
+        scene.remove(s.mesh);
+        s.geo.dispose();
+        (s.mesh.material as ShaderMaterial).dispose();
+      }
+      base.dispose();
+    },
+  };
+}

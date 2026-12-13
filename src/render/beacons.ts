@@ -102,7 +102,7 @@ void main(){
   gl_FragColor = vec4(uColor * (across * along * uA * (1.0 - f)), 1.0);
 }`;
 
-const quad = (): BufferGeometry => {
+export const quad = (): BufferGeometry => {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3));
   g.setIndex([0, 1, 2, 1, 3, 2]);
@@ -116,7 +116,11 @@ const ribbon = (): BufferGeometry => {
   return g;
 };
 
-const additive = (vertexShader: string, fragmentShader: string, uniforms: ShaderMaterial['uniforms']): ShaderMaterial =>
+export const additive = (
+  vertexShader: string,
+  fragmentShader: string,
+  uniforms: ShaderMaterial['uniforms'],
+): ShaderMaterial =>
   new ShaderMaterial({
     uniforms: { uFogColor: G.uFogColor, uFogDens: G.uFogDens, ...uniforms },
     vertexShader,

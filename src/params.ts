@@ -72,6 +72,10 @@ export interface Params {
   /** ?debug&plant=<species id>[:<stage 0-5>[:<water 0-8>]]: the sill plant is this (never saved); ?debug&plantpanel opens the panel. */
   plant: { species: string; stage: number; water: number } | null;
   plantPanel: boolean;
+  /** ?debug&stampbook&almanac: the stampbook opens on the almanac tab (screenshots). */
+  almanac: boolean;
+  /** ?debug&festival=<themeId>: the world clock jumps to 23:00 on that theme's festival night (never saved). */
+  festival: ThemeId | null;
   /** ?city=<themeId>: force every city island to this theme (debug). */
   city: ThemeId | null;
 }
@@ -130,7 +134,13 @@ export function parseParams(search: string): Params {
     fishzoo: q.has('debug') && q.has('fishzoo'),
     plant: q.has('debug') && q.has('plant') ? parsePlant(q.get('plant') ?? '') : null,
     plantPanel: q.has('debug') && q.has('plantpanel'),
-    city: THEME_IDS.find((v) => v === q.get('city')) ?? null,
+    almanac: q.has('debug') && q.has('almanac'),
+    festival: q.has('debug') ? (THEME_IDS.find((v) => v === q.get('festival')) ?? null) : null,
+    // a forced festival also forces the city theme, so the town you sail up to is the one celebrating
+    city:
+      THEME_IDS.find((v) => v === q.get('city')) ??
+      (q.has('debug') ? THEME_IDS.find((v) => v === q.get('festival')) : undefined) ??
+      null,
     quality: QUALITIES.find((v) => v === q.get('quality')) ?? null,
   };
 }

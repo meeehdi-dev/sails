@@ -32,6 +32,7 @@ import { createRenderer } from './render/renderer.ts';
 import { createZoo } from './render/zoo.ts';
 import { createAutosave, loadSave, writeSave } from './save.ts';
 import type { Settings } from './settings.ts';
+import type { ThemeId } from './world/themes.ts';
 import { createRain } from './sky/rain.ts';
 import { createSky } from './sky/sky.ts';
 import { createWindTrails } from './sky/trails.ts';
@@ -102,6 +103,9 @@ import { createOrigin, rebase, recenter, type Shift } from './world/origin.ts';
 import { bindSession, getSnapshot } from './world/session.ts';
 import { WORLD_SEED, WORLD_SPAWN, type WorldSnapshot } from './world/state.ts';
 import { debugOffsetMs, worldClock, type WorldClock } from './world/clock.ts';
+import { FESTIVALS, festivalAt, festivalOffsetMs, reminderDue } from './world/festival.ts';
+import { createFestive } from './render/festive.ts';
+import { festivalStampId } from './stamps/stamps.ts';
 import { randomStart } from './world/start.ts';
 
 // Colors are authored in display space and passed straight through (no sRGB conversion).
@@ -120,6 +124,8 @@ let settings: Settings = save.settings;
 const urlWorld = [params.seed, params.x, params.z, params.yaw].some((v) => v !== null);
 // A ?seed other than the shared one is a dev session: its world is never saved.
 const devSeed = params.seed !== null && params.seed !== WORLD_SEED;
+// A forced festival (?debug&festival) is a no-save session too: nothing it does may reach storage.
+const noSave = devSeed || params.festival !== null;
 const freshStart = (): WorldSnapshot => ({
   seed: WORLD_SEED,
   ...randomStart(Math.random),
@@ -160,6 +166,8 @@ seedWind();
 const ocean = createOcean(r.scene, r.underRT);
 const islands = createIslands(r.scene, origin, seed, WORLD_SPAWN, params.city);
 const beacons = createBeacons(r.scene, seed, params.city);
+const festive = createFestive(r.scene, seed, params.city);
+const festivals: ThemeId[] = []; // themes celebrating now (reused)
 const secrets = createSecrets(r.scene, origin, seed, params.city);
 const model = createBoatModel(r.scene);
 const boat = createBoat(start.x, start.z, start.yaw);
@@ -172,7 +180,9 @@ if (params.dist !== null) input.camDist = params.dist; // ?dist=<m>: orbit dista
 input.orbitYaw = params.camyaw ?? 0; // ?camyaw=<rad>: fixed orbit for screenshots
 const cam = createChaseCamera(r.camera, start.yaw);
 // The hour and moon come from the shared world clock; ?hour / ?moon set a fixed debug offset (S22 adds the server offset).
-const clockOffsetMs = debugOffsetMs(Date.now(), params.hour, params.moon);
+const clockOffsetMs = params.festival
+  ? festivalOffsetMs(Date.now(), params.festival) // ?debug&festival=<theme>: 23:00 on that theme's festival night
+  : debugOffsetMs(Date.now(), params.hour, params.moon);
 const world: WorldClock = { worldSec: 0, hour: 0, day: 0, moon: 0, night: false };
 worldClock(Date.now() + clockOffsetMs, world);
 const weather = makeWeather();
@@ -222,6 +232,7 @@ bindSession({
     seed = s.seed;
     seedWind();
     beacons.setSeed(seed);
+    festive.setSeed(seed);
     boat.x = s.x;
     boat.z = s.z;
     boat.yaw = s.yaw;
@@ -238,7 +249,7 @@ bindSession({
 });
 
 const autosave = createAutosave(
-  () => (started && !devSeed && !params.secret ? getSnapshot() : null),
+  () => (started && !noSave && !params.secret ? getSnapshot() : null),
   () => settings,
 );
 // Wildlife: created at the first start (its GLBs load lazily after that); events are for the audio/music hooks.
@@ -335,7 +346,7 @@ function addChartMark(layer: 'visited' | 'ghost' | 'silhouette', id: string): vo
 /** Visiting a hidden spot: a mark on the chart and a bonus stamp (a ?debug&secret session saves nothing). */
 function foundSecret(q: Secret): void {
   if (!chartSecret(charts, q.id)) return;
-  const save = !devSeed && !params.chartsDemo && !params.secret;
+  const save = !noSave && !params.chartsDemo && !params.secret;
   if (save) saveCharts(seed, charts);
   chartMarks.secret.push({ id: q.id, x: q.x, z: q.z });
   map.setMarks('secret', chartMarks.secret);
@@ -373,6 +384,7 @@ const bookOpts = {
 };
 const stampbook = createStampbook({
   ...bookOpts,
+  getWorldSec: () => world.worldSec,
   getStamps: () => (params.debug && params.stampbook !== null ? demoStamps() : collectStamps(seed, params.city)),
 });
 const fishLog = createFishLog({ ...bookOpts, getEntries: () => (params.fishlog ? demoFish() : loadFish()) });
@@ -394,7 +406,7 @@ const finds = createFinds({
   letter,
   map,
   getSeed: () => seed,
-  persist: () => !devSeed,
+  persist: () => !noSave,
   playSong: (theme) => cityAudio.play(theme, 75),
   stamped: (key) => stampbook.markNew(key),
 });
@@ -424,7 +436,7 @@ const loadFishSounds = (): Promise<void> =>
     ),
   ).then(() => {}));
 const catchCard = createCatchCard(letter);
-const fishPersist = (): boolean => !devSeed && !params.fish && params.catchId === null;
+const fishPersist = (): boolean => !noSave && !params.fish && params.catchId === null;
 function showCatch(l: Landed): void {
   const sentence = catchSentence(l.place, l.hour, l.weather);
   const first = !loadFish().some((e) => e.id === l.species.id);
@@ -466,6 +478,7 @@ const fishing = createFishing({
   assist: () => settings.biteAssist,
   clock,
   weather,
+  festival: (theme) => festivals.includes(theme),
   note(text) {
     if (text) shell.announce(null, text);
   },
@@ -489,7 +502,7 @@ const requests = createRequests({
   cargo,
   getSeed: () => seed,
   force: params.city,
-  persist: () => !devSeed && !debugRequests,
+  persist: () => !noSave && !debugRequests,
   isKnown: (id) => charts.visited.includes(id) || loadDiscovered(seed).some((e) => e.id === id),
   showPrompt: (id, label) => prompt.show(id, label),
   hidePrompt: (id) => prompt.hide(id),
@@ -514,7 +527,7 @@ const drawer = createDrawer({
 
 // The windowsill plant grows one stage per local date sailed 5+ min; an open porthole in the rain waters it.
 const garden = createGarden({
-  persist: () => !devSeed && !params.plant,
+  persist: () => !noSave && !params.plant,
   ...(params.plant
     ? {
         initial: (() => {
@@ -572,7 +585,7 @@ const shell = createShell({
     writeSave({
       version: 1,
       settings: s,
-      world: started && !devSeed && !params.secret ? getSnapshot() : save.world,
+      world: started && !noSave && !params.secret ? getSnapshot() : save.world,
       savedAt: Date.now(),
     });
   },
@@ -622,6 +635,37 @@ r.gl.domElement.addEventListener('pointerup', () => {
     if (fishing.biting) fishing.press(); // a tap lands the fish
   }
 });
+// Festivals: a banner about a minute before dusk, and a gold stamp (+ a seed for the sill) for arriving at a celebrating town.
+const FEST_NEAR = 150,
+  FEST_LEAD_S = 60,
+  FEST_EVERY = 0.5;
+const festStamped = new Set<string>();
+let festT = 0,
+  lastRemind = -1;
+const upcoming: ThemeId[] = [];
+function festivalTick(dt: number): void {
+  festT += dt;
+  if (festT < FEST_EVERY) return;
+  festT = 0;
+  if (settings.festivalReminder) {
+    const start = reminderDue(world.worldSec, FEST_LEAD_S, lastRemind);
+    if (start >= 0) {
+      lastRemind = start;
+      const names = festivalAt(start + 1, upcoming).map((t) => FESTIVALS[t].name);
+      shell.announce('Festival tonight', names.join(' · '), 'Begins at dusk, in about a minute');
+    }
+  }
+  const n = festive.near;
+  if (!n.active || n.dist > FEST_NEAR || festStamped.has(n.id)) return;
+  festStamped.add(n.id);
+  if (noSave) return; // debug sessions save nothing
+  const stampId = festivalStampId(n.theme, n.id);
+  if (!addBonus({ kind: 'festival', id: stampId, at: Date.now(), ink: '#b07d12' })) return;
+  stampbook.markNew(`festival:${stampId}`);
+  shell.announce('Festival stamp', FESTIVALS[n.theme].name);
+  const sp = speciesForTheme(n.theme);
+  if (garden.addSeed(sp.id)) window.setTimeout(() => shell.announce('A festival seed', sp.name), 4500);
+}
 let heldThrottle: number | null = null,
   bottleDebug = false,
   fishDebug = false;
@@ -656,6 +700,7 @@ function frame(now: number): void {
   windWeather.cap = weather.windCap;
   waveParams.cap = weather.waveCap;
   G.uWaveStr.value = waveStrength();
+  festivalAt(world.worldSec, festivals);
   boat.worldSec = world.worldSec; // wind (physics and visuals) runs on world time: the same for every player
 
   // input → fixed-step sim (world coordinates)
@@ -695,7 +740,7 @@ function frame(now: number): void {
       charts = params.chartsDemo ? demoCharts(seed, boat.x, boat.z) : loadCharts(seed);
       let changed = false;
       for (const id of found) changed = chartVisited(charts, id) || changed;
-      if (changed && !devSeed && !params.chartsDemo) saveCharts(seed, charts);
+      if (changed && !noSave && !params.chartsDemo) saveCharts(seed, charts);
       charting.reset([...charts.ghost, ...charts.visited], charts.isles);
       resetChartMarks();
       finds.resetMarks();
@@ -707,13 +752,13 @@ function frame(now: number): void {
     else if (ev) {
       const first = ev.kind === 'discovered';
       if (first) {
-        if (!devSeed) markDiscovered(seed, ev.id, { at: Date.now(), hour: clock.hour, moon: clock.moon });
+        if (!noSave) markDiscovered(seed, ev.id, { at: Date.now(), hour: clock.hour, moon: clock.moon });
         stampbook.markNew(`city:${seed}:${ev.id}`);
         map.addCity({ id: ev.id, name: ev.name, theme: ev.theme, x: nearCity.x, z: nearCity.z });
         requests.refresh(); // a destination just found: its circle becomes a marker
         const wasGhost = charts.ghost.includes(ev.id);
         if (chartVisited(charts, ev.id)) {
-          if (!devSeed && !params.chartsDemo) saveCharts(seed, charts);
+          if (!noSave && !params.chartsDemo) saveCharts(seed, charts);
           if (wasGhost) dropGhostMark(ev.id);
           addChartMark('visited', ev.id);
         }
@@ -736,7 +781,7 @@ function frame(now: number): void {
         addChartMark(c.kind === 'sighted' ? 'ghost' : 'silhouette', c.id);
       }
     }
-    if (changed && !devSeed && !params.chartsDemo) saveCharts(seed, charts);
+    if (changed && !noSave && !params.chartsDemo) saveCharts(seed, charts);
     for (const q of secretsNear(boat.x, boat.z, VISIT_R, seed, nearSecrets, params.city)) foundSecret(q);
   }
 
@@ -763,6 +808,8 @@ function frame(now: number): void {
   model.updateLamp(input.lampOn, T, sky.env.lampFade);
   islands.setNight(sky.env.lampFade);
   beacons.update(dt, boat.x, boat.z, world.worldSec, sky.env.lampFade, weather.mist, ox, oz);
+  festive.update(dt, boat.x, boat.z, world.worldSec, sky.env.lampFade, festivals, ox, oz);
+  if (live && playing) festivalTick(dt);
   ocean.follow(boat.x - ox, boat.z - oz);
   windAt(boat.worldSec, wind); // same clock as the boat physics
   sky.updateClouds(boat.x, boat.z, ox, oz, wind, dt);
@@ -848,7 +895,7 @@ function frame(now: number): void {
   a.fz = -Math.cos(boat.yaw);
   audio.update(a, dt);
   ambience.update(dt, boat, sky.env.lampFade, ox, oz, dropLvl);
-  cityAudio.update(dt, boat.x, boat.z, ox, oz, sky.env.lampFade);
+  cityAudio.update(dt, boat.x, boat.z, ox, oz, sky.env.lampFade, festive.near);
   const cp = r.camera.position;
   weatherAudio.update(
     dt,
@@ -888,6 +935,7 @@ void boatLoad.then(() => {
   else shell.ready();
   if (params.cabin) shell.pause();
   if (params.plantPanel) plantPanel.open();
-  if (params.debug && params.stampbook !== null) stampbook.open(params.stampbook);
+  if (params.debug && params.stampbook !== null)
+    stampbook.open(params.stampbook, params.almanac ? 'almanac' : 'stamps');
   if (params.fishlogOpen !== null) fishLog.open(params.fishlogOpen || undefined);
 });

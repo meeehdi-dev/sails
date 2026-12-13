@@ -236,6 +236,10 @@ export function createQuiet(rng: () => number): Quiet {
 export const cityMusicGain = (d: number): number => 1 - smooth(25, 110, d);
 /** Crowd chatter gain: full within 15 m, smoothly 0 at 80 m. */
 export const chatterGain = (d: number): number => 1 - smooth(15, 80, d);
+/** Festival fireworks bed: audible from far out (they carry), full within 150 m, gone at 1.4 km. */
+export const fireworksGain = (d: number): number => 0.8 * (1 - smooth(150, 1400, d));
+/** Festival bonfire crackle: close in only. */
+export const bonfireGain = (d: number): number => 1 - smooth(8, 110, d);
 /** Within this distance (m) of a city the game music hushes (a bit beyond where city music is audible). */
 export const HUSH_RANGE = 140;
 

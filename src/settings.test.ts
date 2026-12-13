@@ -51,3 +51,8 @@ test('biteAssist: known values kept, unknown falls back to normal', () => {
   assert.equal(sanitizeSettings({ biteAssist: 'long' }).biteAssist, 'long');
   for (const j of ['slow', 3, null, undefined]) assert.equal(sanitizeSettings({ biteAssist: j }).biteAssist, 'normal');
 });
+test('festival reminder defaults on and keeps a boolean', () => {
+  assert.equal(sanitizeSettings({}).festivalReminder, true);
+  assert.equal(sanitizeSettings({ festivalReminder: false }).festivalReminder, false);
+  assert.equal(sanitizeSettings({ festivalReminder: 'no' }).festivalReminder, true);
+});

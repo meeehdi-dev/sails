@@ -402,6 +402,19 @@ export function createShell(opts: ShellOptions): Shell {
   });
   hintsField.append(hintsLabel, hintsBox);
 
+  const festField = el('div', 'sh-field');
+  const festLabel = el('label', 't', 'Festival reminder');
+  festLabel.htmlFor = 'sh-fest';
+  const festBox = el('input');
+  festBox.type = 'checkbox';
+  festBox.id = 'sh-fest';
+  festBox.checked = settings.festivalReminder;
+  festBox.addEventListener('change', () => {
+    settings.festivalReminder = festBox.checked;
+    emit();
+  });
+  festField.append(festLabel, festBox);
+
   const boatField = boatSeg();
   scol.append(
     boatField,
@@ -416,6 +429,7 @@ export function createShell(opts: ShellOptions): Shell {
     slider('sh-vs', 'Effects', 'sfx'),
     slider('sh-vu', 'Music', 'music'),
     hintsField,
+    festField,
     seg('bite', 'Fishing bites', BITE_ASSISTS, ['Quick', 'Relaxed', 'Caught for me'], settings.biteAssist, (v) => {
       settings.biteAssist = sanitizeSettings({ biteAssist: v }).biteAssist;
     }),

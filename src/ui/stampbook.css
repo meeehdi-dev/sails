@@ -473,3 +473,126 @@
     animation: none;
   }
 }
+
+/* almanac: moon wheel (left) and the next festivals (right) */
+.al-page {
+  justify-content: center;
+  align-items: center;
+  padding: 4% 5% 7%;
+  gap: 6px;
+}
+.al-wheel {
+  width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1;
+  color: #4a3a2c;
+}
+.al-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.al-halo {
+  stroke: transparent;
+  stroke-width: 2;
+}
+.al-halo.on {
+  stroke: #b07d12;
+  stroke-dasharray: 2.5 2.5;
+}
+.al-chip {
+  fill: #efe4c9;
+  stroke: currentColor;
+  stroke-width: 0.9;
+}
+.al-mark.live .al-chip {
+  fill: #f2c94c;
+  stroke: #8a5d0a;
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 4px rgba(242, 190, 60, 0.95));
+}
+.al-hand {
+  stroke: #9c3b3b;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.al-c1 {
+  font:
+    700 12px Caveat,
+    cursive;
+  fill: currentColor;
+}
+.al-c2 {
+  font:
+    600 8.5px Caveat,
+    cursive;
+  fill: #8a5d0a;
+}
+.al-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.al-list .sb-title {
+  font-size: clamp(26px, 3.6vw, 38px);
+}
+.al-list .sb-note {
+  font-size: 13px;
+  line-height: 1.4;
+  max-width: none;
+}
+.al-rows {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.al-row {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px dotted rgba(90, 65, 35, 0.3);
+  color: #4a3a2c;
+}
+.al-row[hidden] {
+  display: none;
+}
+.al-row.live {
+  border: 1.5px solid #b07d12;
+  background: radial-gradient(ellipse at 20% 50%, rgba(242, 201, 76, 0.5), rgba(242, 201, 76, 0.12));
+}
+.al-ico {
+  width: 24px;
+  height: 24px;
+}
+.al-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.al-name {
+  font:
+    700 21px/1 Caveat,
+    cursive;
+}
+.al-sub {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.65;
+}
+.al-when {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.al-row.live .al-when {
+  color: #8a5d0a;
+  font-weight: 600;
+}

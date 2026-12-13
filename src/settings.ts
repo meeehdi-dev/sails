@@ -17,6 +17,8 @@ export interface Settings {
   boat: string;
   /** Accessibility: how long a bite waits for the press (quick 1.5 s, relaxed 4 s) or the fish is caught for you. */
   biteAssist: BiteAssist;
+  /** A banner about a minute before a moon festival begins. */
+  festivalReminder: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showHints: true,
   boat: DEFAULT_BOAT,
   biteAssist: 'normal',
+  festivalReminder: true,
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -51,6 +54,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     showHints: bool(o.showHints, d.showHints),
     boat: isBoatId(o.boat) ? o.boat : d.boat,
     biteAssist: BITE_ASSISTS.find((a) => a === o.biteAssist) ?? d.biteAssist,
+    festivalReminder: bool(o.festivalReminder, d.festivalReminder),
   };
   if (typeof o.invertOrbit === 'boolean') s.invertOrbit = o.invertOrbit;
   return s;

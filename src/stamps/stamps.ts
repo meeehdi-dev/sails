@@ -4,6 +4,7 @@ import { readGlobal, writeGlobal } from '../store.ts';
 import { SECRET_KINDS, SECRET_NAMES } from '../world/secrets.ts';
 import { cityById } from '../world/atlas.ts';
 import { worldClock, type WorldClock } from '../world/clock.ts';
+import { FESTIVALS } from '../world/festival.ts';
 import type { ThemeId } from '../world/themes.ts';
 
 export const BONUS_KEY = 'sails:stamps';
@@ -76,6 +77,11 @@ const secretName = (id: string): string => {
   return k ? SECRET_NAMES[k] : BONUS_NAME.secret;
 };
 
+/** Festival stamp ids are `<theme>:<city id>`; the stamp carries the festival's name. */
+export const festivalStampId = (theme: ThemeId, cityId: string): string => `${theme}:${cityId}`;
+const festivalName = (id: string): string =>
+  (FESTIVALS[id.split(':')[0] as ThemeId] ?? { name: BONUS_NAME.festival }).name;
+
 const clockOf = (at: number): WorldClock => worldClock(at, { worldSec: 0, hour: 0, day: 0, moon: 0, night: false });
 
 /** All stamps, unordered (the layout orders them). `force` is the ?city theme override. */
@@ -101,7 +107,7 @@ export function collectStamps(seed: number, force: ThemeId | null = null, storag
       key: `${b.kind}:${b.id}`,
       kind: b.kind,
       id: b.id,
-      name: b.kind === 'secret' ? secretName(b.id) : BONUS_NAME[b.kind],
+      name: b.kind === 'secret' ? secretName(b.id) : b.kind === 'festival' ? festivalName(b.id) : BONUS_NAME[b.kind],
       theme: null,
       at: b.at,
       hour: w.hour,
