@@ -37,6 +37,13 @@ export interface CairnStoneRow {
   at: number;
 }
 
+export interface SkyFindRow {
+  k: number;
+  i: number;
+  playerId: string;
+  at: number;
+}
+
 export interface Db {
   createPlayer(p: Player, tokenHash: string, recoveryHash: string, now: number): void;
   playerByToken(tokenHash: string): Player | null;
@@ -63,6 +70,15 @@ export interface Db {
   cairnTail(cairnId: string, limit: number): (CairnStoneRow & { name: string })[];
   /** Appends a stone and returns its seq; null when the stone id exists. */
   insertCairnStone(cairnId: string, stoneId: string, playerId: string, at: number): number | null;
+  skyFind(k: number, i: number): SkyFindRow | null;
+  /** First wins: false when the star is already found. */
+  skyInsert(k: number, i: number, playerId: string, at: number): boolean;
+  /** Found stars of one constellation with the finder's current name, oldest first. */
+  skyFinds(k: number): (SkyFindRow & { name: string })[];
+  /** Per constellation with finds: how many stars, and the latest find. */
+  skyTotals(): { k: number; n: number; last: number }[];
+  /** How many stars this player found, per constellation. */
+  skyMine(playerId: string): { k: number; n: number }[];
   close(): void;
 }
 
@@ -102,6 +118,13 @@ const MIGRATIONS: string[] = [
     at INTEGER NOT NULL
   ) STRICT`,
   'CREATE INDEX cairn_stones_cairn ON cairn_stones (cairn_id, seq)',
+  `CREATE TABLE sky_finds (
+    k INTEGER NOT NULL,
+    i INTEGER NOT NULL,
+    player_id TEXT NOT NULL REFERENCES players(id),
+    at INTEGER NOT NULL,
+    PRIMARY KEY (k, i)
+  ) STRICT`,
 ];
 
 function migrate(db: DatabaseSync): void {
@@ -163,7 +186,20 @@ export function openDb(path: string): Db {
   const cInsert = db.prepare(
     'INSERT OR IGNORE INTO cairn_stones (cairn_id, stone_id, player_id, at) VALUES (?, ?, ?, ?)',
   );
+  const SSEL = 'SELECT s.k, s.i, s.player_id AS playerId, s.at';
+  const sOne = db.prepare(`${SSEL} FROM sky_finds s WHERE s.k = ? AND s.i = ?`);
+  const sInsert = db.prepare('INSERT OR IGNORE INTO sky_finds (k, i, player_id, at) VALUES (?, ?, ?, ?)');
+  const sIn = db.prepare(
+    `${SSEL}, p.name AS name FROM sky_finds s JOIN players p ON p.id = s.player_id WHERE s.k = ? ORDER BY s.at, s.i`,
+  );
+  const sTotals = db.prepare('SELECT k, COUNT(*) AS n, MAX(at) AS last FROM sky_finds GROUP BY k ORDER BY k');
+  const sMine = db.prepare('SELECT k, COUNT(*) AS n FROM sky_finds WHERE player_id = ? GROUP BY k');
   return {
+    skyFind: (k, i) => (sOne.get(k, i) as unknown as SkyFindRow | undefined) ?? null,
+    skyInsert: (k, i, p, at) => Number(sInsert.run(k, i, p, at).changes) > 0,
+    skyFinds: (k) => sIn.all(k) as unknown as (SkyFindRow & { name: string })[],
+    skyTotals: () => sTotals.all() as unknown as { k: number; n: number; last: number }[],
+    skyMine: (p) => sMine.all(p) as unknown as { k: number; n: number }[],
     cairnStoneById: (id) => (cById.get(id) as unknown as CairnStoneRow | undefined) ?? null,
     cairnLast: (c) => (cLast.get(c) as unknown as CairnStoneRow | undefined) ?? null,
     cairnCount: (c) => Number((cCount.get(c) as { n: number | bigint }).n),

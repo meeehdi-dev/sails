@@ -91,7 +91,7 @@ test('sky log: sanitize, find, current constellation advances', () => {
     }).finds.length,
     0,
   );
-  const stray: SkyLog = { finds: [{ k: 0, i: n + 3, at: 1 }] };
+  const stray: SkyLog = { finds: [{ k: 0, i: n + 3, at: 1 }], done: [], floor: 0 };
   assert.equal(foundMask(stray, 0, WORLD_SEED), 0);
   assert.equal(addFind(stray, 0, n, 1, WORLD_SEED), false);
   assert.equal(currentK(stray, WORLD_SEED), 0);

@@ -19,9 +19,12 @@ const ctx = makeCtx(
       .filter(Boolean),
     trustProxy: process.env.TRUST_PROXY === '1',
     maxBodyBytes: 4096,
+    skyDebug: process.env.SKY_DEBUG === '1',
   },
   log,
 );
+
+if (ctx.config.skyDebug) log('warn', 'SKY_DEBUG is set: star finds skip the twinkle and slot checks (dev only)');
 
 const PRUNE_MS = 3_600_000;
 const prune = setInterval(() => pruneOld(db, Date.now()), PRUNE_MS);

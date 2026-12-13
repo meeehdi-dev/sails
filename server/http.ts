@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { findIsland, parseCells } from '../src/shared/discoveries.ts';
 import { cairnOf, placeStone } from './cairns.ts';
 import { lanternsIn, release } from './lanterns.ts';
+import { placeStar, skyOf } from './sky.ts';
 import { validateName } from '../src/shared/names.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
 import { bearer, newRecoveryCode, newToken, normalizeRecoveryCode, sha256 } from './auth.ts';
@@ -18,6 +19,8 @@ export interface Config {
   trustProxy: boolean;
   /** Largest JSON request body, bytes. */
   maxBodyBytes: number;
+  /** Dev only (`SKY_DEBUG=1`): skip the "is it twinkling" check on star finds. */
+  skyDebug?: boolean;
 }
 
 export interface Ctx {
@@ -39,6 +42,8 @@ export interface Ctx {
   lanternLimit: RateLimiter;
   /** Cairn stones, per player. */
   cairnLimit: RateLimiter;
+  /** Star finds, per player. */
+  skyLimit: RateLimiter;
   /** Last known boat position per player id; the WebSocket session (S24) fills it. */
   positions: Map<string, PlayerPos>;
   clientIp(req: IncomingMessage): string;
@@ -71,6 +76,7 @@ export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = 
     discoveryLimitStrict: new RateLimiter({ capacity: 10, perSec: 1 / 20 }),
     lanternLimit: new RateLimiter({ capacity: 5, perSec: 1 / 60 }),
     cairnLimit: new RateLimiter({ capacity: 5, perSec: 1 / 20 }),
+    skyLimit: new RateLimiter({ capacity: 5, perSec: 1 / 20 }),
     positions: new Map(),
     clientIp(req) {
       if (config.trustProxy) {
@@ -246,6 +252,17 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     const r = placeStone(ctx.db, p.id, cairnId(), await readJson(req, ctx.config.maxBodyBytes), now);
     if (!r.ok) throw new HttpError(r.status, r.error);
     return { status: 200, body: { seq: r.seq } };
+  }
+  if (path === '/v1/sky' && method === 'GET') {
+    const me = req.headers.authorization ? authed(ctx, req) : null;
+    return { status: 200, body: skyOf(ctx.db, me?.id ?? null) };
+  }
+  if (path === '/v1/sky/stars' && method === 'POST') {
+    const p = authed(ctx, req);
+    limit(ctx.skyLimit, p.id, now);
+    const r = placeStar(ctx.db, p.id, await readJson(req, ctx.config.maxBodyBytes), now, ctx.config.skyDebug === true);
+    if (!r.ok) throw new HttpError(r.status, r.error);
+    return { status: 200, body: { completed: r.completed } };
   }
   throw new HttpError(
     path.startsWith('/v1/') ? 405 : 404,

@@ -37,7 +37,7 @@ import { createRain } from './sky/rain.ts';
 import { createSky } from './sky/sky.ts';
 import { createSkyStars } from './sky/skystars.ts';
 import { createTelescope } from './sky/telescope.ts';
-import { demoSky, loadSky } from './sky/skylog.ts';
+import { demoSky, loadSky, mergeSky, saveSky } from './sky/skylog.ts';
 import { createWindTrails } from './sky/trails.ts';
 import { setWindSeed, windAt, windWeather, windBase, type Wind } from './world/wind.ts';
 import { createDebugUI } from './ui/debug.ts';
@@ -93,6 +93,7 @@ import { createLanterns, LANTERN_PROMPT } from './lanterns/lanterns.ts';
 import { fetchLanterns, handleLanterns, postLantern } from './net/sharedlanterns.ts';
 import { loadOwn } from './cairns/store.ts';
 import { fetchCairn, handleStones, postStone, requeueStones } from './net/sharedcairns.ts';
+import { fetchSky, handleStars, pendingStars, postStar, requeueStars } from './net/sharedsky.ts';
 import { createCairns, CAIRN_PROMPT, CAIRN_RANGE } from './cairns/cairns.ts';
 import { createLetter } from './ui/letter.ts';
 import { createStampbook } from './ui/stampbook.ts';
@@ -689,6 +690,38 @@ function refreshCairn(): void {
     cairns.setRemote(cid, list);
   });
 }
+// Shared constellations: finds go through the outbox; the server's found stars merge into the log, polled every ~2 min at night.
+// ?hour / ?moon / ?festival shift the clock: their finds would be judged at the wrong time, so they stay local
+const skyOn = (): boolean =>
+  seed === WORLD_SEED &&
+  !noSave &&
+  params.sky === null &&
+  params.hour === null &&
+  params.moon === null &&
+  !params.festival;
+let skyFetching = false,
+  skyNextAt = 0,
+  skyPoll = 0,
+  skyCount = -1;
+/** At most one try per 30 s, failures included; at night every 2 min, and once on arrival. */
+function refreshSharedSky(night: boolean): void {
+  if (skyFetching || !skyOn() || online.status !== 'online') return;
+  const now = Date.now();
+  if (now < skyNextAt || (skyPoll > 0 && (!night || now < skyPoll))) return;
+  skyNextAt = now + 30_000;
+  skyFetching = true;
+  void fetchSky(online).then((res) => {
+    skyFetching = false;
+    if (!res) return;
+    skyPoll = Date.now() + 120_000;
+    const before = skyLog.finds.length;
+    const { added } = mergeSky(skyLog, res, seed, pendingStars(outbox));
+    saveSky(skyLog); // keeps `by` and the floor, so a taken find is not posted again after a reload
+    if (skyCount === skyLog.finds.length && before === skyLog.finds.length && added.length === 0) return;
+    skyCount = skyLog.finds.length;
+    telescope.sync(skyCount === 0 ? 0 : added.length);
+  });
+}
 // Telescope (T): found stars shine in the sky; a twinkling hidden star is the hint to look for it.
 const overlayOpen = (): boolean =>
   letter.isOpen || drawer.isOpen || stampbook.isOpen || fishLog.isOpen || map.isOpen || catchCard.isOpen;
@@ -700,6 +733,12 @@ const telescope = createTelescope({
   log: skyLog,
   getSeed: () => seed,
   persist: () => !noSave && params.sky === null && !params.twinkle,
+  onFind(k, i, at) {
+    if (!skyOn()) return;
+    postStar(outbox, k, i, at);
+    skyNextAt = Math.min(skyNextAt, Date.now() + 5_000); // a completion advances k: look soon (still 30 s after the last try)
+    skyPoll = 0;
+  },
   enabled: () => shell.state === 'playing' && !overlayOpen() && !cairns.focused,
   announce: (kicker, name, sub) => shell.announce(kicker, name, sub),
   forceTwinkle: params.twinkle,
@@ -822,6 +861,20 @@ if (cairnsOn()) {
   });
   // saved stones the server never acknowledged (a restart, a dropped entry) go up again; enqueue is idempotent by stone id
   requeueStones(outbox, loadOwn());
+}
+if (skyOn()) {
+  // taken or refused: look again soon (still 30 s after the last try); a find someone else made first keeps shining under their name
+  handleStars(outbox, online, (k, i, res) => {
+    if (res === 'refused') {
+      // the server says it was never a real find (not twinkling, old constellation): forget it
+      const at = skyLog.finds.findIndex((f) => f.k === k && f.i === i && f.by === undefined);
+      if (at >= 0) skyLog.finds.splice(at, 1);
+      saveSky(skyLog);
+      telescope.sync(0);
+    }
+    if (res !== 'ok') skyNextAt = Math.min(skyNextAt, Date.now());
+  });
+  requeueStars(outbox, skyLog, seed); // finds made offline or never acknowledged; enqueue is idempotent by k:i
 }
 const shell = createShell({
   items: cabinItems,
@@ -1168,6 +1221,7 @@ function frame(now: number): void {
   telescope.update(dt, world.worldSec, weather, sky.env.stars);
   telescope.apply();
   cairnNear = nearestCity(boat.x, boat.z, nearCairn, CAIRN_RANGE);
+  refreshSharedSky(sky.env.stars > 0.2);
   cairns.update(dt, boat, ox, oz, playing, cairnNear ? nearCairn : null, r.camera);
   cairns.apply(r.camera);
   refreshCairn();

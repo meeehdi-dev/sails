@@ -35,3 +35,16 @@ Every city island with a dock has one cairn (`:id` is the island id, URL-encoded
 - **Rate limit:** burst 5, then one per 20 s, per player (every POST counts, refused ones too); 429 with `Retry-After`.
 - **409 meanings:** `Not twice in a row` (you placed the last stone: the client drops its stone and says so) or `Id taken` (the stone id belongs to someone else or another cairn: dropped silently). 422: bad id or unknown cairn (dropped silently).
 - **Atomicity:** the "last stone" check and the insert are two statements, safe because the server is a single process and `node:sqlite` calls are synchronous (no `await` between them). Running several processes needs a transaction or a conditional insert first.
+
+## Shared constellations
+
+One sky for everyone. The current constellation `k` is the lowest one without all its stars; a found star shines in every player's sky, and when the last star is found the next constellation begins (no deadline).
+
+- `GET /v1/sky` (token optional): `{ k, found: [{ k, i, by, at, you }], completed: [{ k, name, at, mine }] }`. `found` lists the current constellation's stars (`at` rounded to the day); `completed` lists finished ones, oldest first, with the completion day and how many stars you found (`mine`).
+- `POST /v1/sky/stars {k, i, at?}` (token): `{ completed }`. Accepted only for the current `k`, `0 <= i < starCount(k)`, an unfound star. First wins; the finder retrying gets 200.
+- **Plausibility:** the star must be the one `twinkleAt` picks (global found mask, shared weather: night and clear sky) at the receipt time, give or take 6 s (`TWINKLE_SLACK_S`). `at` (client find time, at most 7 days back) is used instead of the receipt time so a find made offline and posted later is judged when it happened. Otherwise 422.
+- **Rate limit:** burst 5, then one per 20 s, per player (every POST counts); 429 with `Retry-After`.
+- **Status codes:** 409 `Already found` (someone else was first: the client keeps the star shining, now under their name, no error shown), 422 (bad `k`/`i`, not the current constellation, not twinkling: dropped).
+- **`SKY_DEBUG=1` (dev only):** skips the twinkle, slot and `at`-order checks (bounds, current-k and first-wins still apply). Needed for `?debug&twinkle`, which makes a star twinkle at any hour and weather. Never set it in production.
+- **Slots:** one find per 300 s twinkle slot per constellation, for everyone; the twinkle is judged against the found mask as of the slot start (clients do the same), so a find mid-window never changes which star twinkles. `at` must be at most 1 h old and, if older than 10 s, not earlier than the newest stored find. The client sends world time (`Date.now()` plus the clock offset); sessions with `?hour`/`?moon`/`?festival` don't post. `SKY_DEBUG=1` skips the twinkle, slot and `at`-order checks and logs a warning at boot.
+- **Single process:** like cairns, the checks and the insert are separate synchronous statements (safe: one process, no `await` between them; `PRIMARY KEY (k, i)` still arbitrates a race). Several processes need one transaction.

@@ -20,7 +20,8 @@ import {
   twinkleEnv,
   type Constellation,
 } from './constellations.ts';
-import { addFind, currentK, foundMask, saveSky, skyViews, type SkyLog } from './skylog.ts';
+import { addFind, currentK, foundMask, saveSky, skyViews, slotState, type SkyFind, type SkyLog } from './skylog.ts';
+import { WORLD_EPOCH_MS } from '../world/clock.ts';
 import type { SkyStars } from './skystars.ts';
 import type { Weather } from './weather.ts';
 import '../ui/telescope.css';
@@ -36,6 +37,8 @@ export interface TelescopeOptions {
   persist(): boolean;
   /** False under menus and overlays (the scope lowers itself). */
   enabled(): boolean;
+  /** A star you found just now (to post it); not called for stars others found. */
+  onFind?(k: number, i: number, at: number): void;
   announce(kicker: string | null, name: string, sub?: string): void;
   /** `?debug&twinkle`: a hidden star twinkles now, whatever the hour or weather. */
   forceTwinkle: boolean;
@@ -49,6 +52,8 @@ export interface Telescope {
   /** `aim`: swing toward the twinkling star (or the constellation) as it rises. */
   open(aim?: boolean): void;
   close(): void;
+  /** The log changed under us (the server's stars were merged in): redraw, and sparkle when `fresh` stars appeared. */
+  sync(fresh: number): void;
   update(dt: number, worldSec: number, weather: Weather, starLevel: number): void;
   apply(): void;
   destroy(): void;
@@ -58,7 +63,8 @@ const FOV_WIDE = 60,
   FOV_ZOOM = 15,
   HOLD_S = 1.5,
   RETICLE_VMIN = 0.07,
-  PULSE_S = 7;
+  PULSE_S = 7,
+  HOVER_PX = 22;
 const RING = 2 * Math.PI * 44;
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const wrapPi = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -218,9 +224,11 @@ export function createTelescope(o: TelescopeOptions): Telescope {
 
   function onFound(i: number, worldSec: number): void {
     if (!cur) return;
-    const first = addFind(log, cur.k, i, Date.now(), o.getSeed());
+    const at = WORLD_EPOCH_MS + Math.round(worldSec * 1000), // world time, like the server's judge
+      first = addFind(log, cur.k, i, at, o.getSeed());
     if (!first) return;
     if (o.persist()) saveSky(log);
+    o.onFind?.(cur.k, i, at);
     suppressSlot = Math.floor(worldSec / TWINKLE_EVERY);
     const before = cur,
       n = starCount(before.k, o.getSeed());
@@ -245,6 +253,45 @@ export function createTelescope(o: TelescopeOptions): Telescope {
     }
   }
 
+  // --- hover: "found by X · date" for the found star under the pointer (the scope is the only place the mouse looks around freely) ---
+  const tip = el('p', 'ts-tip');
+  tip.hidden = true;
+  document.body.appendChild(tip);
+  const dateOf = (at: number): string =>
+    new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const shapes = new Map<number, Constellation>();
+  let starsUp = false; // the sky is dark and clear enough to see them (set per frame)
+  function hover(px: number, py: number): void {
+    if (!starsUp) {
+      tip.hidden = true;
+      return;
+    }
+    let best: SkyFind | null = null,
+      bd = HOVER_PX * HOVER_PX;
+    camera.updateMatrixWorld();
+    const th = Math.tan((camera.fov * Math.PI) / 360),
+      ax = th * camera.aspect;
+    for (const f of log.finds) {
+      let c = shapes.get(f.k);
+      if (!c) shapes.set(f.k, (c = constellation(f.k, o.getSeed())));
+      const s = c.stars[f.i];
+      if (!s) continue;
+      _v.set(s.x, s.y, s.z).transformDirection(camera.matrixWorldInverse);
+      if (_v.z > -1e-4) continue;
+      const dx = (innerWidth / 2) * (1 + _v.x / -_v.z / ax) - px,
+        dy = (innerHeight / 2) * (1 - _v.y / -_v.z / th) - py,
+        d = dx * dx + dy * dy;
+      if (d < bd) {
+        bd = d;
+        best = f;
+      }
+    }
+    tip.hidden = best === null;
+    if (!best) return;
+    tip.textContent = `found by ${best.by === undefined ? 'you' : best.by || 'a fellow sailor'} · ${dateOf(best.at)}`;
+    tip.style.transform = `translate(${px.toFixed(0)}px, ${(py - 28).toFixed(0)}px) translate(-50%, -100%)`;
+  }
+
   // --- input ---
   const down = (e: PointerEvent): void => {
     if (!active) return;
@@ -253,11 +300,13 @@ export function createTelescope(o: TelescopeOptions): Telescope {
   };
   let drag = false;
   const move = (e: PointerEvent): void => {
+    if (!drag && e.buttons === 0 && (active || o.enabled())) hover(e.clientX, e.clientY);
     if (!active || !drag) return;
     const per = ((camera.fov * Math.PI) / 180 / Math.max(1, innerHeight)) * 1.1;
     tYaw -= e.movementX * per;
     tPitch = clamp(tPitch + e.movementY * per, 0.02, 1.45);
     aiming = false;
+    tip.hidden = true;
   };
   const up = (): void => void (drag = false);
   const wheel = (e: WheelEvent): void => {
@@ -346,8 +395,14 @@ export function createTelescope(o: TelescopeOptions): Telescope {
       close.classList.add('on');
       live.textContent = 'Telescope raised. Look around with the mouse or arrow keys; Escape lowers it.';
     },
+    sync(fresh) {
+      syncCurrent();
+      refreshSky();
+      if (fresh > 0) pulse = Math.max(pulse, 0.3); // a gentle sparkle: someone else lit a star
+    },
     close() {
       if (!active) return;
+      tip.hidden = true;
       active = false;
       drag = false;
       held.clear();
@@ -364,7 +419,11 @@ export function createTelescope(o: TelescopeOptions): Telescope {
       if (env > 0 && Math.floor(worldSec / TWINKLE_EVERY) !== suppressSlot) {
         if (o.forceTwinkle) {
           for (let i = 0; i < c.stars.length && idx < 0; i++) if (!((mask >> i) & 1)) idx = i;
-        } else idx = twinkleAt(worldSec, c, mask, weather);
+        } else {
+          // judged against the mask at the slot start, and one find per slot for everyone (the server's rule)
+          const st = slotState(log, c.k, o.getSeed(), Math.floor(worldSec / TWINKLE_EVERY));
+          if (!st.used) idx = twinkleAt(worldSec, c, st.mask, weather);
+        }
       }
       if (idx < 0) env = 0;
       if (idx !== hintIdx) {
@@ -375,6 +434,8 @@ export function createTelescope(o: TelescopeOptions): Telescope {
         if (idx >= 0) live.textContent = 'A star is twinkling in the sky. Press T for the telescope.';
       }
       const bright = starLevel * (1 - Math.min(1, weather.grey * 1.2));
+      starsUp = bright > 0.2;
+      if (!starsUp) tip.hidden = true;
       const playing = o.enabled();
       btn.hidden = !(hintIdx >= 0 && playing && !active && bright > 0.2);
 
@@ -435,6 +496,7 @@ export function createTelescope(o: TelescopeOptions): Telescope {
       close.remove();
       btn.remove();
       live.remove();
+      tip.remove();
     },
   };
   function applyView(): void {

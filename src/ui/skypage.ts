@@ -41,6 +41,12 @@ function starMap(c: Constellation, mask: number, big: boolean, label: string): S
   return s;
 }
 
+/** Who found a finished constellation: the server's count of your stars when it has one, else the local finds. */
+function byLine(log: SkyLog, k: number, n: number): string {
+  const mine = log.done.find((d) => d.k === k)?.mine ?? log.finds.filter((f) => f.k === k && f.by === undefined).length;
+  return mine >= n ? 'found by you' : mine === 0 ? 'found by other sailors' : `you found ${mine} of ${n}`;
+}
+
 const dateOf = (at: number): string =>
   new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -55,7 +61,8 @@ export function skyPage(side: 0 | 1, spread: number, log: SkyLog, seed: number):
     const c = constellation(k, seed),
       mask = foundMask(log, k, seed),
       n = c.stars.length,
-      have = c.stars.reduce((a, _, i) => a + ((mask >> i) & 1), 0);
+      have = c.stars.reduce((a, _, i) => a + ((mask >> i) & 1), 0),
+      mine = log.finds.filter((f) => f.k === k && f.by === undefined).length;
     p.append(el('h2', 'sb-title', 'The night sky'));
     p.append(starMap(c, mask, true, `Constellation being traced: ${have} of ${n} stars found`));
     p.append(
@@ -63,7 +70,11 @@ export function skyPage(side: 0 | 1, spread: number, log: SkyLog, seed: number):
       el(
         'p',
         'sb-note sk-count',
-        have === 0 ? 'When a star twinkles, raise the telescope (T).' : `${have} of ${n} stars found by you`,
+        have === 0
+          ? 'When a star twinkles, raise the telescope (T).'
+          : mine === have
+            ? `${have} of ${n} stars found by you`
+            : `${have} of ${n} stars found · ${mine} by you, ${have - mine} by other sailors`,
       ),
     );
     return p;
@@ -88,7 +99,7 @@ export function skyPage(side: 0 | 1, spread: number, log: SkyLog, seed: number):
     fig.append(
       starMap(d.c, 2 ** d.c.stars.length - 1, false, d.c.name),
       el('figcaption', 'sk-cap', d.c.name),
-      el('span', 'sk-by', `found by you · ${dateOf(d.at)}`),
+      el('span', 'sk-by', `${byLine(log, d.c.k, d.c.stars.length)} · ${dateOf(d.at)}`),
     );
     grid.appendChild(fig);
   }
