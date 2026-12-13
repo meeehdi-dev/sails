@@ -30,6 +30,7 @@ export interface CabinShared {
   /** Window light pool on the desk: x, z centre, x, z radius. */
   uPool: U<Vector4>;
   uRain: U<number>;
+  uWet: U<number>;
 }
 
 export interface Planks {
@@ -50,7 +51,8 @@ export interface MatOpts {
 export interface Kit {
   shared: CabinShared;
   mat(color: number, o?: MatOpts): ShaderMaterial;
-  glass(tint: number, base: number): ShaderMaterial;
+  /** `rain` false (the tank, indoors) compiles the drops out. */
+  glass(tint: number, base: number, rain?: boolean): ShaderMaterial;
   /** The one material (and ink hull) shared by every fish in the tank: vertex colours, tail sway, glow by night. */
   fish(): { mat: ShaderMaterial; ink: ShaderMaterial };
   /** Additive lamp halo material. */
@@ -74,6 +76,7 @@ export function createKit(): Kit {
     uAlpha: { value: 0 },
     uPool: { value: new Vector4(-0.3, -1.1, 0.7, 0.8) },
     uRain: G.uRain,
+    uWet: G.uWet,
   };
   const mats: ShaderMaterial[] = [],
     geos = new Set<BufferGeometry>(),
@@ -120,10 +123,12 @@ export function createKit(): Kit {
       mats.push(m);
       return m;
     },
-    glass(tint, base) {
+    glass(tint, base, rain = true) {
       const m = new ShaderMaterial({
+        defines: rain ? {} : { NO_RAIN: '' },
         uniforms: {
           uRain: shared.uRain,
+          uWet: shared.uWet,
           uTime: shared.uTime,
           uAlpha: shared.uAlpha,
           uHi: { value: 0 },

@@ -134,7 +134,7 @@ export function createCabin(
   mats.water.defines['TANK'] = '';
   mats.water.uniforms['uNight'] = G.uStars;
   const glassPort = kit.glass(0xbfe2f2, 0.035),
-    glassTank = kit.glass(0x8fd8e8, 0.1),
+    glassTank = kit.glass(0x8fd8e8, 0.1, false),
     glowMat = kit.glow();
 
   /** A mesh at (x, y, z) with optional rotation, in `parent`. */
