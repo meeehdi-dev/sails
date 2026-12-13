@@ -58,6 +58,8 @@ describe('server', () => {
       ['POST', '/v1/lanterns'],
       ['GET', '/v1/bottles'],
       ['POST', '/v1/sky/stars'],
+      ['POST', '/v1/catches'],
+      ['GET', '/v1/fish'],
     ] as const)
       assert.equal((await call(path, { method: m })).status, 410);
   });

@@ -4,7 +4,7 @@ RUN npm install -g pnpm@10.33.3
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --prod --frozen-lockfile --ignore-scripts
-# server/ imports from src/ (shared, world, sky, boat, fishing, ...): copy it whole (2 MB; assets live in public/, not here).
+# server/ imports from src/ (shared, world, sky, boat, ...): copy it whole (2 MB; assets live in public/, not here).
 COPY server ./server
 COPY src ./src
 ENV NODE_ENV=production PORT=3000 DB_PATH=/app/data/sails.db

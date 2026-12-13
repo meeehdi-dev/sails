@@ -3,7 +3,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import { findIsland, parseCells } from '../src/shared/discoveries.ts';
 import { cairnOf, placeStone } from './cairns.ts';
-import { CATCH_POS_FRESH_MS, fishOf, recordCatch } from './catches.ts';
 import { validateName } from '../src/shared/names.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
 import { bearer, newToken, sha256 } from './auth.ts';
@@ -19,8 +18,6 @@ export interface Config {
   trustProxy: boolean;
   /** Largest JSON request body, bytes. */
   maxBodyBytes: number;
-  /** Dev only (`FISH_DEBUG=1`): skip the time-of-day/weather/moon/festival check on catches. */
-  fishDebug?: boolean;
 }
 
 export interface Ctx {
@@ -40,8 +37,6 @@ export interface Ctx {
   discoveryLimitStrict: RateLimiter;
   /** Cairn stones, per player. */
   cairnLimit: RateLimiter;
-  /** Landed fish, per player. */
-  catchLimit: RateLimiter;
   /** Last known boat position per player id; the WebSocket session (S24) fills it. */
   positions: Map<string, PlayerPos>;
   clientIp(req: IncomingMessage): string;
@@ -73,7 +68,6 @@ export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = 
     discoveryLimit: new RateLimiter({ capacity: 20, perSec: 0.5 }),
     discoveryLimitStrict: new RateLimiter({ capacity: 10, perSec: 1 / 20 }),
     cairnLimit: new RateLimiter({ capacity: 5, perSec: 1 / 20 }),
-    catchLimit: new RateLimiter({ capacity: 3, perSec: 1 / 20 }),
     positions: new Map(),
     clientIp(req) {
       if (config.trustProxy) {
@@ -226,29 +220,10 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     if (!r.ok) throw new HttpError(r.status, r.error);
     return { status: 200, body: { seq: r.seq } };
   }
-  if (path === '/v1/fish' && method === 'GET') {
-    const me = req.headers.authorization ? authed(ctx, req) : null;
-    return { status: 200, body: fishOf(ctx.db, me?.id ?? null) };
-  }
-  if (path === '/v1/catches' && method === 'POST') {
-    const p = authed(ctx, req);
-    limit(ctx.catchLimit, p.id, now);
-    const pos = ctx.positions.get(p.id);
-    const r = recordCatch(
-      ctx.db,
-      p.id,
-      await readJson(req, ctx.config.maxBodyBytes),
-      now,
-      pos !== undefined && now - pos.at <= CATCH_POS_FRESH_MS,
-      ctx.config.fishDebug === true,
-    );
-    if (!r.ok) throw new HttpError(r.status, r.error);
-    return { status: 200, body: { first: r.first, count: r.count } };
-  }
   // The removed recovery route answers 404 (as an unknown code did) so old cached clients drop their code and register again.
   if (path === '/v1/players/recover') throw new HttpError(404, 'Not found');
   // Removed features: 410 is final for the client's outbox (405/404 would retry forever), so old queued entries drop.
-  if (/^\/v1\/(lanterns|bottles|sky)(\/|$)/.test(path)) throw new HttpError(410, 'Gone');
+  if (/^\/v1\/(lanterns|bottles|sky|fish|catches)(\/|$)/.test(path)) throw new HttpError(410, 'Gone');
   throw new HttpError(
     path.startsWith('/v1/') ? 405 : 404,
     path.startsWith('/v1/') ? 'Method not allowed' : 'Not found',

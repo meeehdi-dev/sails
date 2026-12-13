@@ -31,11 +31,9 @@ import {
   type CanvasTexture,
   type ShaderMaterial,
 } from 'three';
-import type { FishEntry } from '../fishing/log.ts';
 import type { Renderer } from '../render/renderer.ts';
 import { CABIN_LAYER } from '../render/toon.ts';
 import { chartTexture } from './chart.ts';
-import { createAquarium } from './aquarium.ts';
 import { createPlantView } from './plant.ts';
 import { lush } from '../plant/growth.ts';
 import type { Garden } from '../plant/garden.ts';
@@ -47,19 +45,9 @@ import type { CabinItems } from './items.ts';
 import { G } from '../uniforms.ts';
 import './cabin.css';
 
-export type CabinItemId =
-  | 'porthole'
-  | 'boat'
-  | 'stampbook'
-  | 'chart'
-  | 'settings'
-  | 'credits'
-  | 'fishlog'
-  | 'aquarium'
-  | 'plant';
-/** What each cabin object does when picked. The aquarium gets the species id of the fish that was tapped (none: the tank itself). */
-export type CabinActions = Record<Exclude<CabinItemId, 'aquarium'>, () => void> & {
-  aquarium: (species?: string) => void;
+export type CabinItemId = 'porthole' | 'boat' | 'stampbook' | 'chart' | 'settings' | 'credits' | 'plant';
+/** What each cabin object does when picked. */
+export type CabinActions = Record<CabinItemId, () => void> & {
   /** A toy boat was clicked while the picker is open (index into the boat catalog). */
   boatPick: (i: number) => void;
 };
@@ -101,14 +89,7 @@ const _p = new Vector3(),
   _c = new Vector3();
 const _pose = new Object3D();
 
-export function createCabin(
-  r: Renderer,
-  items: CabinItems,
-  act: CabinActions,
-  fishEntries: () => readonly FishEntry[],
-  garden: Garden,
-  instant = false,
-): Cabin {
+export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, garden: Garden, instant = false): Cabin {
   const kit: Kit = createKit();
   const toys = createToys(kit, DESK_TOP);
   const root = new Group();
@@ -131,21 +112,15 @@ export function createCabin(
     cream: kit.mat(0xefe0b8),
     paper: kit.mat(0xf3e8c8),
     indigo: kit.mat(0x2b3a7a),
-    teal: kit.mat(0x2a6a6c),
     red: kit.mat(0xb23a2e),
     clay: kit.mat(0xc4673d),
     soil: kit.mat(0x3b2616),
     radio: kit.mat(0x7a4a2c),
     cloth: kit.mat(0xd8b87a),
     amberLit: kit.mat(0xffc66b, { emissive: 0xffa640 }),
-    water: kit.mat(0x4b9ab0, { emissive: 0x0e2a33 }),
-    sand: kit.mat(0xd9c28a),
     white: kit.mat(0xece6d6),
   };
-  mats.water.defines['TANK'] = '';
-  mats.water.uniforms['uNight'] = G.uStars;
   const glassPort = kit.glass(0xbfe2f2, 0.035),
-    glassTank = kit.glass(0x8fd8e8, 0.1, false),
     glowMat = kit.glow();
 
   /** A mesh at (x, y, z) with optional rotation, in `parent`. */
@@ -312,17 +287,6 @@ export function createCabin(
     put(b, box(0.035, 0.016, 0.34), mats.cream, -0.2, 0.074, 0, 0, 0, 0, 0);
     put(b, box(0.03, 0.01, 0.1), mats.red, 0.255, 0.04, 0.2, 0, 0, 0.2, 0);
   }
-  // the field guide to the sea's fish: a teal book standing against the wall, a fish on its cover
-  const fishlog = group(root, 'fishlog');
-  {
-    fishlog.position.set(0.55, DESK_TOP, -1.12);
-    fishlog.rotation.y = -0.25;
-    put(fishlog, box(0.4, 0.05, 0.3), mats.teal, 0, 0.025, 0);
-    put(fishlog, box(0.36, 0.036, 0.27), mats.paper, 0.012, 0.027, 0, 0, 0, 0, 0.003);
-    put(fishlog, box(0.38, 0.012, 0.28), mats.teal, 0, 0.056, 0, 0, 0, 0, 0.004);
-    put(fishlog, new SphereGeometry(0.05, 6, 4), mats.cream, 0.02, 0.07, 0.0, 0, 0, 0, 0.003).scale.set(1.5, 0.22, 0.8);
-    put(fishlog, box(0.06, 0.012, 0.03), mats.cream, -0.09, 0.07, 0, 0, 0.5, 0, 0.002);
-  }
   const knick = group(root, 'knickknacks');
   {
     const y = DESK_TOP;
@@ -357,7 +321,7 @@ export function createCabin(
   }
 
   // While the boat picker is open the desk is cleared: these sink into the desk (hidden by its top) so the line-up reads clean.
-  const tidy: { o: Object3D; y: number }[] = [stampbook, fishlog, radio, knick].map((o) => ({ o, y: o.position.y }));
+  const tidy: { o: Object3D; y: number }[] = [stampbook, radio, knick].map((o) => ({ o, y: o.position.y }));
 
   // --- wall chart (item: map) --------------------------------------------------------------------------------
   const chart = group(root, 'chart');
@@ -393,29 +357,6 @@ export function createCabin(
     for (const ly of [-0.1, -0.14, -0.18]) put(frame, box(0.19, 0.012, 0.005), mats.dark, 0, ly, 0.035, 0, 0, 0, 0);
   }
 
-  // --- aquarium (item) ----------------------------------------------------------------------
-  const aquarium = group(root, 'aquarium');
-  const tank = new Group();
-  const fishKit = kit.fish();
-  const fishTank = createAquarium(tank, { hx: 0.4, hy: 0.14, hz: 0.085 }, fishKit);
-  {
-    const x = 1.78,
-      y = 0.1;
-    put(aquarium, box(1.15, 0.07, 0.4), mats.desk, x, y - 0.035, ROOM.back + 0.2, 0, 0, 0, 0.007);
-    for (const sx of [-0.48, 0.48])
-      put(aquarium, box(0.06, 0.2, 0.3), mats.beam, x + sx, y - 0.17, ROOM.back + 0.15, 0, 0, 0, 0.006);
-    put(aquarium, box(0.96, 0.05, 0.3), mats.sand, x, y + 0.025, ROOM.back + 0.2, 0, 0, 0, 0.004);
-    // the water is a back panel and two sides (not a solid block), so the fish show through the glass
-    put(aquarium, box(0.94, 0.38, 0.02), mats.water, x, y + 0.26, ROOM.back + 0.07, 0, 0, 0, 0);
-    for (const sx of [-0.47, 0.47])
-      put(aquarium, box(0.02, 0.38, 0.28), mats.water, x + sx, y + 0.26, ROOM.back + 0.2, 0, 0, 0, 0);
-    tank.position.set(x, y + 0.27, ROOM.back + 0.2);
-    aquarium.add(tank);
-    const gl = put(aquarium, new PlaneGeometry(1.0, 0.5), glassTank, x, y + 0.27, ROOM.back + 0.355, 0, 0, 0, 0);
-    gl.renderOrder = 5;
-    put(aquarium, box(1.04, 0.025, 0.34), mats.beam, x, y + 0.5, ROOM.back + 0.2, 0, 0, 0, 0.005);
-  }
-
   // --- hanging lamp ------------------------------------------------------------------------------------------
   const lampPivot = new Vector3(-0.62, ROOM.ceil - 0.05, -0.15);
   const LAMP_LEN = 0.62;
@@ -440,8 +381,6 @@ export function createCabin(
     ['porthole', 'Resume sailing', 'play', porthole, false],
     ['boat', 'Your boat', 'sail', toys.group, false],
     ['stampbook', 'Stampbook', 'book', stampbook, false],
-    ['fishlog', 'Fish log', 'book', fishlog, false],
-    ['aquarium', 'Aquarium', 'fish', aquarium, false],
     ['plant', 'Plant', 'plant', plant, false],
     ['chart', 'Map', 'map', chart, false],
     ['settings', 'Radio: settings and sound', 'settings', radio, false],
@@ -490,10 +429,8 @@ export function createCabin(
   });
 
   const canvas = r.gl.domElement;
-  let pickedFish: string | undefined;
   let pickedToy = -1;
   function pick(e: PointerEvent | MouseEvent): string | null {
-    pickedFish = undefined;
     pickedToy = -1;
     if (!interactive) return null;
     _ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
@@ -505,8 +442,6 @@ export function createCabin(
     const hits = ray.intersectObjects(pickable(), true),
       hit = hits[0];
     if (!hit) return null;
-    // a fish behind the tank glass: the glass is nearer, so look through all the hits
-    pickedFish = hits.find((h) => h.object.userData['species'])?.object.userData['species'] as string | undefined;
     for (const it of items.list()) {
       for (let o: Object3D | null = hit.object; o; o = o.parent) if (o === it.mesh) return it.id;
     }
@@ -525,7 +460,6 @@ export function createCabin(
   const onClick = (e: MouseEvent): void => {
     const id = pick(e);
     if (pickedToy >= 0) act.boatPick(pickedToy);
-    else if (id === 'aquarium' && pickedFish) act.aquarium(pickedFish);
     else if (id) items.open(id);
   };
   // A focused list button keeps its highlight when the pointer leaves the canvas.
@@ -569,9 +503,7 @@ export function createCabin(
       const e = k * k * (3 - 2 * k);
       const vis = k > 0;
       if (vis && !root.visible) {
-        fishTank.sync(fishEntries()); // the log may have changed while the cabin was closed
         syncPlant();
-        tank.traverse((o) => o.layers.set(CABIN_LAYER));
       }
       root.visible = vis;
       const vOn = want && k > 0.2;
@@ -589,7 +521,6 @@ export function createCabin(
         placeLabel();
       }
       if (!vis) return;
-      fishTank.update(Math.min(dt, 0.05), T);
       toys.update(Math.min(dt, 0.05), T, reduced.matches || instant);
       const tk = toys.k * toys.k * (3 - 2 * toys.k);
       for (const t of tidy) {
@@ -678,7 +609,6 @@ export function createCabin(
         if (o instanceof Mesh) o.geometry.dispose();
       });
       toys.dispose();
-      fishTank.dispose();
       plantView.dispose();
       kit.dispose();
       for (const t of textures) t.dispose();

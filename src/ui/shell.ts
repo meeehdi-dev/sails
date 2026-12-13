@@ -23,7 +23,6 @@
 import { BOATS } from '../boat/catalog.ts';
 import { credits, type Credit } from '../assets/catalog.ts';
 import { NAME_MAX, validateName } from '../shared/names.ts';
-import { BITE_ASSISTS } from '../fishing/bite.ts';
 import { DPR_CAPS, QUALITIES, sanitizeSettings, type Settings } from '../settings.ts';
 import type { CabinItems } from '../cabin/items.ts';
 import { MENU_ICONS, type MenuIcon } from './shell-icons.ts';
@@ -78,8 +77,7 @@ export interface Shell {
   destroy(): void;
 }
 
-const HINT_TEXT =
-  'W/S throttle · A/D steer · drag to look · scroll to zoom · F fish · L lamp · M mute · Tab map · Esc pause';
+const HINT_TEXT = 'W/S throttle · A/D steer · drag to look · scroll to zoom · L lamp · M mute · Tab map · Esc pause';
 const HINT_MS = 8000;
 
 const KIND_TITLES: readonly [Credit['kind'], string][] = [
@@ -401,9 +399,6 @@ export function createShell(opts: ShellOptions): Shell {
     slider('sh-vu', 'Music', 'music'),
     hintsField,
     festField,
-    seg('bite', 'Fishing bites', BITE_ASSISTS, ['Quick', 'Relaxed', 'Caught for me'], settings.biteAssist, (v) => {
-      settings.biteAssist = sanitizeSettings({ biteAssist: v }).biteAssist;
-    }),
     nameField,
     nameHelp,
     settingsNameErr,

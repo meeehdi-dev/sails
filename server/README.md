@@ -39,16 +39,9 @@ Every city island with a dock has one cairn (`:id` is the island id, URL-encoded
 - **409 meanings:** `Not twice in a row` (you placed the last stone: the client drops its stone and says so) or `Id taken` (the stone id belongs to someone else or another cairn: dropped silently). 422: bad id or unknown cairn (dropped silently).
 - **Atomicity:** the "last stone" check and the insert are two statements, safe because the server is a single process and `node:sqlite` calls are synchronous (no `await` between them). Running several processes needs a transaction or a conditional insert first.
 
-## Fish: first catch and global counts
+## Removed routes
 
-- `POST /v1/catches {id, species, size, at?}` (token): `id` is client-made (`[A-Za-z0-9_-]{8,40}`), `species` a known species id (`src/fishing/species.ts`), `size` an integer within the species' cm range. Returns `{ first, count }`: `first` is whether this catch holds the species' first-catch credit, `count` all landed fish of the species. Every landed fish counts, kept or released. Retrying the same id by the same player returns the same `first` but the **current** `count` (it may have grown since).
-- `GET /v1/fish` (token optional): `{ fish: [{ id, count, first?, you }] }` for species with catches. `first` is `{ by, at }` (the first catcher's current name, the day) and is absent until someone earned the credit; `you` is true when you hold it. No player ids on the wire.
-- **Plausibility:** burst 3, then one per 20 s, per player (every POST counts); 429 with `Retry-After`. `at` (client world time, at most 7 days back) is used instead of receipt time. For **conditional and legend** species the shared state at `at` must allow the species (hour, weather, moon, festival, judged with 30 s slack; any water or theme it allows counts, location is not checked) and `at` must be at most 1 h old; otherwise 422. Common species skip both.
-- **Anti-farming (prestige):** the catch always counts, but the **first-catch credit** of a conditional or legend species needs a live WebSocket position (`ctx.positions`, at most 10 min old), and a player earns it for at most one legend per rolling 2 h (judged at `at`). Otherwise the species stays without a first (a later qualifying catch can take it). Commons award the credit freely.
-- **Status codes:** 409 `Id taken` (the id belongs to someone else), 422 (unknown species, bad id/size/time, not biting then): the client drops these silently.
-- **`FISH_DEBUG=1` (dev only):** skips the conditions check, the live-position rule and the legend cap (everything else applies). Needed to test legends on a headless profile; logs a warning at boot. Never set it in production.
-- **Client gating:** posting runs only on the world seed, with saving on, and without `?hour`, `?moon`, `?festival`, `?weather`, `?city` or debug teleports (`?x`, `?z`, `?secret`). Fish that are not saved locally (`?debug&fish`, `?debug&catch`) are not posted either. The log refetches while open until a fetch succeeds (at most one try per 30 s, failures included).
-- **Single process:** the catch row and the species aggregate are written in one transaction.
+`/v1/lanterns`, `/v1/bottles`, `/v1/sky`, `/v1/fish` and `/v1/catches` answer a final 410 (old clients drop their queued entries). The `catches` and `fish_stats` tables stay until a separate migration drops them.
 
 ## Deploy (Coolify)
 
@@ -59,7 +52,6 @@ Checklist for Mehdi:
 - [ ] **API app:** Dockerfile `/Dockerfile`, domain `https://sails-api.meeehdi.dev`, port 3000 (serves `/v1/*`, `/ws`, `/healthz`).
   - [ ] Persistent volume mounted at `/app/data` (owned by user `node`; holds the DB and `backups/`).
   - [ ] Runtime env: `ALLOWED_ORIGINS=https://sails.meeehdi.dev`, `TRUST_PROXY=1`. `PORT=3000` and `DB_PATH=/app/data/sails.db` are baked into the image. Optional: `BACKUP_KEEP`, `BACKUP_DIR`.
-  - [ ] `FISH_DEBUG` stays **unset**.
   - [ ] Healthcheck on: the image's own `HEALTHCHECK` hits `http://127.0.0.1:3000/healthz` (use `127.0.0.1`, not `localhost`, which may resolve to IPv6). Rolling deploys need it.
   - [ ] Keep Cloudflare proxying on and the origin reachable only through it (see `TRUST_PROXY` above).
 - [ ] **Web app:** Dockerfile `/Dockerfile.web`, domain `https://sails.meeehdi.dev`, port 3000.

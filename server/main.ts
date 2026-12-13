@@ -21,12 +21,9 @@ const ctx = makeCtx(
       .filter(Boolean),
     trustProxy: process.env.TRUST_PROXY === '1',
     maxBodyBytes: 4096,
-    fishDebug: process.env.FISH_DEBUG === '1',
   },
   log,
 );
-
-if (ctx.config.fishDebug) log('warn', 'FISH_DEBUG is set: catches skip the conditions check (dev only)');
 
 // BACKUP_DIR=off disables; default is `backups/` next to the DB. Copies stay on the same volume until ops moves them off-host.
 const backupDir = process.env.BACKUP_DIR ?? join(dirname(dbPath), 'backups');

@@ -181,9 +181,6 @@
     "cork_pop/335358": { "name": "cork-pop", "kind": "oneshot" },
     "stamp/362624": { "name": "stamp", "kind": "oneshot" },
     "page_turn/442858": { "name": "page-turn", "kind": "oneshot" },
-    "fishing_cast/725426": { "name": "cast", "kind": "oneshot" },
-    "bobber_plop/853279": { "name": "plop", "kind": "oneshot" },
-    "fishing_reel/725424": { "name": "reel", "kind": "oneshot" },
     "fireworks/434225": { "name": "fireworks", "kind": "oneshot" },
     "bonfire/563766": { "name": "bonfire", "kind": "spatial" },
     "boat_horn/346108": { "name": "boat-horn", "kind": "oneshot" }

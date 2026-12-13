@@ -51,16 +51,6 @@ export interface Params {
   cabin: boolean;
   /** ?debug&boats=<n>: open the toy-boat picker on boat n (1-based) at the title (screenshots). */
   boats: number | null;
-  /** ?debug&fish=cast|bite: cast at once (bite: a bite is waiting, held until you press). Never saved. */
-  fish: 'cast' | 'bite' | null;
-  /** ?debug&catch=<species id>: the catch card opens at once for this species (or a random one). Never saved. */
-  catchId: string | null;
-  /** ?debug&fishlog: the fish log and the aquarium show a demo log (about two thirds caught). Never saved. */
-  fishlog: boolean;
-  /** ?debug&fishlogopen[=<species id>]: the fish log book opens at once (on that species, else the first not caught). */
-  fishlogOpen: string | null;
-  /** ?debug&fishzoo: a gallery of every species in 3D. */
-  fishzoo: boolean;
   /** ?debug&plant=<species id>[:<stage 0-5>[:<water 0-8>]]: the sill plant is this (never saved); ?debug&plantpanel opens the panel. */
   plant: { species: string; stage: number; water: number } | null;
   plantPanel: boolean;
@@ -111,11 +101,6 @@ export function parseParams(search: string): Params {
     secret: q.has('debug') ? (SECRET_KINDS.find((k) => k === q.get('secret')) ?? null) : null,
     cabin: q.has('debug') && (q.has('cabin') || q.has('plantpanel')),
     boats: q.has('debug') && q.has('boats') ? Math.max(1, Math.floor(num('boats') ?? 1)) - 1 : null,
-    fish: q.has('debug') ? (q.get('fish') === 'bite' ? 'bite' : q.get('fish') === 'cast' ? 'cast' : null) : null,
-    catchId: q.has('debug') && q.has('catch') ? (q.get('catch') ?? '') : null,
-    fishlog: q.has('debug') && (q.has('fishlog') || q.has('fishlogopen')),
-    fishlogOpen: q.has('debug') && q.has('fishlogopen') ? (q.get('fishlogopen') ?? '') : null,
-    fishzoo: q.has('debug') && q.has('fishzoo'),
     plant: q.has('debug') && q.has('plant') ? parsePlant(q.get('plant') ?? '') : null,
     plantPanel: q.has('debug') && q.has('plantpanel'),
     almanac: q.has('debug') && q.has('almanac'),

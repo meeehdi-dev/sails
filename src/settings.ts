@@ -1,5 +1,4 @@
 import { DEFAULT_BOAT, isBoatId } from './boat/catalog.ts';
-import { BITE_ASSISTS, type BiteAssist } from './fishing/bite.ts';
 // Pure user settings: shape, defaults and sanitizing of untrusted data (no DOM).
 export type Quality = 'low' | 'medium' | 'high';
 export const QUALITIES: readonly Quality[] = ['low', 'medium', 'high'];
@@ -15,8 +14,6 @@ export interface Settings {
   showHints: boolean;
   /** Boat catalog id. */
   boat: string;
-  /** Accessibility: how long a bite waits for the press (quick 1.5 s, relaxed 4 s) or the fish is caught for you. */
-  biteAssist: BiteAssist;
   /** A banner about a minute before a moon festival begins. */
   festivalReminder: boolean;
 }
@@ -28,7 +25,6 @@ export const DEFAULT_SETTINGS: Settings = {
   muted: false,
   showHints: true,
   boat: DEFAULT_BOAT,
-  biteAssist: 'normal',
   festivalReminder: true,
 };
 
@@ -53,7 +49,6 @@ export function sanitizeSettings(raw: unknown): Settings {
     muted: bool(o.muted, d.muted),
     showHints: bool(o.showHints, d.showHints),
     boat: isBoatId(o.boat) ? o.boat : d.boat,
-    biteAssist: BITE_ASSISTS.find((a) => a === o.biteAssist) ?? d.biteAssist,
     festivalReminder: bool(o.festivalReminder, d.festivalReminder),
   };
   if (typeof o.invertOrbit === 'boolean') s.invertOrbit = o.invertOrbit;

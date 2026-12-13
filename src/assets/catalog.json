@@ -861,33 +861,6 @@
       "title": "Page Flip",
       "source": "page_turn/442858"
     },
-    "plop": {
-      "url": "/assets/audio/sfx/plop.m4a",
-      "category": "bobber_plop",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 0.6,
-      "title": "Fishing Lure Plop Water - Game SFX (2 or 2)",
-      "source": "bobber_plop/853279"
-    },
-    "cast": {
-      "url": "/assets/audio/sfx/cast.m4a",
-      "category": "fishing_cast",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 1.542,
-      "title": "Fishing Rod Cast - Swoosh",
-      "source": "fishing_cast/725426"
-    },
-    "reel": {
-      "url": "/assets/audio/sfx/reel.m4a",
-      "category": "fishing_reel",
-      "loop": false,
-      "gain": 1,
-      "durationSec": 2.51,
-      "title": "Fishing Reel",
-      "source": "fishing_reel/725424"
-    },
     "drizzle-water": {
       "url": "/assets/audio/amb/drizzle-water.m4a",
       "category": "drizzle_water",

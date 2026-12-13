@@ -5,14 +5,8 @@ uniform vec4 uPlA,uPlB; // planks: across dir.xyz + width, along dir.xyz + lengt
 uniform sampler2D uMap;
 #endif
 varying vec3 vN; varying vec3 vW; varying vec2 vUv;
-#ifdef FISH
-varying float vGlow;
-#endif
-#if defined(FISH) || defined(VCOL)
+#ifdef VCOL
 varying vec3 vCol;
-#endif
-#if defined(FISH) || defined(TANK)
-uniform float uNight;
 #endif
 float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float band(float x){ return 0.4*step(0.08,x)+0.33*step(0.3,x)+0.27*step(0.62,x); }
@@ -39,19 +33,13 @@ void main(){
   vec2 pp=vec2(vW.x-uPool.x,vW.z-(uPool.y+(0.45-vW.y)*0.9))/uPool.zw;
   float pool=step(dot(pp,pp),1.0)*step(0.7,n.y)*step(vW.y,-0.3)*(1.0-0.5*step(abs(pp.x-0.05),0.05));
   lit+=uDayCol*(0.32*(0.55+0.45*n.z)+0.8*pool);
-#if defined(FISH) || defined(VCOL)
+#ifdef VCOL
   base*=vCol;
 #endif
   vec3 col=base*lit+uEmissive;
-#ifdef FISH
-  col+=base*vGlow*(0.2+5.0*uNight); // lit from within, brighter by night
-#endif
   if(uHi>0.001){
     float rim=1.0-abs(dot(n,normalize(cameraPosition-vW)));
     col+=uHi*(vec3(1.0,0.7,0.32)*(0.16+0.05*sin(uTime*5.0))+vec3(1.0,0.82,0.5)*step(0.62,rim)*0.45);
   }
-#ifdef TANK
-  col*=1.0-0.6*uNight; // the tank water darkens at night so the glowing fish stand out
-#endif
   gl_FragColor=vec4(col,1.0);
 }

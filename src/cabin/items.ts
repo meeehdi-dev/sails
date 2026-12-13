@@ -1,6 +1,6 @@
 /**
  * Cabin item registry: every object in the cabin that works as a menu entry. The 3D cabin (cabin.ts) and the DOM list
- * menu (ui/shell.ts) both read it, so mouse and keyboard reach the same things. Later slices only append (aquarium, plant...).
+ * menu (ui/shell.ts) both read it, so mouse and keyboard reach the same things. Later slices only append.
  */
 import type { Object3D } from 'three';
 import type { MenuIcon } from '../ui/shell-icons.ts';

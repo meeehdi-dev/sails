@@ -1,6 +1,5 @@
-// Glass (porthole, tank): a faint tint, a sheen band and, on the porthole, beaded drops that dry with uWet and run down in rain.
+// Glass (porthole): a faint tint, a sheen band and beaded drops that dry with uWet and run down in rain.
 uniform float uTime,uHi,uAlpha,uBase; uniform vec3 uTint; varying vec2 vUv;
-#ifndef NO_RAIN
 uniform float uRain,uWet;
 float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 // One layer of resting beads: rotated, scaled, randomly placed per cell; sizes skew small; each bead dries out at its own wetness.
@@ -19,13 +18,11 @@ vec2 beads(vec2 p,float sc,float ang,float seed,float wet,float maxR){
   }
   return hit;
 }
-#endif
 void main(){
   vec2 p=(vUv-0.5)*2.0;
   float s=fract((p.x+p.y)*0.9+0.12);
   float sheen=step(0.56,s)*step(s,0.64)+0.6*step(0.8,s)*step(s,0.84);
   float drop=0.0,trail=0.0,hl=0.0;
-#ifndef NO_RAIN
   float wet=max(uWet,uRain);
   if(wet>0.01){
     vec2 b=max(beads(p,9.0,0.4,0.0,wet,0.3),max(beads(p,5.5,-0.9,2.0,wet,0.3),beads(p,14.0,1.7,5.0,wet,0.35)));
@@ -58,7 +55,6 @@ void main(){
       hl=max(hl,on2*head*(1.0-step(rad*0.35,length(d-vec2(-rad*0.3,rad*0.3)))));
     }
   }
-#endif
   float a=uBase+0.09*sheen+0.26*drop+0.5*trail+0.45*hl+0.1*uHi;
   gl_FragColor=vec4(mix(uTint,vec3(1.0),hl),a*uAlpha);
 }

@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createOutbox, MAX_AGE_MS, MAX_TRIES, OUTBOX_KEY, sanitizeOutbox, type DrainResult } from './outbox.ts';
+import {
+  createOutbox,
+  KNOWN_KINDS,
+  MAX_AGE_MS,
+  MAX_TRIES,
+  OUTBOX_KEY,
+  sanitizeOutbox,
+  type DrainResult,
+} from './outbox.ts';
 
 const mem = (): Storage => {
   const m = new Map<string, string>();
@@ -134,13 +142,17 @@ test('entries of unknown kinds are dropped on load when kinds are given', () => 
     OUTBOX_KEY,
     JSON.stringify([
       { kind: 'bottle', key: 'a' },
-      { kind: 'catch', key: 'b' },
+      { kind: 'claim', key: 'b' },
     ]),
   );
   assert.deepEqual(
-    createOutbox({ storage: st, kinds: ['catch'] })
+    createOutbox({ storage: st, kinds: ['claim'] })
       .entries()
       .map((e) => e.kind),
-    ['catch'],
+    ['claim'],
   );
+});
+
+test('the removed catch kind is not known', () => {
+  assert.equal(KNOWN_KINDS.includes('catch'), false);
 });

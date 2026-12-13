@@ -1,5 +1,5 @@
-// The open book frame (stampbook.css look) with page arrows, close button, focus trap and Esc/arrow keys, shared by the stampbook
-// and the fish log. Content is the caller's: it fills `left`/`right` in `paint`; tabs, page-turn animation and extra keys layer on top.
+// The open book frame (stampbook.css look) with page arrows, close button, focus trap and Esc/arrow keys, used by the stampbook.
+// Content is the caller's: it fills `left`/`right` in `paint`; tabs, page-turn animation and extra keys layer on top.
 import { el } from './shell.ts';
 import './stampbook.css';
 

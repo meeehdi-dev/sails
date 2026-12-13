@@ -1,5 +1,5 @@
 /**
- * Letter overlay: a sheet of paper over the game. Shared by the plant panel and the catch card.
+ * Letter overlay: a sheet of paper over the game. Used by the plant panel.
  *
  *   const letter = createLetter();
  *   letter.show({ title, lines, sign, note, actions: [{ label, primary, run }] }, onClosed);
@@ -23,8 +23,6 @@ export interface LetterContent {
   sign?: string | null;
   /** A small plain-text line under the letter ("A new stamp for your book"). */
   note?: string | null;
-  /** A picture between the title and the text (the catch card's fish). */
-  art?: HTMLElement | null;
   /** Label of the always-present close button; null leaves it out (Esc still closes). Default "Close". */
   closeLabel?: string | null;
   actions?: readonly LetterAction[];
@@ -68,7 +66,6 @@ export function createLetter(): Letter {
     const body = el('div', 'lt-body');
     for (const l of c.lines) body.appendChild(el('p', undefined, l));
     sheet.appendChild(title);
-    if (c.art) sheet.appendChild(c.art);
     sheet.appendChild(body);
     if (c.sign) sheet.appendChild(el('p', 'lt-sign', c.sign));
     if (c.note) {

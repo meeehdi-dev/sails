@@ -23,15 +23,6 @@ export interface CairnStoneRow {
   at: number;
 }
 
-export interface CatchStat {
-  species: string;
-  count: number;
-  /** The first-catch credit; null until someone earns it (catches without a live position or over the legend cap still count). */
-  firstPlayerId: string | null;
-  firstId: string | null;
-  firstAt: number | null;
-}
-
 export interface Db {
   createPlayer(p: Player, tokenHash: string, now: number): void;
   playerByToken(tokenHash: string): Player | null;
@@ -49,15 +40,6 @@ export interface Db {
   cairnTail(cairnId: string, limit: number): (CairnStoneRow & { name: string })[];
   /** Appends a stone and returns its seq; null when the stone id exists. */
   insertCairnStone(cairnId: string, stoneId: string, playerId: string, at: number): number | null;
-  /** The player and species of a catch id, or null. */
-  catchById(id: string): { playerId: string; species: string } | null;
-  /** Stores a catch and bumps its species' aggregate in one transaction (`award`: it may take the first-catch credit if free); false when the id exists. */
-  insertCatch(c: { id: string; species: string; playerId: string; at: number; size: number; award: boolean }): boolean;
-  /** Species of this player's catches at/after `at`. */
-  catchSpeciesSince(playerId: string, at: number): string[];
-  catchStat(species: string): CatchStat | null;
-  /** Every species with catches, with the first catcher's current name. */
-  catchStats(): (CatchStat & { name: string | null })[];
   /** Consistent copy of the whole database to a new file (`VACUUM INTO`; the file must not exist). */
   snapshot(file: string): void;
   close(): void;
@@ -184,39 +166,7 @@ export function openDb(path: string): Db {
   const cInsert = db.prepare(
     'INSERT OR IGNORE INTO cairn_stones (cairn_id, stone_id, player_id, at) VALUES (?, ?, ?, ?)',
   );
-  const FSEL =
-    'SELECT f.species, f.count, f.first_player_id AS firstPlayerId, f.first_id AS firstId, f.first_at AS firstAt';
-  const fById = db.prepare('SELECT player_id AS playerId, species FROM catches WHERE id = ?');
-  const fInsert = db.prepare('INSERT OR IGNORE INTO catches (id, species, player_id, at, size) VALUES (?, ?, ?, ?, ?)');
-  const fUpsert = db.prepare(
-    `INSERT INTO fish_stats (species, count, first_player_id, first_id, first_at) VALUES (?, 1, ?, ?, ?)
-     ON CONFLICT (species) DO UPDATE SET count = count + 1,
-       first_player_id = COALESCE(first_player_id, excluded.first_player_id),
-       first_id = COALESCE(first_id, excluded.first_id),
-       first_at = COALESCE(first_at, excluded.first_at)`,
-  );
-  const fSince = db.prepare('SELECT species FROM catches WHERE player_id = ? AND at >= ?');
-  const fOne = db.prepare(`${FSEL} FROM fish_stats f WHERE f.species = ?`);
-  const fAll = db.prepare(
-    `${FSEL}, p.name AS name FROM fish_stats f LEFT JOIN players p ON p.id = f.first_player_id ORDER BY f.species`,
-  );
   return {
-    catchById: (id) => (fById.get(id) as unknown as { playerId: string; species: string } | undefined) ?? null,
-    insertCatch(c) {
-      db.exec('BEGIN');
-      try {
-        const fresh = Number(fInsert.run(c.id, c.species, c.playerId, c.at, c.size).changes) > 0;
-        if (fresh) fUpsert.run(c.species, c.award ? c.playerId : null, c.award ? c.id : null, c.award ? c.at : null);
-        db.exec('COMMIT');
-        return fresh;
-      } catch (e) {
-        db.exec('ROLLBACK');
-        throw e;
-      }
-    },
-    catchSpeciesSince: (p, at) => (fSince.all(p, at) as unknown as { species: string }[]).map((r) => r.species),
-    catchStat: (s) => (fOne.get(s) as unknown as CatchStat | undefined) ?? null,
-    catchStats: () => fAll.all() as unknown as (CatchStat & { name: string | null })[],
     cairnStoneById: (id) => (cById.get(id) as unknown as CairnStoneRow | undefined) ?? null,
     cairnLast: (c) => (cLast.get(c) as unknown as CairnStoneRow | undefined) ?? null,
     cairnCount: (c) => Number((cCount.get(c) as { n: number | bigint }).n),

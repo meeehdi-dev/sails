@@ -71,25 +71,6 @@ import { speciesById, speciesForTheme } from './plant/species.ts';
 import { plant as plantSeed, emptyPot } from './plant/growth.ts';
 import { createPlantPanel } from './ui/plantpanel.ts';
 import { createCabinItems } from './cabin/items.ts';
-import { loadFish } from './fishing/log.ts';
-import { demoFish } from './fishing/demo.ts';
-import { SPECIES as FISH_SPECIES } from './fishing/species.ts';
-import { createFishLog } from './ui/fishlog.ts';
-import { createFishZoo } from './render/fishzoo.ts';
-import { createFishing, FISH_SOUNDS, type FishSound, type Landed } from './fishing/fishing.ts';
-import { recordCatch } from './fishing/log.ts';
-import { catchSentence } from './fishing/text.ts';
-import {
-  fetchFish,
-  firstNoteTarget,
-  handleCatches,
-  applyAck,
-  mergeFish,
-  newCatchId,
-  postCatch,
-  type WorldFish,
-} from './net/sharedfish.ts';
-import { createCatchCard } from './ui/catchcard.ts';
 import { createPrompt } from './ui/prompt.ts';
 import { loadOwn } from './cairns/store.ts';
 import { fetchCairn, handleStones, postStone, requeueStones } from './net/sharedcairns.ts';
@@ -313,7 +294,6 @@ const unlock = (): void => {
       ambience.start();
       weatherAudio.start();
       startMusic();
-      void loadFishSounds();
       loadHorn();
       if (audio.graph()?.ctx.state === 'running') removeGestures();
     })
@@ -467,9 +447,7 @@ const bookOpts = {
     if (buf) audio.playOneShot(buf, { gain: 0.8 });
   },
   canOpen: () =>
-    (shell.state === 'playing' || shell.state === 'paused' || shell.state === 'title') &&
-    !stampbook.isOpen &&
-    !fishLog.isOpen,
+    (shell.state === 'playing' || shell.state === 'paused' || shell.state === 'title') && !stampbook.isOpen,
   onChange(open: boolean): void {
     if (open) void loadStampSounds();
   },
@@ -479,118 +457,10 @@ const stampbook = createStampbook({
   getWorldSec: () => world.worldSec,
   getStamps: () => (params.debug && params.stampbook !== null ? demoStamps() : collectStamps(seed, params.city)),
 });
-const fishLog = createFishLog({
-  ...bookOpts,
-  getEntries: () => (params.fishlog ? demoFish() : loadFish()),
-  getWorld: () => worldFish,
-  onChange(open: boolean): void {
-    bookOpts.onChange(open);
-    fishWant = open;
-  },
-});
 
 const letter = createLetter();
-// Fishing: F casts when the boat is nearly still; a catch opens the card (keep / release).
-const fishSounds: Partial<Record<FishSound, AudioBuffer>> = {};
-let fishLoad: Promise<void> | null = null;
-const loadFishSounds = (): Promise<void> =>
-  (fishLoad ??= Promise.all(
-    FISH_SOUNDS.map((name) =>
-      audio
-        .loadBuffer(catalog.audio[name]!.url)
-        .then((b) => void (fishSounds[name] = b))
-        .catch(() => {}),
-    ),
-  ).then(() => {}));
-const catchCard = createCatchCard(letter);
-const fishPersist = (): boolean => !noSave && !params.fish && params.catchId === null;
-function showCatch(l: Landed): void {
-  const sentence = catchSentence(l.place, l.hour, l.weather);
-  const first = !loadFish().some((e) => e.id === l.species.id);
-  const catchId = newCatchId();
-  // posted only when it is also saved locally, so the server's counts and the log never disagree
-  if (fishPostOn() && fishPersist()) postCatch(outbox, catchId, l.species.id, l.cm, Date.now() + clockOffsetMs);
-  catchCard.show(
-    {
-      catchId,
-      species: l.species,
-      cm: l.cm,
-      sentence,
-      note: first ? 'A new kind for your log.' : 'Keep it for the log, or let it go.',
-    },
-    (keep) => {
-      if (keep) {
-        if (fishPersist())
-          recordCatch({ id: l.species.id, cm: l.cm, at: Date.now(), hour: l.hour, place: l.place, weather: l.weather });
-      } else {
-        const buf = fishSounds['splash-small-2'];
-        if (buf) audio.playOneShot(buf, { gain: 0.7 });
-      }
-      fishing.finish();
-    },
-  );
-}
-// Fish online: every landed fish (kept or released) is posted; the server says who was first and how many were caught. Dev seeds, no-save
-// sessions, forced clocks/weather/cities and debug teleports stay local; ?debug&fish / ?debug&catch catches are not saved, so they are not posted either.
-const fishPostOn = (): boolean =>
-  seed === WORLD_SEED &&
-  !noSave &&
-  params.hour === null &&
-  params.moon === null &&
-  !params.festival &&
-  params.weather === null &&
-  params.city === null &&
-  !(params.debug && (params.x !== null || params.z !== null || params.secret !== null));
-const worldFish: WorldFish = new Map();
-let fishFetching = false,
-  fishWant = false,
-  fishNextAt = 0;
-/** Wanted from opening the log until a fetch succeeds (the session may still be connecting): at most one try per 30 s, failures included. */
-function refreshFish(): void {
-  if (fishFetching || !fishPostOn() || online.status !== 'online' || Date.now() < fishNextAt) return;
-  fishNextAt = Date.now() + 30_000;
-  fishFetching = true;
-  void fetchFish(online).then((res) => {
-    fishFetching = false;
-    if (!res) return; // fishWant stays: the next try comes after the 30 s gap, while the log is open
-    fishWant = false;
-    mergeFish(worldFish, res);
-    fishLog.repaint();
-  });
-}
-const fishing = createFishing({
-  scene: r.scene,
-  boat: model.group,
-  boatId: () => settings.boat,
-  play(sound, x, y, z, gain) {
-    const buf = fishSounds[sound];
-    if (buf) audio.playOneShot(buf, { x, y, z, gain });
-  },
-  enabled: () =>
-    shell.state === 'playing' &&
-    !cairns.focused &&
-    !letter.isOpen &&
-    !stampbook.isOpen &&
-    !fishLog.isOpen &&
-    !map.isOpen &&
-    !catchCard.isOpen,
-  assist: () => settings.biteAssist,
-  clock,
-  weather,
-  festival: (theme) => festivals.includes(theme),
-  note(text) {
-    if (text) shell.announce(null, text);
-  },
-  onLanded: showCatch,
-});
 const prompt = createPrompt({
-  enabled: () =>
-    shell.state === 'playing' &&
-    !cairns.focused &&
-    !letter.isOpen &&
-    !stampbook.isOpen &&
-    !fishLog.isOpen &&
-    !map.isOpen,
+  enabled: () => shell.state === 'playing' && !cairns.focused && !letter.isOpen && !stampbook.isOpen && !map.isOpen,
   use: () => cairns.use(),
 });
 // Cairns: a stone pile beside each city dock; the dock prompt adds a stone, C (or a tap) focuses the pile.
@@ -646,8 +516,7 @@ function refreshCairn(): void {
     cairns.setRemote(cid, list);
   });
 }
-const overlayOpen = (): boolean =>
-  letter.isOpen || stampbook.isOpen || fishLog.isOpen || map.isOpen || catchCard.isOpen;
+const overlayOpen = (): boolean => letter.isOpen || stampbook.isOpen || map.isOpen;
 // The windowsill plant grows one stage per local date sailed 5+ min; an open porthole in the rain waters it.
 const garden = createGarden({
   persist: () => !noSave && !params.plant,
@@ -720,15 +589,6 @@ const gestureHud = createGestureHud({
 });
 let posT = 0;
 const cabinItems = createCabinItems();
-if (fishPostOn())
-  handleCatches(outbox, online, (id, species, ack) => {
-    if (!ack) return;
-    applyAck(worldFish, species, ack, profile.name ?? 'You', Date.now());
-    if (!ack.first) return;
-    const text = "You're the first sailor to catch this!";
-    if (firstNoteTarget(catchCard.shownCatchId, id) === 'card') catchCard.setNote(text);
-    else shell.announce(null, text, FISH_SPECIES.find((s) => s.id === species)?.name);
-  });
 if (claimsOn) handleClaims(outbox, online, applyClaim);
 if (cairnsOn()) {
   handleStones(outbox, online, (cid, sid, res) => {
@@ -794,8 +654,6 @@ const cabin = createCabin(
     },
     settings: () => shell.openSettings(),
     credits: () => shell.openCredits(),
-    fishlog: () => fishLog.open(),
-    aquarium: (id) => fishLog.open(id),
     plant: () => {
       if (!dripBuf)
         void audio
@@ -805,18 +663,12 @@ const cabin = createCabin(
       plantPanel.open();
     },
   },
-  () => (params.fishlog ? demoFish() : loadFish()),
   garden,
   params.cabin || params.boats !== null,
 ); // ?debug&cabin settles at once (headless screenshots run at ~2 fps)
 cabin.setBoat(settings.boat);
 // The title IS the cabin: it is there from the first frame (no ease in from the sea) and eases out to the boat at start. Dev params that skip the title never show it.
-const skipsTitle =
-  params.autostart ||
-  params.cabin ||
-  params.plantPanel ||
-  (params.debug && params.stampbook !== null) ||
-  params.fishlogOpen !== null;
+const skipsTitle = params.autostart || params.cabin || params.plantPanel || (params.debug && params.stampbook !== null);
 if (!skipsTitle) {
   cabin.settle();
   audio.setPaused(true); // muffled like the pause menu until the first start
@@ -825,13 +677,9 @@ if (params.cabin || params.boats !== null) document.getElementById('ui')?.style.
 
 const zooParam = new URLSearchParams(location.search).get('zoo');
 const zoo = zooParam === null ? null : createZoo(r.scene, zooParam); // ?zoo[=url#size=4,...]: model showcase
-const fishZoo = params.fishzoo ? createFishZoo(r.scene) : null; // ?debug&fishzoo: all species in 3D
 const fwd = new Vector3();
 const mod = (v: number, m: number): number => ((v % m) + m) % m;
 const IDLE = { throttle: 0, steer: 0 };
-r.gl.domElement.addEventListener('pointerup', () => {
-  if (input.dragDist < 6 && fishing.biting) fishing.press(); // a tap lands the fish
-});
 // Festivals: a banner about a minute before dusk, and a gold stamp (+ a seed for the sill) for arriving at a celebrating town.
 const FEST_NEAR = 150,
   FEST_LEAD_S = 60,
@@ -863,8 +711,7 @@ function festivalTick(dt: number): void {
   const sp = speciesForTheme(n.theme);
   if (garden.addSeed(sp.id)) window.setTimeout(() => shell.announce('A festival seed', sp.name), 4500);
 }
-let heldThrottle: number | null = null,
-  fishDebug = false;
+let heldThrottle: number | null = null;
 let last = performance.now(),
   acc = 0,
   T = 0;
@@ -876,7 +723,7 @@ function frame(now: number): void {
   const playing = shell.state === 'playing';
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
-  input.enabled = playing && !cairns.focused && !stampbook.isOpen && !fishLog.isOpen && !letter.isOpen;
+  input.enabled = playing && !cairns.focused && !stampbook.isOpen && !letter.isOpen;
   input.cameraEnabled = playing && !cairns.focused; // the title is the cabin: no orbit
   if (playing && musicStarted) {
     musicT += dt;
@@ -1074,20 +921,10 @@ function frame(now: number): void {
   if (params.camyaw !== null) input.idle = 0;
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
   cairnNear = nearestCity(boat.x, boat.z, nearCairn, CAIRN_RANGE);
-  if (fishWant) refreshFish();
   cairns.update(dt, boat, ox, oz, playing, cairnNear ? nearCairn : null, r.camera);
   cairns.apply(r.camera);
   refreshCairn();
-  garden.tick(
-    dt,
-    playing &&
-      Math.abs(boat.speed) > 0.5 &&
-      !stampbook.isOpen &&
-      !fishLog.isOpen &&
-      !letter.isOpen &&
-      !map.isOpen &&
-      !catchCard.isOpen,
-  );
+  garden.tick(dt, playing && Math.abs(boat.speed) > 0.5 && !stampbook.isOpen && !letter.isOpen && !map.isOpen);
   garden.rain(weather.rain + weather.drizzle * 0.5 > 0.25);
   cabin.update(dt, shell.inCabin || (shell.state === 'loading' && !skipsTitle), T, boat.roll); // (it is already there behind the loading screen)
   cabin.blendCamera(r.camera, model.group, boat.roll);
@@ -1096,15 +933,7 @@ function frame(now: number): void {
   if (live) wildlife?.update(dt, T, boat, clock.hour, origin, params.quality ?? settings.quality);
   if (live) {
   }
-  fishing.update(dt, T, boat, input, ox, oz);
-  if (live && started && playing && fishDebug === false && (params.fish || params.catchId !== null)) {
-    fishDebug = true;
-    void loadFishSounds();
-    if (params.catchId !== null) showCatch(fishing.debugLand(params.catchId));
-    else if (params.fish) fishing.debug(params.fish, boat);
-  }
   zoo?.update(T, dt, r.camera, boat.x - ox, boat.z - oz, ox, oz);
-  fishZoo?.update(T, r.camera, boat.x - ox, boat.z - oz);
   sky.dome.position.copy(r.camera.position);
   rain.update(r.camera, weather, wind, world.worldSec, seed);
 
@@ -1155,13 +984,7 @@ frame(performance.now()); // first frame before the loading screen goes away
 r.gl.setAnimationLoop(frame);
 // Only the selected boat's GLB is awaited before the title; setBoat never rejects.
 void boatLoad.then(() => {
-  if (
-    params.autostart ||
-    params.cabin ||
-    params.plantPanel ||
-    (params.debug && params.stampbook !== null) ||
-    params.fishlogOpen !== null
-  )
+  if (params.autostart || params.cabin || params.plantPanel || (params.debug && params.stampbook !== null))
     shell.begin();
   else shell.ready();
   if (params.cabin) shell.pause();
@@ -1172,5 +995,4 @@ void boatLoad.then(() => {
   if (params.plantPanel) plantPanel.open();
   if (params.debug && params.stampbook !== null)
     stampbook.open(params.stampbook, params.almanac ? 'almanac' : 'stamps');
-  if (params.fishlogOpen !== null) fishLog.open(params.fishlogOpen || undefined);
 });
