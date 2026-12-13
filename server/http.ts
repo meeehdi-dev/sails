@@ -1,0 +1,213 @@
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { validateName } from '../src/shared/names.ts';
+import { bearer, newRecoveryCode, newToken, normalizeRecoveryCode, sha256 } from './auth.ts';
+import type { Db, Player } from './db.ts';
+import { RateLimiter } from './ratelimit.ts';
+
+export type LogFn = (level: 'info' | 'warn' | 'error', msg: string, extra?: Record<string, unknown>) => void;
+
+export interface Config {
+  /** Exact origins allowed by CORS; "*" allows any. Empty: no CORS headers. */
+  allowedOrigins: string[];
+  /** Trust X-Forwarded-For (only behind a reverse proxy that sets it). */
+  trustProxy: boolean;
+  /** Largest JSON request body, bytes. */
+  maxBodyBytes: number;
+}
+
+export interface Ctx {
+  db: Db;
+  config: Config;
+  now: () => number;
+  log: LogFn;
+  /** Every request, per client IP. */
+  ipLimit: RateLimiter;
+  /** Authenticated requests, per token. */
+  tokenLimit: RateLimiter;
+  /** Registration and recovery, per client IP (strict: these mint or reset credentials). */
+  signupLimit: RateLimiter;
+  clientIp(req: IncomingMessage): string;
+  originAllowed(origin: string): boolean;
+}
+
+export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = Date.now): Ctx {
+  return {
+    db,
+    config,
+    now,
+    log,
+    ipLimit: new RateLimiter({ capacity: 60, perSec: 2 }),
+    tokenLimit: new RateLimiter({ capacity: 30, perSec: 1 }),
+    signupLimit: new RateLimiter({ capacity: 5, perSec: 1 / 30 }),
+    clientIp(req) {
+      if (config.trustProxy) {
+        const xff = req.headers['x-forwarded-for'];
+        const last = (Array.isArray(xff) ? xff.join(',') : (xff ?? '')).split(',').at(-1)?.trim();
+        if (last) return last; // the hop our own proxy appended; earlier entries are client-supplied
+      }
+      return req.socket.remoteAddress ?? 'unknown';
+    },
+    originAllowed: (o) => config.allowedOrigins.includes('*') || config.allowedOrigins.includes(o),
+  };
+}
+
+class HttpError extends Error {
+  readonly status: number;
+  readonly retryAfter: number | undefined;
+  constructor(status: number, message: string, retryAfter?: number) {
+    super(message);
+    this.status = status;
+    this.retryAfter = retryAfter;
+  }
+}
+
+/** Pathname of a request-target, or null when it does not parse (never throws). */
+export function pathOf(target: string | undefined): string | null {
+  try {
+    return new URL(target ?? '/', 'http://x').pathname;
+  } catch {
+    return null;
+  }
+}
+
+function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  const text = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(text),
+    'cache-control': 'no-store',
+    ...headers,
+  });
+  res.end(text);
+}
+
+async function readJson(req: IncomingMessage, max: number): Promise<Record<string, unknown>> {
+  const declared = Number(req.headers['content-length'] ?? 0);
+  if (declared > max) throw new HttpError(413, 'Body too large');
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    for await (const c of req) {
+      size += (c as Buffer).length;
+      if (size > max) throw new HttpError(413, 'Body too large');
+      chunks.push(c as Buffer);
+    }
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(400, 'Request aborted'); // client went away mid-body
+  }
+  let v: unknown;
+  try {
+    v = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'Invalid JSON');
+  }
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new HttpError(400, 'Expected a JSON object');
+  return v as Record<string, unknown>;
+}
+
+function limit(rl: RateLimiter, key: string, now: number): void {
+  const wait = rl.take(key, now);
+  if (wait > 0) throw new HttpError(429, 'Too many requests', wait);
+}
+
+function authed(ctx: Ctx, req: IncomingMessage): Player {
+  const token = bearer(req.headers.authorization);
+  const hash = token && sha256(token);
+  if (!hash) throw new HttpError(401, 'Missing token');
+  limit(ctx.tokenLimit, hash, ctx.now());
+  const p = ctx.db.playerByToken(hash);
+  if (!p) throw new HttpError(401, 'Unknown token');
+  return p;
+}
+
+function nameOf(body: Record<string, unknown>): string {
+  const r = validateName(body.name);
+  if (!r.ok) throw new HttpError(422, r.reason);
+  return r.name;
+}
+
+async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ status: number; body: unknown }> {
+  const { method } = req;
+  const now = ctx.now();
+  if (path === '/healthz' && method === 'GET') return { status: 200, body: { ok: true } };
+  if (path === '/v1/time' && method === 'GET') return { status: 200, body: { now } };
+
+  if (path === '/v1/players' && method === 'POST') {
+    limit(ctx.signupLimit, ctx.clientIp(req), now);
+    const name = nameOf(await readJson(req, ctx.config.maxBodyBytes));
+    const id = randomUUID(),
+      token = newToken(),
+      recovery = newRecoveryCode();
+    ctx.db.createPlayer({ id, name }, sha256(token), sha256(normalizeRecoveryCode(recovery)!), now);
+    return { status: 201, body: { id, name, token, recovery } };
+  }
+  if (path === '/v1/players/recover' && method === 'POST') {
+    limit(ctx.signupLimit, ctx.clientIp(req), now);
+    const code = normalizeRecoveryCode((await readJson(req, ctx.config.maxBodyBytes)).code);
+    const p = code && ctx.db.playerByRecovery(sha256(code));
+    if (!p) throw new HttpError(404, 'Unknown recovery code');
+    const token = newToken();
+    ctx.db.setToken(p.id, sha256(token)); // the old token stops working
+    return { status: 200, body: { id: p.id, name: p.name, token } };
+  }
+  if (path === '/v1/players/me' && method === 'PATCH') {
+    const p = authed(ctx, req);
+    const name = nameOf(await readJson(req, ctx.config.maxBodyBytes));
+    ctx.db.setName(p.id, name, now);
+    return { status: 200, body: { id: p.id, name } };
+  }
+  throw new HttpError(
+    path.startsWith('/v1/') ? 405 : 404,
+    path.startsWith('/v1/') ? 'Method not allowed' : 'Not found',
+  );
+}
+
+/** Request handler: CORS, per-IP limit, routing, JSON errors and one structured log line per request. */
+export function handler(ctx: Ctx): (req: IncomingMessage, res: ServerResponse) => void {
+  return (req, res) => {
+    const t0 = ctx.now();
+    const cors: Record<string, string> = { vary: 'Origin' };
+    const origin = req.headers.origin;
+    if (origin && ctx.originAllowed(origin)) cors['access-control-allow-origin'] = origin;
+    const path = pathOf(req.url);
+    if (path === null) {
+      send(res, 400, { error: 'Bad request target' }, cors);
+      ctx.log('warn', 'req', { method: req.method, path: '?', status: 400, ms: 0 });
+      return;
+    }
+    void (async () => {
+      let status = 500;
+      try {
+        if (req.method === 'OPTIONS') {
+          status = origin && ctx.originAllowed(origin) ? 204 : 403;
+          res.writeHead(status, {
+            ...cors,
+            'access-control-allow-methods': 'GET, POST, PATCH, OPTIONS',
+            'access-control-allow-headers': 'authorization, content-type',
+            'access-control-max-age': '600',
+          });
+          res.end();
+          return;
+        }
+        if (path !== '/healthz') limit(ctx.ipLimit, ctx.clientIp(req), t0);
+        const r = await route(ctx, req, path);
+        status = r.status;
+        send(res, status, r.body, cors);
+      } catch (e) {
+        if (e instanceof HttpError) {
+          status = e.status;
+          const h = e.retryAfter ? { ...cors, 'retry-after': String(e.retryAfter) } : cors;
+          send(res, status, { error: e.message }, h);
+          if (req.destroyed) ctx.log('warn', 'aborted', { method: req.method, path });
+          if (status === 413) req.destroy(); // stop reading an oversized upload
+        } else {
+          ctx.log('error', 'unhandled', { err: String(e) });
+          send(res, 500, { error: 'Server error' }, cors);
+        }
+      }
+      ctx.log('info', 'req', { method: req.method, path, status, ms: ctx.now() - t0 });
+    })();
+  };
+}

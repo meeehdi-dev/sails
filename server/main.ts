@@ -1,0 +1,43 @@
+// Sails server: `node server/main.ts` (Node type stripping). Config comes from env, see README of S21 in the roadmap.
+import { createServer } from 'node:http';
+import { openDb } from './db.ts';
+import { handler, makeCtx, type LogFn } from './http.ts';
+import { attachWs } from './world.ts';
+
+const log: LogFn = (level, msg, extra) =>
+  console[level === 'info' ? 'log' : level](JSON.stringify({ t: new Date().toISOString(), level, msg, ...extra }));
+
+const port = Number(process.env.PORT ?? 8787);
+const db = openDb(process.env.DB_PATH ?? './data/sails.db');
+const ctx = makeCtx(
+  db,
+  {
+    allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    trustProxy: process.env.TRUST_PROXY === '1',
+    maxBodyBytes: 4096,
+  },
+  log,
+);
+
+const server = createServer(handler(ctx));
+const wss = attachWs(server, ctx);
+server.listen(port, () => log('info', 'listening', { port }));
+
+let stopping = false;
+function shutdown(signal: string): void {
+  if (stopping) return;
+  stopping = true;
+  log('info', 'shutting down', { signal });
+  for (const c of wss.clients) c.close(1001, 'server shutting down');
+  server.close(() => {
+    db.close();
+    process.exit(0);
+  });
+  server.closeIdleConnections();
+  setTimeout(() => process.exit(1), 5000).unref();
+}
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));

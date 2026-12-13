@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test 'src/**/*.test.ts'",
+    "typecheck": "tsc --noEmit && tsc -p server --noEmit",
+    "test": "node --test 'src/**/*.test.ts' 'server/**/*.test.ts'",
     "assets": "node scripts/assets/build.mjs",
     "lint": "oxlint",
     "format": "oxfmt",
@@ -16,14 +16,18 @@
     "knip": "knip",
     "dupes": "jscpd",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm knip && pnpm dupes && pnpm test",
-    "prepare": "lefthook install"
+    "prepare": "lefthook install",
+    "server": "node server/main.ts",
+    "server:dev": "node --watch server/main.ts"
   },
   "dependencies": {
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "ws": "8.23.2"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
     "@types/three": "0.187.0",
+    "@types/ws": "8.18.2",
     "jscpd": "5.4.3",
     "knip": "6.55.0",
     "lefthook": "2.3.2",
@@ -34,7 +38,7 @@
     "vite": "8.4.2"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=26"
   },
   "packageManager": "pnpm@10.33.3"
 }
