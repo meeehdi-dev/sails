@@ -5,6 +5,7 @@ import { findIsland, parseCells } from '../src/shared/discoveries.ts';
 import { bottlesIn, foundBottle, throwBottle } from './bottles.ts';
 import { cairnOf, placeStone } from './cairns.ts';
 import { lanternsIn, release } from './lanterns.ts';
+import { CATCH_POS_FRESH_MS, fishOf, recordCatch } from './catches.ts';
 import { placeStar, skyOf } from './sky.ts';
 import { validateName } from '../src/shared/names.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
@@ -23,6 +24,8 @@ export interface Config {
   maxBodyBytes: number;
   /** Dev only (`SKY_DEBUG=1`): skip the "is it twinkling" check on star finds. */
   skyDebug?: boolean;
+  /** Dev only (`FISH_DEBUG=1`): skip the time-of-day/weather/moon/festival check on catches. */
+  fishDebug?: boolean;
 }
 
 export interface Ctx {
@@ -50,6 +53,8 @@ export interface Ctx {
   cairnLimit: RateLimiter;
   /** Star finds, per player. */
   skyLimit: RateLimiter;
+  /** Landed fish, per player. */
+  catchLimit: RateLimiter;
   /** Last known boat position per player id; the WebSocket session (S24) fills it. */
   positions: Map<string, PlayerPos>;
   clientIp(req: IncomingMessage): string;
@@ -85,6 +90,7 @@ export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = 
     bottleFindLimit: new RateLimiter({ capacity: 10, perSec: 1 / 10 }),
     cairnLimit: new RateLimiter({ capacity: 5, perSec: 1 / 20 }),
     skyLimit: new RateLimiter({ capacity: 5, perSec: 1 / 20 }),
+    catchLimit: new RateLimiter({ capacity: 3, perSec: 1 / 20 }),
     positions: new Map(),
     clientIp(req) {
       if (config.trustProxy) {
@@ -297,6 +303,25 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     const r = placeStar(ctx.db, p.id, await readJson(req, ctx.config.maxBodyBytes), now, ctx.config.skyDebug === true);
     if (!r.ok) throw new HttpError(r.status, r.error);
     return { status: 200, body: { completed: r.completed } };
+  }
+  if (path === '/v1/fish' && method === 'GET') {
+    const me = req.headers.authorization ? authed(ctx, req) : null;
+    return { status: 200, body: fishOf(ctx.db, me?.id ?? null) };
+  }
+  if (path === '/v1/catches' && method === 'POST') {
+    const p = authed(ctx, req);
+    limit(ctx.catchLimit, p.id, now);
+    const pos = ctx.positions.get(p.id);
+    const r = recordCatch(
+      ctx.db,
+      p.id,
+      await readJson(req, ctx.config.maxBodyBytes),
+      now,
+      pos !== undefined && now - pos.at <= CATCH_POS_FRESH_MS,
+      ctx.config.fishDebug === true,
+    );
+    if (!r.ok) throw new HttpError(r.status, r.error);
+    return { status: 200, body: { first: r.first, count: r.count } };
   }
   throw new HttpError(
     path.startsWith('/v1/') ? 405 : 404,

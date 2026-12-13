@@ -6,6 +6,7 @@
  *   const log = createFishLog({ getEntries, play, canOpen, onChange });
  *   log.open('moon-opah');   // the page of that species (the aquarium does this); no id = the first page with room
  */
+import type { WireFish } from '../shared/fish.ts';
 import type { FishEntry } from '../fishing/log.ts';
 import { SPECIES, type Rarity, type Species } from '../fishing/species.ts';
 import { catchSentence } from '../fishing/text.ts';
@@ -17,6 +18,8 @@ import './fishlog.css';
 
 export interface FishLogOptions {
   getEntries(): readonly FishEntry[];
+  /** What the sea knows: per species the first catcher and the count by all sailors (empty offline). */
+  getWorld?(): ReadonlyMap<string, WireFish>;
   play(sound: 'page-turn'): void;
   canOpen(): boolean;
   onChange?(open: boolean): void;
@@ -26,6 +29,8 @@ export interface FishLog {
   open(speciesId?: string): void;
   /** Returns true if it was open. */
   close(): boolean;
+  /** Paints again (the world counts arrived while the book is open). */
+  repaint(): void;
   destroy(): void;
 }
 
@@ -81,12 +86,18 @@ export function createFishLog(o: FishLogOptions): FishLog {
     if (e) {
       const date = dateText(e.at),
         kind = el('p', 'fl-kind', RARITY[sp.rarity].label);
+      const w = o.getWorld?.().get(sp.id);
       const facts = el('dl', 'fl-facts');
       const row = (k: string, v: string): void => facts.append(el('dt', undefined, k), el('dd', undefined, v));
       row('First caught', date);
       row('Caught', e.count === 1 ? 'once' : `${e.count} times`);
       row('Biggest', `${e.biggest} cm`);
       p.append(kind, el('p', 'fl-first', catchSentence(e.place, e.hour, e.weather)), facts);
+      if (w) {
+        if (w.first)
+          p.append(el('p', 'fl-world', `First caught by ${w.you ? 'you' : w.first.by} · ${dateText(w.first.at)}`));
+        p.append(el('p', 'fl-world', `Caught ${w.count === 1 ? 'once' : `${w.count} times`} by all sailors`));
+      }
     } else {
       p.append(el('p', 'fl-hint', `\u201c${sp.hint}\u201d`), el('p', 'fl-kind', 'Not caught yet'));
     }
@@ -113,6 +124,9 @@ export function createFishLog(o: FishLogOptions): FishLog {
       });
     },
     close: () => shell.close(),
+    repaint() {
+      if (shell.isOpen) shell.repaint();
+    },
     destroy: () => shell.destroy(),
   };
 }

@@ -13,26 +13,37 @@ export interface CatchInfo {
   cm: number;
   /** "Caught near Aoba at dusk, under a clear sky." */
   sentence: string;
+  /** Id of the catch this card shows (the late "first" ack only belongs on the card of its own catch). */
+  catchId?: string;
   /** Small plain line under the card ("A new kind for your log."). */
   note: string;
 }
 export interface CatchCard {
   readonly isOpen: boolean;
   show(info: CatchInfo, decide: (keep: boolean) => void): void;
+  /** Id of the catch on the open card, else null. */
+  readonly shownCatchId: string | null;
+  /** Replaces the small note line of the open card (the server's "you're the first" ack arrives late). */
+  setNote(text: string): void;
 }
 
 export function createCatchCard(letter: Letter): CatchCard {
-  let open = false;
+  let open = false,
+    sheet: HTMLElement | null = null,
+    shown: string | null = null;
   function show(info: CatchInfo, decide: (keep: boolean) => void): void {
     open = true;
+    shown = info.catchId ?? null;
     let decided = false;
     const choose = (keep: boolean): void => {
       if (decided) return;
       decided = true;
       open = false;
+      shown = null;
       decide(keep);
     };
     const art = el('div', 'lt-art');
+    queueMicrotask(() => void (sheet = art.parentElement)); // letter.show appends the art to its sheet
     art.innerHTML = fishSvg(info.species.shape, `${info.species.name}, ${info.cm} centimetres`, {
       id: 'cc',
       ruler: true,
@@ -57,6 +68,19 @@ export function createCatchCard(letter: Letter): CatchCard {
     get isOpen() {
       return open;
     },
+    get shownCatchId() {
+      return open ? shown : null;
+    },
     show,
+    setNote(text) {
+      if (!open || !sheet) return;
+      let n = sheet.querySelector('.lt-note');
+      if (!n) {
+        n = el('p', 'lt-note');
+        n.setAttribute('role', 'status');
+        sheet.insertBefore(n, sheet.querySelector('.lt-actions'));
+      }
+      n.textContent = text;
+    },
   };
 }

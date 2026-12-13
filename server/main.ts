@@ -21,11 +21,13 @@ const ctx = makeCtx(
     trustProxy: process.env.TRUST_PROXY === '1',
     maxBodyBytes: 4096,
     skyDebug: process.env.SKY_DEBUG === '1',
+    fishDebug: process.env.FISH_DEBUG === '1',
   },
   log,
 );
 
 if (ctx.config.skyDebug) log('warn', 'SKY_DEBUG is set: star finds skip the twinkle and slot checks (dev only)');
+if (ctx.config.fishDebug) log('warn', 'FISH_DEBUG is set: catches skip the conditions check (dev only)');
 
 const PRUNE_MS = 3_600_000;
 const prune = setInterval(() => (pruneOld(db, Date.now()), pruneBottles(db, Date.now())), PRUNE_MS);

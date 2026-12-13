@@ -94,6 +94,7 @@ import {
 } from './net/sharedbottles.ts';
 import { loadFish } from './fishing/log.ts';
 import { demoFish } from './fishing/demo.ts';
+import { SPECIES as FISH_SPECIES } from './fishing/species.ts';
 import { createFishLog } from './ui/fishlog.ts';
 import { createFishZoo } from './render/fishzoo.ts';
 import { DOCK_LEAVE } from './requests/dock.ts';
@@ -102,6 +103,16 @@ import { createRequests, PROMPT_DELIVER } from './requests/requests-ui.ts';
 import { createFishing, FISH_SOUNDS, type FishSound, type Landed } from './fishing/fishing.ts';
 import { recordCatch } from './fishing/log.ts';
 import { catchSentence } from './fishing/text.ts';
+import {
+  fetchFish,
+  firstNoteTarget,
+  handleCatches,
+  applyAck,
+  mergeFish,
+  newCatchId,
+  postCatch,
+  type WorldFish,
+} from './net/sharedfish.ts';
 import { createCatchCard } from './ui/catchcard.ts';
 import { createPrompt } from './ui/prompt.ts';
 import { createLanterns, LANTERN_PROMPT } from './lanterns/lanterns.ts';
@@ -498,7 +509,15 @@ const stampbook = createStampbook({
   getSky: () => ({ log: skyLog, seed }),
   getStamps: () => (params.debug && params.stampbook !== null ? demoStamps() : collectStamps(seed, params.city)),
 });
-const fishLog = createFishLog({ ...bookOpts, getEntries: () => (params.fishlog ? demoFish() : loadFish()) });
+const fishLog = createFishLog({
+  ...bookOpts,
+  getEntries: () => (params.fishlog ? demoFish() : loadFish()),
+  getWorld: () => worldFish,
+  onChange(open: boolean): void {
+    bookOpts.onChange(open);
+    fishWant = open;
+  },
+});
 
 // Bottles: a floating bottle every 10-20 min of sailing; the letter overlay is shared (requests reuse it later).
 const bottleSounds: Partial<Record<'clink' | 'cork-pop' | 'splash-small-1', AudioBuffer>> = {};
@@ -628,8 +647,12 @@ const fishPersist = (): boolean => !noSave && !params.fish && params.catchId ===
 function showCatch(l: Landed): void {
   const sentence = catchSentence(l.place, l.hour, l.weather);
   const first = !loadFish().some((e) => e.id === l.species.id);
+  const catchId = newCatchId();
+  // posted only when it is also saved locally, so the server's counts and the log never disagree
+  if (fishPostOn() && fishPersist()) postCatch(outbox, catchId, l.species.id, l.cm, Date.now() + clockOffsetMs);
   catchCard.show(
     {
+      catchId,
       species: l.species,
       cm: l.cm,
       sentence,
@@ -646,6 +669,34 @@ function showCatch(l: Landed): void {
       fishing.finish();
     },
   );
+}
+// Fish online: every landed fish (kept or released) is posted; the server says who was first and how many were caught. Dev seeds, no-save
+// sessions, forced clocks/weather/cities and debug teleports stay local; ?debug&fish / ?debug&catch catches are not saved, so they are not posted either.
+const fishPostOn = (): boolean =>
+  seed === WORLD_SEED &&
+  !noSave &&
+  params.hour === null &&
+  params.moon === null &&
+  !params.festival &&
+  params.weather === null &&
+  params.city === null &&
+  !(params.debug && (params.x !== null || params.z !== null || params.secret !== null));
+const worldFish: WorldFish = new Map();
+let fishFetching = false,
+  fishWant = false,
+  fishNextAt = 0;
+/** Wanted from opening the log until a fetch succeeds (the session may still be connecting): at most one try per 30 s, failures included. */
+function refreshFish(): void {
+  if (fishFetching || !fishPostOn() || online.status !== 'online' || Date.now() < fishNextAt) return;
+  fishNextAt = Date.now() + 30_000;
+  fishFetching = true;
+  void fetchFish(online).then((res) => {
+    fishFetching = false;
+    if (!res) return; // fishWant stays: the next try comes after the 30 s gap, while the log is open
+    fishWant = false;
+    mergeFish(worldFish, res);
+    fishLog.repaint();
+  });
 }
 const fishing = createFishing({
   scene: r.scene,
@@ -942,6 +993,15 @@ const gestureHud = createGestureHud({
 });
 let posT = 0;
 const cabinItems = createCabinItems();
+if (fishPostOn())
+  handleCatches(outbox, online, (id, species, ack) => {
+    if (!ack) return;
+    applyAck(worldFish, species, ack, profile.name ?? 'You', Date.now());
+    if (!ack.first) return;
+    const text = "You're the first sailor to catch this!";
+    if (firstNoteTarget(catchCard.shownCatchId, id) === 'card') catchCard.setNote(text);
+    else shell.announce(null, text, FISH_SPECIES.find((s) => s.id === species)?.name);
+  });
 if (claimsOn) handleClaims(outbox, online, applyClaim);
 if (bottlesOn())
   handleBottles(outbox, online, (status, error) => {
@@ -1321,6 +1381,7 @@ function frame(now: number): void {
   telescope.apply();
   cairnNear = nearestCity(boat.x, boat.z, nearCairn, CAIRN_RANGE);
   refreshSharedSky(sky.env.stars > 0.2);
+  if (fishWant) refreshFish();
   cairns.update(dt, boat, ox, oz, playing, cairnNear ? nearCairn : null, r.camera);
   cairns.apply(r.camera);
   refreshCairn();

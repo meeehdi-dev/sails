@@ -26,7 +26,7 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 7% 8% 9%;
+  padding: 7% 8% 11%;
 }
 .fl-head {
   align-self: stretch;
@@ -90,9 +90,9 @@
   color: rgba(58, 47, 38, 0.6);
 }
 .fl-first {
-  margin: 0.7em 0 0;
+  margin: 0.3em 0 0;
   font:
-    500 1.55em/1.2 Caveat,
+    500 1.4em/1.15 Caveat,
     cursive;
   max-width: 19em;
 }
@@ -118,4 +118,14 @@
   font:
     700 1.3em/1 Caveat,
     cursive;
+}
+.fl-world {
+  margin: 0.1em 0 0;
+  font:
+    700 1.1em/1.05 Caveat,
+    cursive;
+  color: rgba(58, 47, 38, 0.8);
+}
+.fl-facts + .fl-world {
+  margin-top: 0.45em;
 }

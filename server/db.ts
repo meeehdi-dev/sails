@@ -56,6 +56,15 @@ export interface BottleRow {
   foundAt: number | null;
 }
 
+export interface CatchStat {
+  species: string;
+  count: number;
+  /** The first-catch credit; null until someone earns it (catches without a live position or over the legend cap still count). */
+  firstPlayerId: string | null;
+  firstId: string | null;
+  firstAt: number | null;
+}
+
 export interface Db {
   createPlayer(p: Player, tokenHash: string, recoveryHash: string, now: number): void;
   playerByToken(tokenHash: string): Player | null;
@@ -112,6 +121,15 @@ export interface Db {
   bottlesMine(playerId: string): { thrown: number; found: number };
   /** Deletes bottles thrown before `before`; returns how many. */
   pruneBottles(before: number): number;
+  /** The player and species of a catch id, or null. */
+  catchById(id: string): { playerId: string; species: string } | null;
+  /** Stores a catch and bumps its species' aggregate in one transaction (`award`: it may take the first-catch credit if free); false when the id exists. */
+  insertCatch(c: { id: string; species: string; playerId: string; at: number; size: number; award: boolean }): boolean;
+  /** Species of this player's catches at/after `at`. */
+  catchSpeciesSince(playerId: string, at: number): string[];
+  catchStat(species: string): CatchStat | null;
+  /** Every species with catches, with the first catcher's current name. */
+  catchStats(): (CatchStat & { name: string | null })[];
   close(): void;
 }
 
@@ -170,6 +188,22 @@ const MIGRATIONS: string[] = [
   ) STRICT`,
   'CREATE INDEX bottles_player ON bottles (player_id, created_at)',
   'CREATE INDEX bottles_x ON bottles (x, created_at)',
+  `CREATE TABLE catches (
+    id TEXT PRIMARY KEY,
+    species TEXT NOT NULL,
+    player_id TEXT NOT NULL REFERENCES players(id),
+    at INTEGER NOT NULL,
+    size INTEGER NOT NULL
+  ) STRICT`,
+  'CREATE INDEX catches_species ON catches (species, at)',
+  `CREATE TABLE fish_stats (
+    species TEXT PRIMARY KEY,
+    count INTEGER NOT NULL,
+    first_player_id TEXT REFERENCES players(id),
+    first_id TEXT,
+    first_at INTEGER
+  ) STRICT`,
+  'CREATE INDEX catches_player ON catches (player_id, at)',
 ];
 
 function migrate(db: DatabaseSync): void {
@@ -256,7 +290,39 @@ export function openDb(path: string): Db {
   );
   const bMine = db.prepare('SELECT COUNT(*) AS thrown, COUNT(found_by) AS found FROM bottles WHERE player_id = ?');
   const bPrune = db.prepare('DELETE FROM bottles WHERE created_at < ?');
+  const FSEL =
+    'SELECT f.species, f.count, f.first_player_id AS firstPlayerId, f.first_id AS firstId, f.first_at AS firstAt';
+  const fById = db.prepare('SELECT player_id AS playerId, species FROM catches WHERE id = ?');
+  const fInsert = db.prepare('INSERT OR IGNORE INTO catches (id, species, player_id, at, size) VALUES (?, ?, ?, ?, ?)');
+  const fUpsert = db.prepare(
+    `INSERT INTO fish_stats (species, count, first_player_id, first_id, first_at) VALUES (?, 1, ?, ?, ?)
+     ON CONFLICT (species) DO UPDATE SET count = count + 1,
+       first_player_id = COALESCE(first_player_id, excluded.first_player_id),
+       first_id = COALESCE(first_id, excluded.first_id),
+       first_at = COALESCE(first_at, excluded.first_at)`,
+  );
+  const fSince = db.prepare('SELECT species FROM catches WHERE player_id = ? AND at >= ?');
+  const fOne = db.prepare(`${FSEL} FROM fish_stats f WHERE f.species = ?`);
+  const fAll = db.prepare(
+    `${FSEL}, p.name AS name FROM fish_stats f LEFT JOIN players p ON p.id = f.first_player_id ORDER BY f.species`,
+  );
   return {
+    catchById: (id) => (fById.get(id) as unknown as { playerId: string; species: string } | undefined) ?? null,
+    insertCatch(c) {
+      db.exec('BEGIN');
+      try {
+        const fresh = Number(fInsert.run(c.id, c.species, c.playerId, c.at, c.size).changes) > 0;
+        if (fresh) fUpsert.run(c.species, c.award ? c.playerId : null, c.award ? c.id : null, c.award ? c.at : null);
+        db.exec('COMMIT');
+        return fresh;
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
+    },
+    catchSpeciesSince: (p, at) => (fSince.all(p, at) as unknown as { species: string }[]).map((r) => r.species),
+    catchStat: (s) => (fOne.get(s) as unknown as CatchStat | undefined) ?? null,
+    catchStats: () => fAll.all() as unknown as (CatchStat & { name: string | null })[],
     bottleById: (id) => (bById.get(id) as unknown as BottleRow | undefined) ?? null,
     insertBottle: (b) => Number(bInsert.run(b.id, b.playerId, b.phrases, b.x, b.z, b.createdAt).changes) > 0,
     bottlesThrownSince: (p, since) => Number((bSince.get(p, since) as { n: number | bigint }).n),
