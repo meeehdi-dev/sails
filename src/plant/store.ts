@@ -16,15 +16,12 @@ export interface GardenState {
   seeds: Record<string, number>;
   /** Species whose city seed was already given (one per species). */
   given: string[];
-  /** The porthole stands open (rain waters the plant). */
-  open: boolean;
 }
 
 export const defaultGarden = (): GardenState => ({
   pots: [plant(emptyPot(), STARTER, 0)],
   seeds: {},
   given: [],
-  open: false,
 });
 
 const int = (v: unknown, lo: number, hi: number): number | null =>
@@ -59,7 +56,7 @@ export function sanitizeGarden(raw: unknown): GardenState {
   const given = Array.isArray(o.given)
     ? SPECIES.filter((s) => (o.given as unknown[]).includes(s.id)).map((s) => s.id)
     : [];
-  return { pots: (o.pots as unknown[]).slice(0, MAX_POTS).map(sanitizePot), seeds, given, open: o.open === true };
+  return { pots: (o.pots as unknown[]).slice(0, MAX_POTS).map(sanitizePot), seeds, given };
 }
 
 export const loadGarden = (storage?: Storage | null): GardenState => readGlobal(PLANT_KEY, sanitizeGarden, storage);

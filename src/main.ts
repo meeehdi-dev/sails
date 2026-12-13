@@ -173,6 +173,7 @@ const drop = createDropDetector(),
   bowSpray = createBowSpray(r.scene);
 let dropLvl = 0;
 const input = createInput(r.gl.domElement, params.pitch ?? DEFAULT_PITCH);
+if (params.debug && new URLSearchParams(location.search).get('lamp') === '0') input.lampOn = false; // ?debug&lamp=0: start with the lamp off (screenshots)
 if (params.dist !== null) input.camDist = params.dist; // ?dist=<m>: orbit distance
 input.orbitYaw = params.camyaw ?? 0; // ?camyaw=<rad>: fixed orbit for screenshots
 const cam = createChaseCamera(r.camera, start.yaw);
@@ -516,7 +517,7 @@ function refreshCairn(): void {
   });
 }
 const overlayOpen = (): boolean => letter.isOpen || stampbook.isOpen || map.isOpen;
-// The windowsill plant grows one stage per local date sailed 5+ min; an open porthole in the rain waters it.
+// The windowsill plant grows one stage per local date sailed 5+ min.
 const garden = createGarden({
   persist: () => !noSave && !params.plant,
   ...(params.plant
@@ -542,9 +543,6 @@ const plantPanel = createPlantPanel({
   onWater() {
     if (dripBuf) audio.playOneShot(dripBuf, { gain: 0.9, rate: 1.1 });
   },
-});
-garden.onChange((w) => {
-  if (w === 'rain' && dripBuf) audio.playOneShot(dripBuf, { gain: 0.5, rate: 0.9 });
 });
 
 const profile = loadProfile();
@@ -645,6 +643,7 @@ const cabin = createCabin(
     },
     settings: () => shell.openSettings(),
     credits: () => shell.openCredits(),
+    lamp: () => void (input.lampOn = !input.lampOn), // the same state as the L key and the boat lamp
     plant: () => {
       if (!dripBuf)
         void audio
@@ -934,13 +933,13 @@ function frame(now: number): void {
   cairns.apply(r.camera);
   refreshCairn();
   garden.tick(dt, playing && Math.abs(boat.speed) > 0.5 && !stampbook.isOpen && !letter.isOpen && !map.isOpen);
-  garden.rain(weather.rain + weather.drizzle * 0.5 > 0.25);
   cabin.update(
     dt,
     shell.inCabin || (shell.state === 'loading' && !skipsTitle),
     T,
     boat.roll,
     (shell.state === 'title' || shell.state === 'paused') && !overlayOpen(),
+    input.lampOn,
   ); // (it is already there behind the loading screen)
   cabin.blendCamera(r.camera, model.group, boat.roll);
   r.cabin = cabin.k > 0;
@@ -970,7 +969,7 @@ function frame(now: number): void {
   a.fz = -Math.cos(boat.yaw);
   audio.update(a, dt);
   ambience.update(dt, boat, sky.env.lampFade, ox, oz, dropLvl);
-  cityAudio.update(dt, boat.x, boat.z, ox, oz, sky.env.lampFade, festive.near);
+  cityAudio.update(dt, boat.x, boat.z, ox, oz, sky.env.lampFade, festive.near, festive.bursts, world.worldSec);
   const cp = r.camera.position;
   weatherAudio.update(
     dt,

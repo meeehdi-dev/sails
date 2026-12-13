@@ -137,6 +137,8 @@ interface Current {
   lantern: Lantern;
   inst: Instance;
   flutter?: Object3D | undefined;
+  /** Mast axis (x, z) in the Sail node's space: the flutter yaws about it, so the head and luff stay on the mast. */
+  pivot?: readonly [number, number] | undefined;
 }
 
 /** The sail sheet is never a deck: rays for the lamp skip it. */
@@ -185,6 +187,31 @@ function probe(e: BoatEntry, inst: Instance, holder: Group): Probe {
   };
 }
 
+/** Mast axis of a sail node: the mean (x, z) of its highest vertices (the head sits on the mast top). */
+function mastAxis(sail: Object3D): [number, number] {
+  const pts: Vector3[] = [];
+  let top = -Infinity;
+  sail.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const p = o.geometry.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const v = new Vector3().fromBufferAttribute(p, i);
+      pts.push(v);
+      top = Math.max(top, v.y);
+    }
+  });
+  let x = 0,
+    z = 0,
+    n = 0;
+  for (const v of pts)
+    if (v.y > top - 0.15) {
+      x += v.x;
+      z += v.z;
+      n++;
+    }
+  return n ? [x / n, z / n] : [0, 0];
+}
+
 function buildGlb(e: BoatEntry, inst: Instance): Current {
   const holder = new Group();
   const pr = probe(e, inst, holder),
@@ -193,10 +220,11 @@ function buildGlb(e: BoatEntry, inst: Instance): Current {
   const flutter = e.sail ? (inst.root.getObjectByName('Sail') ?? undefined) : undefined;
   const [lx, lz] = e.lamp ?? [-0.4, 1.9],
     footY = deckAt(lx, lz);
+  const pivot = flutter ? mastAxis(flutter) : undefined;
   markShadow(holder, true);
   const lantern = addLantern(holder, new Vector3(lx, footY + LAMP_H, lz), footY);
   markShadow(lantern.root);
-  return { holder, mask, inst, flutter, lantern };
+  return { holder, mask, inst, flutter, pivot, lantern };
 }
 
 // ---- Remote boats: clones that share geometry and materials; a bulb that glows, no light ----
@@ -302,8 +330,14 @@ export function createBoat(scene: Scene): BoatModel {
       if (cur?.flutter) {
         const a = 0.015 + 0.04 * Math.abs(s.belly);
         flutterPh += Math.min(Math.max(s.t - lastT, 0), 0.1) * (2 + s.speed * 0.3);
-        cur.flutter.rotation.y = a * Math.sin(flutterPh);
-        cur.flutter.rotation.z = a * 0.5 * Math.sin(flutterPh * 1.3 + 1);
+        // yaw about the mast axis (not the boat origin) and no roll: a roll lifts the head off the mast top
+        const th = a * Math.sin(flutterPh) * 1.5,
+          // assumes the flutter node's own x/z is 0 before the pivot shift (it is set absolutely below)
+          [px, pz] = cur.pivot ?? [0, 0],
+          c = Math.cos(th),
+          sn = Math.sin(th);
+        cur.flutter.rotation.y = th;
+        cur.flutter.position.set(px - (c * px + sn * pz), cur.flutter.position.y, pz - (-sn * px + c * pz));
       }
       lastT = s.t;
     },

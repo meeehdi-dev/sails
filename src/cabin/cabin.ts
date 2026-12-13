@@ -46,7 +46,7 @@ import type { CabinItems } from './items.ts';
 import { G } from '../uniforms.ts';
 import './cabin.css';
 
-export type CabinItemId = 'porthole' | 'boat' | 'stampbook' | 'chart' | 'settings' | 'credits' | 'plant';
+export type CabinItemId = 'porthole' | 'boat' | 'stampbook' | 'chart' | 'settings' | 'credits' | 'plant' | 'lamp';
 /** What each cabin object does when picked. */
 export type CabinActions = Record<CabinItemId, () => void> & {
   /** A toy boat was clicked while the picker is open (index into the boat catalog). */
@@ -65,7 +65,7 @@ export interface Cabin {
   settle(): void;
   /** `open`: the pause menu is up. `roll` is the boat's roll (the room leans with it a little). */
   /** `active`: the cabin list is the top layer (no dialog, settings, picker or panel over it); only then is the room hoverable. */
-  update(dt: number, open: boolean, T: number, roll: number, active: boolean): void;
+  update(dt: number, open: boolean, T: number, roll: number, active: boolean, lampOn: boolean): void;
   /** After the chase camera: slides `camera` toward the porthole view by `k`. `hull` is the boat group (its matrix places the view). */
   blendCamera(camera: PerspectiveCamera, hull: Object3D, roll: number): void;
   /** Muffled-roof amount 0..1 for the rain audio. */
@@ -78,8 +78,8 @@ const PORT = { x: 0.4, y: 0.4, r: 0.55 };
 const DESK_TOP = -0.6;
 const EASE_S = 1.15;
 /** Where the world camera sits in boat space (outboard on the port side, above the deck) and how far it looks up. */
-const SEAT: readonly [number, number, number] = [-2.3, 1.55, 0.2];
-const SEAT_LOOK_Y = 0.05;
+const SEAT: readonly [number, number, number] = [-2.3, 1.2, 0.2];
+const SEAT_LOOK_Y = -0.2;
 const BRASS = 0xd9a441,
   INK = 0x2a1d17;
 
@@ -122,6 +122,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
     radio: kit.mat(0x7a4a2c),
     cloth: kit.mat(0xd8b87a),
     amberLit: kit.mat(0xffc66b, { emissive: 0xffa640 }),
+    bulb: kit.mat(0xffc66b, { emissive: 0xffa640 }),
     white: kit.mat(0xece6d6),
   };
   const glassPort = kit.glass(0xbfe2f2, 0.035),
@@ -379,7 +380,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
   {
     put(lamp, new CylinderGeometry(0.01, 0.01, LAMP_LEN - 0.2, 4), mats.dark, 0, -(LAMP_LEN - 0.2) / 2, 0, 0, 0, 0, 0);
     put(lamp, new CylinderGeometry(0.06, 0.1, 0.1, 8), mats.brass, 0, -LAMP_LEN + 0.14, 0, 0, 0, 0, 0.006);
-    put(lamp, new IcosahedronGeometry(0.11, 1), mats.amberLit, 0, -LAMP_LEN + 0.02, 0, 0, 0, 0, 0.006);
+    put(lamp, new IcosahedronGeometry(0.11, 1), mats.bulb, 0, -LAMP_LEN + 0.02, 0, 0, 0, 0, 0.006);
     put(lamp, new CylinderGeometry(0.095, 0.07, 0.03, 8), mats.brass, 0, -LAMP_LEN - 0.1, 0, 0, 0, 0, 0.004);
   }
 
@@ -392,11 +393,22 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
     ['boat', 'Your boat', 'sail', toys.group, false],
     ['stampbook', 'Stampbook', 'book', stampbook, false],
     ['plant', 'Plant', 'plant', plant, false],
+    ['lamp', 'Lamp', 'lamp', lamp, false],
     ['chart', 'Map', 'map', chart, false],
     ['settings', 'Settings', 'settings', radio, false],
     ['credits', 'Credits', 'credits', frame, false],
   ];
-  for (const [id, label, icon, mesh, soon] of reg) items.add({ id, label, icon, mesh, soon, open: () => act[id]() });
+  let lampState = true; // last lampOn passed to update(), for the menu's aria-pressed
+  for (const [id, label, icon, mesh, soon] of reg)
+    items.add({
+      id,
+      label,
+      icon,
+      mesh,
+      soon,
+      open: () => act[id](),
+      ...(id === 'lamp' ? { pressed: () => lampState } : {}),
+    });
 
   // --- hover label + vignette (DOM) --------------------------------------------------------------------------
   const vignette = document.createElement('div');
@@ -409,6 +421,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
   let k = 0,
     want = false,
     swing = 0,
+    lampLvl = 1, // eased 0 (off) .. 1 (on)
     vigOn = false,
     gone = false,
     shown: Object3D | null = null,
@@ -507,7 +520,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
     get roof() {
       return k;
     },
-    update(dt, open, T, roll, active) {
+    update(dt, open, T, roll, active, lampOn) {
       want = open;
       const target = want ? 1 : 0;
       if (reduced.matches || instant) k = target;
@@ -543,23 +556,29 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
       rollNow = roll * 0.3;
       kit.shared.uAlpha.value = MathUtils.smoothstep(k, 0, 0.7);
       // lamp sway
-      swing = reduced.matches ? 0 : Math.sin(T * 0.9) * 0.045 + Math.sin(T * 1.7 + 1) * 0.015 - roll * 0.4;
+      const sw = reduced.matches ? 0 : Math.sin(T * 0.9) * 0.045 + Math.sin(T * 1.7 + 1) * 0.015 - roll * 0.4;
+      swing += (sw - swing) * Math.min(1, dt * 5); // low-pass: the light never jerks with the boat's roll
       lamp.rotation.z = swing;
+      lampState = lampOn;
+      lampLvl += ((lampOn ? 1 : 0) - lampLvl) * Math.min(1, dt * 7);
       kit.shared.uLamp.value.set(
         lampPivot.x + Math.sin(swing) * (LAMP_LEN - 0.02),
         lampPivot.y - Math.cos(swing) * (LAMP_LEN - 0.02),
         lampPivot.z,
       );
-      const fl = 1 + 0.035 * Math.sin(T * 7.3) + 0.02 * Math.sin(T * 12.9 + 2);
+      const fl = (1 + 0.02 * Math.sin(T * 3.1) + 0.012 * Math.sin(T * 5.3 + 2)) * lampLvl;
       const sunUp = Math.min(1, G.uSunCol.value.g * 1.6); // by day the lamp is a little weaker, so the room is less orange
       const lampK = fl * (1 - 0.3 * sunUp);
       kit.shared.uLampCol.value.setRGB(lampK, 0.68 * lampK, 0.36 * lampK);
+      mats.bulb.uniforms['uEmissive']!.value.setRGB(1, 0.65, 0.25).multiplyScalar(0.15 + 0.85 * lampLvl);
+      glow.visible = lampLvl > 0.01;
       glow.position.copy(kit.shared.uLamp.value);
       glow.quaternion.copy(cam.quaternion);
       glowMat.uniforms['uGlow']!.value = fl;
       // light: the sky's ambient, plus the sun's or the moon's light coming through the porthole
       const a = G.uAmbient.value;
-      kit.shared.uAmb.value.setRGB(0.06 + a.r * 0.75, 0.05 + a.g * 0.7, 0.07 + a.b * 0.7);
+      const lo = 0.05 * (1 - lampLvl); // lamp off: a little more fill, so the room stays readable by the porthole light
+      kit.shared.uAmb.value.setRGB(0.06 + lo + a.r * 0.75, 0.05 + lo + a.g * 0.7, 0.07 + lo * 1.2 + a.b * 0.7);
       const s = G.uSunCol.value,
         m = G.uMoonCol.value,
         z = G.uZenith.value;
@@ -606,12 +625,12 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
     blendCamera(camera, hull, roll) {
       if (k <= 0) return;
       const e = k * k * (3 - 2 * k);
-      // the seat: outboard of the port rail, looking out along the boat's beam, the horizon a touch above the middle
+      // the seat: outboard of the port rail, a little above the water, looking out to port: sea up to the horizon, sky above
       hull.updateMatrixWorld();
       _p.set(SEAT[0], SEAT[1], SEAT[2]).applyMatrix4(hull.matrixWorld);
       _d.set(-1, SEAT_LOOK_Y, 0).transformDirection(hull.matrixWorld);
       _pose.position.copy(_p);
-      _pose.lookAt(_p.x + _d.x, _p.y + _d.y, _p.z + _d.z);
+      _pose.lookAt(_p.x - _d.x, _p.y - _d.y, _p.z - _d.z); // (a plain Object3D aims +z at its target; the view looks along -z)
       _pose.rotateZ(roll * 0.3);
       camera.position.lerp(_pose.position, e);
       _q.copy(_pose.quaternion);

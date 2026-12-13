@@ -58,7 +58,7 @@ test('travelling east by more than a day (date jumps forward then back) never do
 
 test('seconds survive a save and reload and keep accumulating', () => {
   let p = advance(fresh(), D + 1, 100.37);
-  const back = sanitizeGarden(JSON.parse(JSON.stringify({ pots: [p], seeds: {}, given: [], open: false }))).pots[0]!;
+  const back = sanitizeGarden(JSON.parse(JSON.stringify({ pots: [p], seeds: {}, given: [] }))).pots[0]!;
   assert.equal(back.sec, p.sec);
   p = advance(back, D + 1, 200);
   assert.equal(p.stage, 1);
@@ -132,11 +132,6 @@ test('watering counts once a date and makes the plant lusher', () => {
   assert.equal(water(emptyPot(), D).water, 0);
 });
 
-test('rain at an open porthole waters like a hand does (same call, once a date)', () => {
-  const p = water(water(fresh(), D), D);
-  assert.equal(p.water, 1);
-});
-
 test('harvest only at the seeds stage; yield follows watering; the pot empties', () => {
   let p = fresh();
   assert.equal(harvest(p), null);
@@ -158,11 +153,11 @@ test('sanitizeGarden repairs junk and caps', () => {
     pots: [{ species: 'nope' }, { species: 'monstera', stage: 99, water: -4 }, {}, {}, {}, {}],
     seeds: { monstera: 5000, glowcap: 3, bogus: 1 },
     given: ['glowcap', 'x'],
-    open: 'yes',
+    open: true, // an old save's field: ignored
   });
   assert.equal(g.pots.length, 1);
   assert.equal(g.pots[0]!.species, null);
   assert.deepEqual(g.seeds, { glowcap: 3 });
   assert.deepEqual(g.given, ['glowcap']);
-  assert.equal(g.open, false);
+  assert.ok(!('open' in g));
 });

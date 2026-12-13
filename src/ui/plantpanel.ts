@@ -1,6 +1,6 @@
 /**
  * The plant panel: the shared letter sheet (focus, Esc and Tab handled there) with the plant's state and its actions: water, gather
- * seeds, plant a seed when the pot is empty, open or close the porthole (an open one lets rain water the plant).
+ * seeds, plant a seed when the pot is empty.
  * Every action re-shows the sheet with the new state.
  */
 import { LAST_STAGE, canWater, localDay, lush } from '../plant/growth.ts';
@@ -40,7 +40,7 @@ export function createPlantPanel(o: PlantPanelOptions): PlantPanel {
       open();
     };
     const actions: LetterAction[] = [];
-    let note: string | null = g.state.open ? 'The porthole is open: rain will water the plant.' : null;
+    let note: string | null = null;
     if (sp) {
       if (p.stage >= LAST_STAGE)
         actions.push({ label: 'Gather seeds', primary: true, run: again(() => void g.gather()) });
@@ -52,17 +52,13 @@ export function createPlantPanel(o: PlantPanelOptions): PlantPanel {
             if (g.waterByHand()) o.onWater?.();
           }),
         });
-      else note = `Watered today. ${note ?? ''}`.trim();
+      else note = 'Watered today.';
     } else {
       for (const s of SPECIES.filter((x) => (g.state.seeds[x.id] ?? 0) > 0))
         actions.push({ label: `Plant ${s.name} (${g.state.seeds[s.id]})`, run: again(() => void g.sow(s.id)) });
       if (actions.length === 0) note = 'No seeds yet. Cities give one, and so does a plant in flower.';
       else actions[0]!.primary = true;
     }
-    actions.push({
-      label: g.state.open ? 'Close the porthole' : 'Open the porthole',
-      run: again(() => g.setOpen(!g.state.open)),
-    });
     const more = sp && lush(p) > 0 ? ' It looks well looked after.' : '';
     o.letter.show({
       title: sp ? sp.name : 'An empty pot',

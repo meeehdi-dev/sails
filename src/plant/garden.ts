@@ -5,7 +5,7 @@ import { MAX_SEEDS, defaultGarden, loadGarden, saveGarden, type GardenState } fr
 import { speciesById, speciesForTheme, type Species } from './species.ts';
 import type { ThemeId } from '../world/themes.ts';
 
-export type WaterKind = 'hand' | 'rain';
+export type WaterKind = 'hand';
 
 export interface GardenOptions {
   /** False: nothing is written (debug sessions). */
@@ -24,8 +24,6 @@ export interface Garden {
   tick(dt: number, sailing: boolean): void;
   /** Hand water. False when empty or already watered today. */
   waterByHand(): boolean;
-  /** Called per frame: it is raining on the open porthole. Waters at most once a date. */
-  rain(raining: boolean): void;
   /** Plant a seed from the box into the empty pot. */
   sow(id: string): boolean;
   /** Gather the seeds of a plant gone to seed; returns how many (0 = nothing to gather). */
@@ -34,7 +32,6 @@ export interface Garden {
   addSeed(id: string, n?: number): boolean;
   /** A city's seed, once per species. Returns the species when a seed was added. */
   cityGift(theme: ThemeId): Species | null;
-  setOpen(open: boolean): void;
   /** Fires after any change; the second argument is set when a watering just happened. */
   onChange(cb: (watered: WaterKind | null) => void): void;
   flush(): void;
@@ -49,8 +46,7 @@ export function createGarden(o: GardenOptions): Garden {
   let dirty = false,
     since = 0,
     acc = 0,
-    sailed = 0,
-    today = day();
+    sailed = 0;
   const pot0 = (): Pot => state.pots[0]!;
   const set = (p: Pot): void => void (state.pots[0] = p);
   const fire = (w: WaterKind | null = null): void => {
@@ -74,7 +70,7 @@ export function createGarden(o: GardenOptions): Garden {
       if (sailing) sailed += dt;
       if (acc < 1) return;
       const before = pot0(),
-        next = advance(before, (today = day()), sailed);
+        next = advance(before, day(), sailed);
       acc = sailed = 0;
       if (next !== before) {
         set(next);
@@ -86,26 +82,19 @@ export function createGarden(o: GardenOptions): Garden {
     },
     waterByHand() {
       const p = pot0(),
-        d = (today = day());
+        d = day();
       if (!canWater(p, d)) return false;
       set(water(p, d));
       fire('hand');
       save();
       return true;
     },
-    rain(raining) {
-      if (!raining || !state.open || !notEmpty()) return;
-      const p = pot0();
-      if (!canWater(p, today)) return;
-      set(water(p, today));
-      fire('rain');
-    },
     sow(id) {
       const n = state.seeds[id] ?? 0;
       if (notEmpty() || n < 1 || !speciesById(id)) return false;
       if (n === 1) delete state.seeds[id];
       else state.seeds[id] = n - 1;
-      set(plant(pot0(), id, (today = day())));
+      set(plant(pot0(), id, day()));
       fire();
       save();
       return true;
@@ -133,11 +122,6 @@ export function createGarden(o: GardenOptions): Garden {
       state.given.push(s.id);
       this.addSeed(s.id);
       return s;
-    },
-    setOpen(open) {
-      state.open = open;
-      fire();
-      save();
     },
     onChange(cb) {
       subs.push(cb);

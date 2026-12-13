@@ -13,6 +13,8 @@ export interface CabinItem {
   mesh: Object3D;
   /** Placeholder spot: listed and highlighted, but opening does nothing yet. */
   soon?: boolean;
+  /** Toggle items (the lamp): current state, mirrored as aria-pressed by the DOM menu. */
+  pressed?: () => boolean;
   open(): void;
 }
 

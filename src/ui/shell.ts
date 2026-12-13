@@ -266,6 +266,11 @@ export function createShell(opts: ShellOptions): Shell {
         it.icon,
       );
       if (it.soon) b.setAttribute('aria-disabled', 'true');
+      const sync = (): void => {
+        if (it.pressed) b.setAttribute('aria-pressed', String(it.pressed()));
+      };
+      sync();
+      for (const ev of ['click', 'focus', 'mouseenter']) b.addEventListener(ev, sync);
       b.addEventListener('mouseenter', hover(it.id));
       b.addEventListener('focus', hover(it.id));
       b.addEventListener('mouseleave', hover(null));

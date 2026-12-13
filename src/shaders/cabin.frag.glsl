@@ -9,7 +9,8 @@ varying vec3 vN; varying vec3 vW; varying vec2 vUv;
 varying vec3 vCol;
 #endif
 float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-float band(float x){ return 0.4*step(0.08,x)+0.33*step(0.3,x)+0.27*step(0.62,x); }
+// soft toon bands: the steps keep their place but blend over a wide ramp, so the lamp's pool has no hard rings
+float band(float x){ return 0.4*smoothstep(0.0,0.2,x)+0.33*smoothstep(0.16,0.46,x)+0.27*smoothstep(0.4,0.85,x); }
 void main(){
   if(uAlpha<0.999 && fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))))>uAlpha) discard;
   vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n;
@@ -27,11 +28,11 @@ void main(){
     base*=1.0-0.06*step(0.82,fract(a*4.0+tone*5.0)); // grain
   }
   vec3 L=uLamp-vW; float d=length(L);
-  float lampT=2.1/(1.0+0.45*d*d)*clamp(dot(n,L/d)*0.6+0.55,0.0,1.0);
+  float lampT=2.1/(1.0+0.45*d*d)*smoothstep(-0.1,1.0,dot(n,L/d)*0.6+0.55);
   vec3 lit=uAmb+uLampCol*band(lampT*0.8)*1.2;
   // the window pool: an oval of day (or moon) light on desk and floor below the porthole, split by the bar of the frame
   vec2 pp=vec2(vW.x-uPool.x,vW.z-(uPool.y+(0.45-vW.y)*0.9))/uPool.zw;
-  float pool=step(dot(pp,pp),1.0)*step(0.7,n.y)*step(vW.y,-0.3)*(1.0-0.5*step(abs(pp.x-0.05),0.05));
+  float pool=(1.0-smoothstep(0.55,1.0,dot(pp,pp)))*smoothstep(0.6,0.8,n.y)*step(vW.y,-0.3)*(1.0-0.5*(1.0-smoothstep(0.03,0.07,abs(pp.x-0.05))));
   lit+=uDayCol*(0.32*(0.55+0.45*n.z)+0.8*pool);
 #ifdef VCOL
   base*=vCol;

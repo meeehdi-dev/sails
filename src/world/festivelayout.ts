@@ -408,7 +408,7 @@ export function festiveLayout(island: IslandData, seed: number, city: City, deco
       c = col(b),
       c2 = col(b + 1),
       sc = rr(0.9, 1.25);
-    put(x, h, z, 2.4, [1, 0.9, 0.6], KIND.firework, phase, period, 1.8, 1, 0, 0, 0, h);
+    put(x, h, z, 2.4, [1, 0.9, 0.6], KIND.firework, phase, period, ROCKET_S, 1, 0, 0, 0, h);
     for (let k = 0; k < 48; k++) {
       const inner = k >= 30,
         n = inner ? 18 : 30,
@@ -427,7 +427,7 @@ export function festiveLayout(island: IslandData, seed: number, city: City, deco
         KIND.firework,
         phase,
         period,
-        1.8,
+        ROCKET_S,
         0,
         Math.cos(ph) * s * sp,
         u * sp,
@@ -437,4 +437,53 @@ export function festiveLayout(island: IslandData, seed: number, city: City, deco
     }
   }
   return lay;
+}
+
+/** One firework burst of the shared schedule (audio and visuals both read it). World coordinates (x, z), height y in metres. */
+export interface Burst {
+  /** World seconds at which the shell bursts (the rocket launches `ROCKET_S` earlier). */
+  t: number;
+  x: number;
+  y: number;
+  z: number;
+  /** Deterministic per-burst integer for the audio's random picks. */
+  key: number;
+}
+/** Rocket flight time (s): the `p1` of every rocket light, so the shader's burst moment is `ROCKET_S` into its loop. */
+export const ROCKET_S = 1.8;
+export const newBurst = (): Burst => ({ t: 0, x: 0, y: 0, z: 0, key: 0 });
+
+/**
+ * Appends to `out[start..]` the bursts of `lay` (an island centred at cx, cz) with t0 <= t < t1, in world seconds, and returns the
+ * new count (stops at out.length). Mirrors the vertex shader: a rocket with loop length `per` and phase `ph` bursts whenever
+ * fract(t / per + ph) crosses ROCKET_S / per. Pure, allocation-free.
+ */
+export function burstsBetween(
+  lay: Layout,
+  cx: number,
+  cz: number,
+  t0: number,
+  t1: number,
+  out: Burst[],
+  start = 0,
+): number {
+  let n = start;
+  const d = lay.data;
+  for (let i = 0; i < lay.n && n < out.length; i++) {
+    const o = i * STRIDE;
+    if (d[o + 7] !== KIND.firework || d[o + 11]! < 0.5) continue; // sparks and halo are not rockets
+    const per = d[o + 9]!,
+      ph = d[o + 8]!;
+    for (let k = Math.ceil((t0 - ROCKET_S) / per + ph); n < out.length; k++) {
+      const t = per * (k - ph) + ROCKET_S;
+      if (t >= t1) break;
+      const b = out[n++]!;
+      b.t = t;
+      b.x = cx + d[o]!;
+      b.y = d[o + 1]!;
+      b.z = cz + d[o + 2]!;
+      b.key = hash3(i, k, 77);
+    }
+  }
+  return n;
 }

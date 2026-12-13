@@ -18,7 +18,7 @@ import { G } from '../uniforms.ts';
 import { cityOf } from '../world/city.ts';
 import { decorate } from '../world/decor.ts';
 import { CELL, islandsNear, type IslandData } from '../world/gen.ts';
-import { MAX_LIGHTS, STRIDE, festiveLayout, type Layout } from '../world/festivelayout.ts';
+import { MAX_LIGHTS, STRIDE, burstsBetween, festiveLayout, type Burst, type Layout } from '../world/festivelayout.ts';
 import { FESTIVALS } from '../world/festival.ts';
 import { SHORE } from '../world/shore.ts';
 import { WORLD_SPAWN } from '../world/state.ts';
@@ -140,6 +140,8 @@ export interface Festive {
     fogK: number,
   ): void;
   readonly near: FestiveNear;
+  /** Bursts of every drawn town with t0 <= t < t1 (world seconds) into `out` (same schedule the shader draws); returns the count. */
+  bursts: (t0: number, t1: number, out: Burst[]) => number;
   setSeed(seed: number): void;
   dispose(): void;
 }
@@ -207,6 +209,11 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
 
   return {
     near,
+    bursts: (t0, t1, out) => {
+      let n = 0;
+      for (const s of slots) if (s.id !== '' && s.mesh.visible) n = burstsBetween(s.lay, s.x, s.z, t0, t1, out, n);
+      return n;
+    },
     setSeed(v) {
       seed = v;
       dirty = true;

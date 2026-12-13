@@ -7,10 +7,13 @@ import { catalog } from '../assets/catalog.ts';
 import { nearestCity, type NearestCity } from '../world/query.ts';
 import type { AudioEngine } from './engine.ts';
 import type { FestiveNear } from '../render/festive.ts';
-import { HUSH_RANGE, bonfireGain, chatterGain, cityMusicGain, fireworksGain } from './mix.ts';
+import { HUSH_RANGE, bonfireGain, chatterGain, cityMusicGain } from './mix.ts';
+import { createFireworkPlayer, type FireworkPlayer } from './fireworks.ts';
+import { FIREWORK_PROFILE, PROFILES, burstDelay, burstDistance } from './fireworkmix.ts';
+import { newBurst, type Burst } from '../world/festivelayout.ts';
 
-/** Speed of sound (m/s): distant fireworks are heard after they are seen. */
-const SOUND_MS = 343;
+/** Bursts are handed to the player this many seconds before they flash (the 10 Hz tick needs a margin). */
+const FW_LOOK = 0.4;
 const TICK = 0.1;
 const SWAP = 1.2; // s to fade the old source out before the next one starts
 const TC = 0.25;
@@ -98,9 +101,23 @@ function createBed(audio: AudioEngine): {
   };
 }
 
+/** The shared burst schedule (render/festive.ts `bursts`). */
+export type FireworkSchedule = (t0: number, t1: number, out: Burst[]) => number;
+
 export interface CityAudio {
   /** `fest`: the nearest celebrating city (festive music, louder crowd, fireworks and bonfire), null/inactive when none. */
-  update(dt: number, wx: number, wz: number, ox: number, oz: number, night: number, fest?: FestiveNear | null): void;
+  update(
+    dt: number,
+    wx: number,
+    wz: number,
+    ox: number,
+    oz: number,
+    night: number,
+    fest?: FestiveNear | null,
+    /** Fireworks: the visual burst schedule and the world clock (s). */
+    bursts?: FireworkSchedule,
+    worldSec?: number,
+  ): void;
   /** Within HUSH_RANGE of a city: the game music hushes. */
   readonly near: boolean;
 }
@@ -119,9 +136,13 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
   // chatter, bonfire (loops) and fireworks (one-shots)
   const chatter = createBed(audio),
     fire = createBed(audio);
-  const fwBuf: { b: AudioBuffer | null; loading: boolean } = { b: null, loading: false };
-  let fwNext = 0,
-    fwPan: PannerNode | null = null,
+  const fwBursts: Burst[] = Array.from({ length: 32 }, newBurst);
+  let fw: FireworkPlayer | null = null,
+    fwLoading = false,
+    fwEnd = -1, // schedule is consumed up to here (world s); -1 = not started
+    fwSec = -1,
+    fwRec: AudioBuffer | null = null,
+    fwSource: FireworkSchedule | null = null,
     fest: FestiveNear | null = null,
     shelf: BiquadFilterNode | null = null,
     shelfDb = 0;
@@ -211,40 +232,31 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
     const wantF =
       f !== null && f.active && f.sound === 'bonfire' && fg > 0 ? (catalog.audio['bonfire']?.url ?? '') : '';
     fire.tick(wantF, fg, dt, ctx, gr.ambience, f ? f.x - ox : 0, f ? f.z - oz : 0);
-    if (fwPan && f) setPos(fwPan, f.x - ox, f.z - oz, t); // keeps the sound on the town when the floating origin shifts
-    if (f !== null && f.active) {
-      fwNext -= dt;
-      const g = fireworksGain(f.dist);
-      if (fwNext <= 0 && g > 0.02) {
-        const b = fwBuf.b;
-        if (b) {
-          const src = ctx.createBufferSource(),
-            gn = ctx.createGain(),
-            p = panner(ctx);
-          src.buffer = b;
-          gn.gain.value = g;
-          setPos(p, f.x - ox, f.z - oz, t);
-          fwPan = p;
-          src.connect(gn);
-          gn.connect(p);
-          p.connect(gr.ambience);
-          src.onended = () => {
-            src.disconnect();
-            gn.disconnect();
-            p.disconnect();
-            if (fwPan === p) fwPan = null;
-          };
-          src.start(t + f.dist / SOUND_MS, Math.random() * 6); // the boom arrives late: distance / speed of sound
-          fwNext = 12 + Math.random() * 8;
-        } else if (!fwBuf.loading) {
-          fwBuf.loading = true;
+    // ---- fireworks: one boom per visual burst (the shared schedule), arriving distance / 343 m/s after the flash
+    if (fwSource && fwSec >= 0) {
+      if (!fw) {
+        const profile = PROFILES[FIREWORK_PROFILE];
+        if (profile.source === 'synth' || fwRec) fw = createFireworkPlayer(ctx, gr.ambience, fwRec, FIREWORK_PROFILE);
+        else if (!fwLoading) {
+          fwLoading = true;
           audio
             .loadBuffer(catalog.audio['fireworks']!.url)
-            .then((x) => void (fwBuf.b = x))
+            .then((x) => void (fwRec = x))
             .catch(() => {})
-            .finally(() => void (fwBuf.loading = false));
+            .finally(() => void (fwLoading = false));
         }
       }
+      const now = fwSec;
+      if (fwEnd < 0 || fwEnd > now + FW_LOOK || now - fwEnd > 5) fwEnd = now; // first tick, or the clock jumped
+      const n = fw ? fwSource(fwEnd, now + FW_LOOK, fwBursts) : 0;
+      const player = fw;
+      player?.setOrigin(ox, oz);
+      for (let i = 0; i < n; i++) {
+        const b = fwBursts[i]!,
+          d = burstDistance(b, wx, wz);
+        player!.fire(b.key, d, b.t - now + burstDelay(d), b.x, b.y, b.z);
+      }
+      fwEnd = now + FW_LOOK;
     }
   }
 
@@ -252,8 +264,10 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
     get near() {
       return isNear;
     },
-    update(dt, wx, wz, ox, oz, night, nearFest = null) {
+    update(dt, wx, wz, ox, oz, night, nearFest = null, bursts, worldSec = -1) {
       fest = nearFest;
+      fwSource = bursts ?? null;
+      fwSec = worldSec;
       evening = night > 0.6 ? true : night < 0.4 ? false : evening;
       acc += dt;
       if (acc < TICK) return;

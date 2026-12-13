@@ -5,7 +5,7 @@
  * - `unlock()`: call from the start click/keypress (user gesture). Idempotent; creates + resumes the context.
  * - `update(state, dt)`: every frame, after the sim step. No-op until unlocked. Allocation-free.
  * - `setListener(...)`: every frame, from the camera (position, forward, up).
- * - `setPaused(p)`: the cabin (title + pause menu). The world stays alive: ambience/sfx are muffled and quieter; the music crossfades to a small band-limited radio on the right of the room (and back on resume).
+ * - `setPaused(p)`: the cabin (title + pause menu). The world stays alive: ambience/sfx are muffled and quieter; the music crossfades to a small old tinny mono radio (no bass, mid band, hiss) on the right of the room (and back on resume).
  * - `setVolumes({master, ambience, sfx, music})`: 0..1 each, from settings, whenever they change (also fine before unlock).
  * - Music: `playMusic(url, fadeIn)` / `fadeOutMusic(sec)` / `onMusicEnded(cb)` (cb fires on end or error). No-op before unlock.
  */
@@ -68,14 +68,37 @@ const TC = 0.05;
 const MUFFLE_HZ = 900,
   MUFFLE_GAIN = 0.6,
   OPEN_HZ = 20000,
+  BED_GAIN = 0.02, // radio hiss level at full music volume
   RADIO_TC = 0.45, // crossfade time constant between the open music and the radio
-  RADIO_GAIN = 0.4,
-  RADIO_PAN = 0.4; // slightly right: that is where the radio sits on the desk
+  RADIO_GAIN = 0.3,
+  RADIO_PAN = 0.3; // slightly right: that is where the radio sits on the desk
+
+/** tanh-style soft clip for the radio's little speaker. */
+function softClip(): Float32Array<ArrayBuffer> {
+  const n = 1024,
+    c = new Float32Array(n);
+  for (let i = 0; i < n; i++) c[i] = Math.tanh(((i / (n - 1)) * 2 - 1) * 2.2) / Math.tanh(2.2);
+  return c;
+}
+
+/** 3 s of faint white hiss with a few random pops (loops, so the pops repeat: kept sparse). */
+function radioBed(c: AudioContext): AudioBuffer {
+  const len = Math.floor(c.sampleRate * 3),
+    buf = c.createBuffer(1, len, c.sampleRate),
+    d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.5;
+  for (let k = 0; k < 7; k++) {
+    const at = Math.floor(Math.random() * (len - 200)),
+      a = (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 3);
+    for (let i = 0; i < 120; i++) d[at + i]! += a * Math.exp(-i / 18) * (Math.random() * 0.6 + 0.4);
+  }
+  return buf;
+}
 
 export function createAudio(): AudioEngine {
   let ctx: AudioContext | null = null;
   let master: GainNode, ambience: GainNode, sfx: GainNode, music: GainNode;
-  let muffle: BiquadFilterNode, muffleGain: GainNode, musicPause: GainNode, radioGain: GainNode;
+  let muffle: BiquadFilterNode, muffleGain: GainNode, musicPause: GainNode, radioGain: GainNode, bedGain: GainNode;
   let paused = false;
   let musicEl: HTMLAudioElement | null = null,
     musicFade: GainNode | null = null;
@@ -92,6 +115,7 @@ export function createAudio(): AudioEngine {
     ambience.gain.setTargetAtTime(curve(vols.ambience), t, TC);
     sfx.gain.setTargetAtTime(curve(vols.sfx), t, TC);
     music.gain.setTargetAtTime(curve(vols.music), t, TC);
+    bedGain.gain.setTargetAtTime(BED_GAIN * curve(vols.music), t, TC);
   }
 
   function build(): AudioContext {
@@ -125,25 +149,52 @@ export function createAudio(): AudioEngine {
     muffleGain.connect(master);
     music.connect(musicPause);
     musicPause.connect(master);
-    // the cabin radio: lows cut below ~300 Hz, a small nasal bump, soft highs above ~4 kHz, quieter, panned right
-    const hp = c.createBiquadFilter(),
-      mid = c.createBiquadFilter(),
+    // the cabin radio, a small old set: no bass (two stacked steep high-passes), a resonant 1-2 kHz band, highs above ~3 kHz gone,
+    // a little soft saturation, mono, faint hiss + crackle, quieter, slightly right. Built once; radioGain crossfades it.
+    const hp1 = c.createBiquadFilter(),
+      hp2 = c.createBiquadFilter(),
+      band = c.createBiquadFilter(),
       lp = c.createBiquadFilter(),
+      drive = c.createGain(),
+      shaper = c.createWaveShaper(),
       pan = c.createStereoPanner();
-    hp.type = 'highpass';
-    hp.frequency.value = 300;
-    mid.type = 'peaking';
-    mid.frequency.value = 1500;
-    mid.gain.value = 3;
+    hp1.type = hp2.type = 'highpass';
+    hp1.frequency.value = 550;
+    hp2.frequency.value = 700;
+    hp1.Q.value = hp2.Q.value = 0.8;
+    hp1.channelCount = 1; // mono: the input is downmixed here
+    hp1.channelCountMode = 'explicit';
+    band.type = 'bandpass';
+    band.frequency.value = 1500;
+    band.Q.value = 1.1;
+    drive.gain.value = 3; // the band-pass is quiet: lift it into the saturation
+    shaper.curve = softClip();
+    shaper.oversample = '2x';
     lp.type = 'lowpass';
-    lp.frequency.value = 4000;
+    lp.frequency.value = 3000;
     pan.pan.value = RADIO_PAN;
     radioGain = c.createGain();
     radioGain.gain.value = paused ? RADIO_GAIN : 0;
-    music.connect(hp);
-    hp.connect(mid);
-    mid.connect(lp);
+    music.connect(hp1);
+    hp1.connect(hp2);
+    hp2.connect(band);
+    band.connect(drive);
+    drive.connect(shaper);
+    shaper.connect(lp);
     lp.connect(radioGain);
+    const bed = c.createBufferSource(), // looped hiss with sparse pops
+      bedLp = c.createBiquadFilter(),
+      bedG = c.createGain();
+    bed.buffer = radioBed(c);
+    bed.loop = true;
+    bedLp.type = 'bandpass';
+    bedLp.frequency.value = 2500;
+    bedGain = bedG;
+    bedGain.gain.value = BED_GAIN * curve(vols.music); // follows the music volume (applyVolumes)
+    bed.connect(bedLp);
+    bedLp.connect(bedGain);
+    bedGain.connect(radioGain);
+    bed.start();
     radioGain.connect(pan);
     pan.connect(master);
     master.connect(comp);

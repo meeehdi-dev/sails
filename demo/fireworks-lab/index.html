@@ -1,0 +1,120 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Fireworks lab</title>
+<style>
+  body { margin: 0; background: #0b1020; color: #dde6ff; font: 15px/1.4 system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px; }
+  h1 { font-weight: 600; margin: 0 0 4px; }
+  p.sub { margin: 0 0 18px; opacity: 0.7; }
+  canvas { width: 100%; height: 220px; background: #05070f; border-radius: 10px; display: block; }
+  .card { background: #131a33; border-radius: 10px; padding: 14px 16px; margin: 12px 0; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .card.def { outline: 2px solid #f0b34a; }
+  .card h2 { font-size: 16px; margin: 0; width: 100%; }
+  .card .note { flex: 1 1 260px; opacity: 0.75; font-size: 13px; }
+  button { background: #2a3a78; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; font: inherit; }
+  button:hover { background: #3a50a8; }
+  .tag { background: #f0b34a; color: #231800; border-radius: 4px; padding: 1px 6px; font-size: 12px; margin-left: 8px; }
+</style>
+<main>
+  <h1>Fireworks lab</h1>
+  <p class="sub">Five sound proposals. Each button plays a 5-shell sequence heard from that distance (sound lags the flash by distance / 343 m/s, like in the game). Use headphones. To pick: set <code>FIREWORK_PROFILE</code> in <code>src/audio/fireworkmix.ts</code>.</p>
+  <canvas id="c" width="1920" height="440"></canvas>
+  <div id="list"></div>
+</main>
+<script>
+// Run from the repo root: python3 -m http.server 8071   then open http://localhost:8071/demo/fireworks-lab/
+// Profiles mirror src/audio/fireworkmix.ts (keep in sync when tweaking). GAME_DEFAULT = FIREWORK_PROFILE there.
+const GAME_DEFAULT = 'E';
+const P = {
+  A: { name: 'A · Soft thumps + long echo', source: 'synth', level: 0.45, thumpHz: 62, thump: 0.9, noiseHz: 700, tau: 0.28, crackle: 0, crackleLen: 0, whistle: 0, cutoffNear: 3500, cutoffScale: 600, echoDelay: 0.62, echoFb: 0.5, echoWet: 0.45, reverbSec: 1.2, reverbWet: 0.15, note: 'Round, gentle thumps; a long slapback echo like bouncing off a far shore.' },
+  B: { name: 'B · Sliced recording + delay', source: 'slice', level: 0.5, cutoffNear: 6000, cutoffScale: 800, echoDelay: 0.38, echoFb: 0.38, echoWet: 0.35, reverbSec: 0, reverbWet: 0, whistle: 0, crackle: 0, note: 'Real CC0 recording cut into shells (the current asset), with a delay.' },
+  C: { name: 'C · Synthesized with crackle tails', source: 'synth', level: 0.4, thumpHz: 75, thump: 0.6, noiseHz: 1600, tau: 0.2, crackle: 0.8, crackleLen: 2.2, whistle: 0.12, cutoffNear: 7000, cutoffScale: 700, echoDelay: 0.3, echoFb: 0.25, echoWet: 0.2, reverbSec: 1.6, reverbWet: 0.2, note: 'Launch whistle, sharper bang, most shells end in a sparkle crackle.' },
+  D: { name: 'D · Distant muffled rumbles', source: 'synth', level: 0.5, thumpHz: 48, thump: 1, noiseHz: 380, tau: 0.55, crackle: 0.15, crackleLen: 1.5, whistle: 0, cutoffNear: 1400, cutoffScale: 900, echoDelay: 0.8, echoFb: 0.4, echoWet: 0.3, reverbSec: 2.6, reverbWet: 0.3, note: 'Deep, dull, far-off rumble; barely any top end even up close.' },
+  E: { name: 'E · Best mix', source: 'synth', level: 0.42, thumpHz: 66, thump: 0.75, noiseHz: 1000, tau: 0.24, crackle: 0.4, crackleLen: 1.8, whistle: 0.07, cutoffNear: 4800, cutoffScale: 650, echoDelay: 0.46, echoFb: 0.36, echoWet: 0.3, reverbSec: 2, reverbWet: 0.22, note: 'Soft thump, faint whistle, some crackles, medium echo and tail. The game default.' },
+};
+const SLICES = [4.1, 5.6, 7.35, 0.8, 17.6, 9.3], SLICE_LEN = 2.6, RANGE = 1900;
+const DISTS = [['Near 300 m', 300], ['Mid 800 m', 800], ['Far 1.4 km', 1400]];
+let ctx = null, rec = null;
+const noiseBuf = (sec) => { const b = ctx.createBuffer(1, ctx.sampleRate * sec | 0, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
+function crackleBuf(sec) {
+  const sr = ctx.sampleRate, b = ctx.createBuffer(1, sr * sec | 0, sr), d = b.getChannelData(0);
+  for (let t = 0.05; t < sec;) { const at = t * sr | 0, a = 0.3 + Math.random() * 0.7, env = 1 - t / sec; for (let i = 0; i < 260 && at + i < d.length; i++) d[at + i] += a * env * (Math.random() * 2 - 1) * Math.exp(-i / 40); t += (0.012 + Math.random() * 0.09) / (0.4 + env); }
+  return b;
+}
+function impulse(sec) { const sr = ctx.sampleRate, b = ctx.createBuffer(2, sr * sec | 0, sr); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); } return b; }
+const gainAt = (p, d) => { const e = Math.min(1, Math.max(0, (RANGE - d) / 400)); return p.level / (1 + d / 200) * e * e * (3 - 2 * e); };
+const cutoff = (p, d) => Math.max(350, p.cutoffNear * Math.exp(-d / p.cutoffScale));
+const env = (g, t, peak, a, tau) => { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.setTargetAtTime(0, t + a, tau); };
+
+const buses = {};
+const busFor = (id) => (buses[id] ??= bus(P[id])); // one echo/reverb bus per profile, built once
+function bus(p) {
+  const input = ctx.createGain(), out = ctx.destination, echo = ctx.createDelay(2), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain();
+  lp.type = 'lowpass'; lp.frequency.value = 2200; echo.delayTime.value = p.echoDelay; fb.gain.value = p.echoFb; wet.gain.value = p.echoWet;
+  input.connect(out); input.connect(echo); echo.connect(lp); lp.connect(fb); fb.connect(echo); lp.connect(wet); wet.connect(out);
+  if (p.reverbSec > 0) { const v = ctx.createConvolver(), vw = ctx.createGain(); v.buffer = impulse(p.reverbSec); vw.gain.value = p.reverbWet; input.connect(v); v.connect(vw); vw.connect(out); }
+  return input;
+}
+function boom(p, input, dist, t, key) {
+  // key picks mirror burstPick() in src/audio/fireworkmix.ts exactly
+  const g0 = gainAt(p, dist), rate = 0.92 + (((key >>> 8) & 255) / 255) * 0.16, lp = ctx.createBiquadFilter(), g = ctx.createGain();
+  lp.type = 'lowpass'; lp.frequency.value = cutoff(p, dist); g.gain.value = g0; lp.connect(g); g.connect(input);
+  if (p.source === 'slice') {
+    const s = ctx.createBufferSource(), sg = ctx.createGain(); s.buffer = rec; s.playbackRate.value = rate; s.connect(sg); sg.connect(lp);
+    sg.gain.setValueAtTime(0, t); sg.gain.linearRampToValueAtTime(1, t + 0.05); sg.gain.setValueAtTime(1, t + SLICE_LEN - 0.6); sg.gain.linearRampToValueAtTime(0, t + SLICE_LEN);
+    s.start(t, SLICES[(key >>> 0) % SLICES.length], SLICE_LEN + 0.2); return;
+  }
+  const o = ctx.createOscillator(), og = ctx.createGain(), n = ctx.createBufferSource(), nf = ctx.createBiquadFilter(), ng = ctx.createGain();
+  o.frequency.setValueAtTime(p.thumpHz * rate * 1.6, t); o.frequency.exponentialRampToValueAtTime(p.thumpHz * rate * 0.7, t + 0.5); o.connect(og); og.connect(lp); env(og, t, p.thump, 0.012, p.tau * 0.8);
+  n.buffer = noise; n.playbackRate.value = rate; nf.type = 'lowpass'; nf.frequency.value = p.noiseHz * rate; n.connect(nf); nf.connect(ng); ng.connect(lp); env(ng, t, 0.8, 0.006, p.tau);
+  o.start(t); n.start(t, Math.random() * 2); o.stop(t + p.tau * 8); n.stop(t + p.tau * 8);
+  if (((key >>> 16) & 255) / 256 < p.crackle) {
+    const c = ctx.createBufferSource(), cg = ctx.createGain(), ch = ctx.createBiquadFilter(); c.buffer = crackles[(key >>> 4) % 3]; c.playbackRate.value = rate; ch.type = 'highpass'; ch.frequency.value = 900;
+    c.connect(ch); ch.connect(cg); cg.connect(lp); cg.gain.setValueAtTime(0, t); cg.gain.linearRampToValueAtTime(0.55, t + 0.5); cg.gain.linearRampToValueAtTime(0, t + p.crackleLen); c.start(t + 0.25); c.stop(t + 0.25 + p.crackleLen);
+  }
+  if (p.whistle > 0) {
+    const t0 = Math.max(ctx.currentTime, t - 1.8); if (t - t0 < 0.3) return; // no room to ramp
+    const w = ctx.createOscillator(), wb = ctx.createBiquadFilter(), wg = ctx.createGain();
+    w.type = 'sawtooth'; w.frequency.setValueAtTime(700, t0); w.frequency.exponentialRampToValueAtTime(2400, t); wb.type = 'bandpass'; wb.frequency.value = 1800; wb.Q.value = 3;
+    w.connect(wb); wb.connect(wg); wg.connect(lp); wg.gain.setValueAtTime(0, t0); wg.gain.linearRampToValueAtTime(p.whistle, t - 0.1); wg.gain.linearRampToValueAtTime(0, t); w.start(t0); w.stop(t);
+  }
+}
+let noise, crackles, flashes = [];
+async function play(id, dist) {
+  if (!ctx) { ctx = new AudioContext(); noise = noiseBuf(3); crackles = [crackleBuf(2.4), crackleBuf(2.4), crackleBuf(2.4)]; }
+  await ctx.resume();
+  const p = P[id];
+  if (p.source === 'slice' && !rec) {
+    try { rec = await ctx.decodeAudioData(await (await fetch('../../public/assets/audio/sfx/fireworks.m4a')).arrayBuffer()); }
+    catch { alert('Profile B needs http (python3 -m http.server), not file://'); return; }
+  }
+  const input = busFor(id), t0 = ctx.currentTime + 2.2, now = performance.now() / 1000; // whistle needs ~2 s of lead-in
+  const lead = t0 - ctx.currentTime;
+  for (let i = 0; i < 5; i++) {
+    const at = i * 1.6 + Math.random() * 0.5, key = Math.random() * 4294967296 >>> 0, lag = dist / 343;
+    boom(p, input, dist, t0 + at + lag, key);
+    flashes.push({ t: now + lead + at, x: 0.12 + Math.random() * 0.76, y: 0.15 + Math.random() * 0.35, hue: Math.random() * 360 });
+  }
+}
+// visual: flash at the burst moment (the sound follows later by distance / 343 s, so you see the lag)
+const cv = document.getElementById('c'), g2 = cv.getContext('2d');
+(function draw() {
+  const now = performance.now() / 1000, W = cv.width, H = cv.height;
+  g2.fillStyle = 'rgba(5,7,15,0.25)'; g2.fillRect(0, 0, W, H);
+  flashes = flashes.filter((f) => now - f.t < 4);
+  for (const f of flashes) {
+    const u = now - f.t; if (u < -2) continue;
+    if (u < 0) { g2.fillStyle = '#ffd890'; g2.fillRect(f.x * W, H - (1 + u / 2) * (H - f.y * H) , 3, 8); continue; } // rocket rising
+    const r = 140 * (1 - Math.exp(-u * 1.3)) / 1.3 * 2, a = Math.max(0, 1 - u / 4);
+    for (let k = 0; k < 40; k++) { const th = k * 2.399, rr = r * (0.55 + 0.45 * ((k * 7) % 10) / 10); g2.fillStyle = `hsla(${f.hue + (k % 3) * 30},90%,65%,${a})`; g2.fillRect(f.x * W + Math.cos(th) * rr, f.y * H + Math.sin(th) * rr + u * u * 6, 4, 4); }
+  }
+  requestAnimationFrame(draw);
+})();
+const list = document.getElementById('list');
+for (const [id, p] of Object.entries(P)) {
+  const d = document.createElement('div'); d.className = 'card' + (id === GAME_DEFAULT ? ' def' : '');
+  d.innerHTML = `<h2>${p.name}${id === GAME_DEFAULT ? '<span class="tag">game default</span>' : ''}</h2><div class="note">${p.note}</div>`;
+  for (const [label, dist] of DISTS) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => play(id, dist); d.append(b); }
+  list.append(d);
+}
+</script>

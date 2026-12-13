@@ -38,25 +38,6 @@ test('tick grows only while sailing', () => {
   assert.equal(g.pot.stage, 1);
 });
 
-test('rain waters only with the porthole open, a planted pot, once a date', () => {
-  const a = setup();
-  a.g.rain(true);
-  assert.equal(a.g.pot.water, 0); // closed
-  a.g.setOpen(true);
-  a.g.rain(false);
-  assert.equal(a.g.pot.water, 0);
-  a.g.rain(true);
-  a.g.rain(true);
-  assert.equal(a.g.pot.water, 1);
-  a.day.v = D + 1;
-  run(a.g, 1.1, false); // the date is read on the next tick
-  a.g.rain(true);
-  assert.equal(a.g.pot.water, 2);
-  const e = setup({ pots: [emptyPot()], open: true });
-  e.g.rain(true);
-  assert.equal(e.g.pot.species, null);
-});
-
 test('city seed is given once per species; seeds cap and persist', () => {
   const s = setup();
   assert.equal(s.g.cityGift('motu')?.id, 'monstera');
