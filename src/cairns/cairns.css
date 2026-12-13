@@ -1,0 +1,93 @@
+/* Cairn label and focus bar: handwritten label over a stone, a quiet bar to walk the stack. Same dusk ink / foam / lamp tokens as the shell. */
+.cn-label {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9;
+  margin: 0;
+  padding: 0.22em 0.85em 0.28em;
+  border-radius: 999px;
+  background: rgba(14, 26, 43, 0.62);
+  color: #f1ead9;
+  font:
+    600 21px/1.1 Caveat,
+    'Avenir Next',
+    cursive;
+  white-space: nowrap;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  text-shadow: 0 1px 8px rgba(14, 26, 43, 0.7);
+}
+.cn-label.on {
+  opacity: 1;
+}
+.cn-live {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.cn-bar {
+  position: fixed;
+  left: 50%;
+  bottom: clamp(24px, 6vh, 56px);
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  transform: translateX(-50%);
+  padding: 0.35em;
+  border: 1px solid rgba(233, 241, 243, 0.24);
+  border-radius: 999px;
+  background: rgba(14, 26, 43, 0.74);
+  backdrop-filter: blur(6px);
+  color: #e9f1f3;
+  font:
+    400 15px/1.2 Jost,
+    'Avenir Next',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.03em;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.cn-bar.on {
+  opacity: 1;
+}
+.cn-bar[hidden] {
+  display: none;
+}
+.cn-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 1em;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cn-btn:hover {
+  background: rgba(233, 241, 243, 0.12);
+}
+.cn-btn:focus-visible {
+  outline: 2px solid #ffbe6b;
+  outline-offset: 1px;
+}
+.cn-count {
+  min-width: 5.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cn-label,
+  .cn-bar {
+    transition: none;
+  }
+}

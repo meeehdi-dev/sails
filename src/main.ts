@@ -82,6 +82,7 @@ import { catchSentence } from './fishing/text.ts';
 import { createCatchCard } from './ui/catchcard.ts';
 import { createPrompt } from './ui/prompt.ts';
 import { createLanterns, LANTERN_PROMPT } from './lanterns/lanterns.ts';
+import { createCairns, CAIRN_PROMPT, CAIRN_RANGE } from './cairns/cairns.ts';
 import { createLetter } from './ui/letter.ts';
 import { createStampbook } from './ui/stampbook.ts';
 import { addBonus, collectStamps } from './stamps/stamps.ts';
@@ -478,6 +479,7 @@ const fishing = createFishing({
   enabled: () =>
     shell.state === 'playing' &&
     !telescope.active &&
+    !cairns.focused &&
     !letter.isOpen &&
     !drawer.isOpen &&
     !stampbook.isOpen &&
@@ -497,12 +499,13 @@ const cargo = createCargo(model.slots);
 const prompt = createPrompt({
   enabled: () =>
     shell.state === 'playing' &&
+    !cairns.focused &&
     !letter.isOpen &&
     !drawer.isOpen &&
     !stampbook.isOpen &&
     !fishLog.isOpen &&
     !map.isOpen,
-  use: (id) => (id === LANTERN_PROMPT ? lanterns.use() : requests.use(id)),
+  use: (id) => (id === LANTERN_PROMPT ? lanterns.use() : id === CAIRN_PROMPT ? cairns.use() : requests.use(id)),
 });
 const lanterns = createLanterns(r.scene, {
   getSeed: () => seed,
@@ -513,6 +516,25 @@ const lanterns = createLanterns(r.scene, {
   deliveryBusy: () => letter.isOpen || prompt.id === PROMPT_DELIVER,
   restorePrompt: () => requests.repaint(),
   demo: params.lanterns,
+});
+// Cairns: a stone pile beside each city dock; the dock prompt adds a stone, C (or a tap) focuses the pile.
+const nearCairn = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
+const cairns = createCairns(r.scene, {
+  canvas: r.gl.domElement,
+  audio,
+  getSeed: () => seed,
+  force: params.city,
+  persist: () => !noSave,
+  name: () => profile.name,
+  showPrompt: (id, label) => prompt.show(id, label),
+  hidePrompt: (id) => prompt.hide(id),
+  slotFree: () => prompt.id === null || prompt.id === CAIRN_PROMPT,
+  restorePrompt: () => requests.repaint(),
+  enabled: () => shell.state === 'playing' && !telescope.active && !overlayOpen(),
+  dragDist: () => input.dragDist,
+  releaseKeys: () => input.reset(),
+  demo: params.cairn,
+  focusDemo: params.cairnFocus,
 });
 // Telescope (T): found stars shine in the sky; a twinkling hidden star is the hint to look for it.
 const overlayOpen = (): boolean =>
@@ -525,7 +547,7 @@ const telescope = createTelescope({
   log: skyLog,
   getSeed: () => seed,
   persist: () => !noSave && params.sky === null && !params.twinkle,
-  enabled: () => shell.state === 'playing' && !overlayOpen(),
+  enabled: () => shell.state === 'playing' && !overlayOpen() && !cairns.focused,
   announce: (kicker, name, sub) => shell.announce(kicker, name, sub),
   forceTwinkle: params.twinkle,
   holdAt60: params.telescope === 'hold',
@@ -702,6 +724,7 @@ function festivalTick(dt: number): void {
   const sp = speciesForTheme(n.theme);
   if (garden.addSeed(sp.id)) window.setTimeout(() => shell.announce('A festival seed', sp.name), 4500);
 }
+let scopeWas = false;
 let heldThrottle: number | null = null,
   bottleDebug = false,
   fishDebug = false;
@@ -717,8 +740,14 @@ function frame(now: number): void {
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
   input.enabled =
-    playing && !telescope.active && !stampbook.isOpen && !fishLog.isOpen && !letter.isOpen && !drawer.isOpen;
-  input.cameraEnabled = (playing && !telescope.active) || title; // the title lets you look around the boat
+    playing &&
+    !cairns.focused &&
+    !telescope.active &&
+    !stampbook.isOpen &&
+    !fishLog.isOpen &&
+    !letter.isOpen &&
+    !drawer.isOpen;
+  input.cameraEnabled = (playing && !telescope.active && !cairns.focused) || title; // the title lets you look around the boat
   if (playing && musicStarted) {
     musicT += dt;
     if (musicT >= musicNext) {
@@ -867,8 +896,22 @@ function frame(now: number): void {
   // camera
   if (params.camyaw !== null) input.idle = 0;
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
+  if (telescope.active !== scopeWas) {
+    scopeWas = telescope.active;
+    if (scopeWas) input.reset(); // held steering keys must not stick through the telescope
+  }
   telescope.update(dt, world.worldSec, weather, sky.env.stars);
   telescope.apply();
+  cairns.update(
+    dt,
+    boat,
+    ox,
+    oz,
+    playing,
+    nearestCity(boat.x, boat.z, nearCairn, CAIRN_RANGE) ? nearCairn : null,
+    r.camera,
+  );
+  cairns.apply(r.camera);
   garden.tick(
     dt,
     playing &&

@@ -49,6 +49,9 @@ export interface Params {
   bottleDist: number | null;
   /** ?debug&bottleopen (with ?bottle): the found letter opens at once, as if picked up (screenshots). */
   bottleOpen: boolean;
+  /** ?debug&cairn=<n>: every cairn is filled with n demo stones from fake names (never saved); ?cairnfocus=<0..1> enters focus at once, the climb held at that fraction. */
+  cairn: number | null;
+  cairnFocus: number | null;
   /** ?debug&lanterns=<n>: n demo lanterns float around the boat (never saved). */
   lanterns: number;
   /** ?debug&request[=parcel|plant|cat|fisherman]: every dock arrival offers a request (this cargo, or random). Nothing is saved. */
@@ -125,6 +128,8 @@ export function parseParams(search: string): Params {
     bottle: q.has('debug') && q.has('bottle') ? (BOTTLE_KINDS.find((k) => k === q.get('bottle')) ?? 'any') : null,
     bottleDist: q.has('debug') ? num('bottledist') : null,
     bottleOpen: q.has('debug') && q.has('bottleopen'),
+    cairn: q.has('debug') && q.has('cairn') ? Math.min(20000, Math.max(1, Math.floor(num('cairn') ?? 1))) : null,
+    cairnFocus: q.has('debug') && q.has('cairnfocus') ? Math.min(1, Math.max(0, num('cairnfocus') ?? 1)) : null,
     lanterns: q.has('debug') ? Math.min(96, Math.max(0, Math.floor(num('lanterns') ?? 0))) : 0,
     request: q.has('debug') && q.has('request') ? (CARGO_KINDS.find((k) => k === q.get('request')) ?? 'any') : null,
     requestOpen: q.has('debug') && q.has('requestopen'),

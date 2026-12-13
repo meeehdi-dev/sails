@@ -17,6 +17,8 @@ export interface Input {
   cameraEnabled: boolean;
   /** Pointer travel (px) of the current/last press: lets a plain click be told apart from a drag. */
   dragDist: number;
+  /** Forget every held key (an overlay or camera mode took the keyboard). */
+  reset(): void;
   /** Refresh throttle / steer from the held keys. Call once per frame. */
   poll(): void;
 }
@@ -39,6 +41,7 @@ export function createInput(canvas: HTMLElement, initialPitch: number): Input {
     enabled: true,
     cameraEnabled: true,
     dragDist: 0,
+    reset: () => keys.clear(),
     poll: () => {
       const has = (a: string, b: string): number => (keys.has(a) || keys.has(b) ? 1 : 0);
       input.throttle = has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown');
