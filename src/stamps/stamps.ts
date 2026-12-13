@@ -1,4 +1,4 @@
-// Stampbook content: a stamp per discovered city (per seed) plus global bonus stamps (requests, festivals, secrets).
+// Stampbook content: a stamp per discovered city (per seed) plus global bonus stamps (festivals, secrets).
 import { MAX_DATE, loadDiscovered } from '../discovered.ts';
 import { readGlobal, writeGlobal } from '../store.ts';
 import { SECRET_KINDS, SECRET_NAMES } from '../world/secrets.ts';
@@ -8,7 +8,7 @@ import { FESTIVALS } from '../world/festival.ts';
 import type { ThemeId } from '../world/themes.ts';
 
 export const BONUS_KEY = 'sails:stamps';
-export const BONUS_KINDS = ['request', 'festival', 'secret'] as const;
+export const BONUS_KINDS = ['festival', 'secret'] as const;
 export type BonusKind = (typeof BONUS_KINDS)[number];
 
 export interface BonusStamp {
@@ -65,7 +65,6 @@ export function addBonus(s: BonusStamp, storage?: Storage | null): boolean {
 }
 
 const BONUS_NAME: Record<BonusKind, string> = {
-  request: 'Delivery',
   festival: 'Festival',
   secret: 'Secret spot',
 };

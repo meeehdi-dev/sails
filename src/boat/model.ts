@@ -23,7 +23,7 @@ import { disposeInstance, instantiate, loadModel, type Instance } from '../rende
 import { addOutlined, markShadow, toonMat } from '../render/toon.ts';
 import { G } from '../uniforms.ts';
 import { convexHull, insetConvex, type P2 } from './mask.ts';
-import { DEFAULT_BOAT, DEFAULT_CARGO, boatEntry, isBoatId, type BoatEntry } from './catalog.ts';
+import { DEFAULT_BOAT, boatEntry, isBoatId, type BoatEntry } from './catalog.ts';
 import type { BoatState } from './physics.ts';
 
 const DARK = 0x6b4a2f;
@@ -76,8 +76,6 @@ export interface BoatModel {
   apply(s: BoatState, ox: number, oz: number): void;
   /** Swap the boat. Keeps the current one until the new one is loaded; a failed load falls back to the default boat. */
   setBoat(id: string): Promise<void>;
-  /** Empty anchors on the deck (boat space, y = the deck under each spot) where request cargo is parented; they follow the current boat. */
-  readonly slots: readonly Group[];
 }
 
 export interface Lantern {
@@ -134,8 +132,6 @@ function disposeTree(root: Object3D): void {
 }
 
 interface Current {
-  /** Deck-top anchor per cargo slot (boat space). */
-  deck: Vector3[];
   holder: Group;
   mask: Mesh;
   lantern: Lantern;
@@ -143,7 +139,7 @@ interface Current {
   flutter?: Object3D | undefined;
 }
 
-/** The sail sheet is never a deck: rays for lamp and cargo skip it. */
+/** The sail sheet is never a deck: rays for the lamp skip it. */
 const underSail = (o: Object3D): boolean => {
   for (let p: Object3D | null = o; p; p = p.parent) if (p.name === 'Sail') return true;
   return false;
@@ -197,11 +193,10 @@ function buildGlb(e: BoatEntry, inst: Instance): Current {
   const flutter = e.sail ? (inst.root.getObjectByName('Sail') ?? undefined) : undefined;
   const [lx, lz] = e.lamp ?? [-0.4, 1.9],
     footY = deckAt(lx, lz);
-  const deck = (e.cargo ?? DEFAULT_CARGO).map(([x, z]) => new Vector3(x, deckAt(x, z), z));
   markShadow(holder, true);
   const lantern = addLantern(holder, new Vector3(lx, footY + LAMP_H, lz), footY);
   markShadow(lantern.root);
-  return { holder, mask, inst, flutter, lantern, deck };
+  return { holder, mask, inst, flutter, lantern };
 }
 
 // ---- Remote boats: clones that share geometry and materials; a bulb that glows, no light ----
@@ -280,8 +275,6 @@ export function createBoat(scene: Scene): BoatModel {
   const group = new Group();
   scene.add(group);
   let cur: Current | null = null;
-  const slots = [new Group(), new Group(), new Group()];
-  group.add(...slots);
   let id = '',
     wanted = '';
   let flutterPh = 0,
@@ -292,7 +285,6 @@ export function createBoat(scene: Scene): BoatModel {
     cur = next;
     id = nextId;
     group.add(next.holder);
-    for (let i = 0; i < slots.length; i++) slots[i]!.position.copy(next.deck[i] ?? next.deck[0]!);
     if (!old) return;
     old.mask.geometry.dispose(); // (the shared mask material stays)
     disposeInstance(old.inst);
@@ -302,7 +294,6 @@ export function createBoat(scene: Scene): BoatModel {
 
   return {
     group,
-    slots,
     updateLamp: (on, t, fade) => cur?.lantern.update(on, t, fade),
     apply(s, ox, oz) {
       group.position.set(s.x - ox, s.heave + 0.1, s.z - oz);

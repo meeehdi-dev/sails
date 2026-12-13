@@ -152,7 +152,6 @@ body:has(.mp.open) .sh-hints {
 .mp-l-others svg,
 .mp-l-search svg,
 .mp-l-reveal svg,
-.mp-l-secret svg,
-.mp-l-delivery svg {
+.mp-l-secret svg {
   color: var(--lamp);
 }

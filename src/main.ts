@@ -78,9 +78,7 @@ import { demoFish } from './fishing/demo.ts';
 import { SPECIES as FISH_SPECIES } from './fishing/species.ts';
 import { createFishLog } from './ui/fishlog.ts';
 import { createFishZoo } from './render/fishzoo.ts';
-import { DOCK_LEAVE } from './requests/dock.ts';
-import { createCargo } from './requests/cargo.ts';
-import { createRequests, PROMPT_DELIVER } from './requests/requests-ui.ts';
+import { DOCK_LEAVE } from './world/dock.ts';
 import { createFishing, FISH_SOUNDS, type FishSound, type Landed } from './fishing/fishing.ts';
 import { recordCatch } from './fishing/log.ts';
 import { catchSentence } from './fishing/text.ts';
@@ -336,7 +334,6 @@ const removeGestures = (): void => {
 for (const e of GESTURES) window.addEventListener(e, unlock, true);
 
 const discovery = createDiscovery();
-const nearDock = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 const nearLantern = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 const nearCity = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 let discoverySeed = -1;
@@ -594,7 +591,6 @@ const fishing = createFishing({
   },
   onLanded: showCatch,
 });
-const cargo = createCargo(model.slots);
 const prompt = createPrompt({
   enabled: () =>
     shell.state === 'playing' &&
@@ -603,7 +599,7 @@ const prompt = createPrompt({
     !stampbook.isOpen &&
     !fishLog.isOpen &&
     !map.isOpen,
-  use: (id) => (id === LANTERN_PROMPT ? lanterns.use() : id === CAIRN_PROMPT ? cairns.use() : requests.use(id)),
+  use: (id) => (id === LANTERN_PROMPT ? lanterns.use() : cairns.use()),
 });
 const lanterns = createLanterns(r.scene, {
   getSeed: () => seed,
@@ -611,8 +607,7 @@ const lanterns = createLanterns(r.scene, {
   persist: () => !noSave,
   showPrompt: (id, label) => prompt.show(id, label),
   hidePrompt: (id) => prompt.hide(id),
-  deliveryBusy: () => letter.isOpen || prompt.id === PROMPT_DELIVER,
-  restorePrompt: () => requests.repaint(),
+  letterOpen: () => letter.isOpen,
   demo: params.lanterns,
   autoRelease: params.lanternRelease,
   onRelease(l, cityId) {
@@ -659,7 +654,6 @@ const cairns = createCairns(r.scene, {
   showPrompt: (id, label) => prompt.show(id, label),
   hidePrompt: (id) => prompt.hide(id),
   slotFree: () => prompt.id === null || prompt.id === CAIRN_PROMPT,
-  restorePrompt: () => requests.repaint(),
   enabled: () => shell.state === 'playing' && !telescope.active && !overlayOpen(),
   dragDist: () => input.dragDist,
   releaseKeys: () => input.reset(),
@@ -755,28 +749,6 @@ const telescope = createTelescope({
   forceTwinkle: params.twinkle,
   holdAt60: params.telescope === 'hold',
   wide: params.telescope === 'wide',
-});
-const debugRequests = params.request !== null || params.cargo.length > 0;
-const requests = createRequests({
-  letter,
-  map,
-  cargo,
-  getSeed: () => seed,
-  force: params.city,
-  persist: () => !noSave && !debugRequests,
-  isKnown: (id) => charts.visited.includes(id) || loadDiscovered(seed).some((e) => e.id === id),
-  showPrompt: (id, label) => prompt.show(id, label),
-  hidePrompt: (id) => prompt.hide(id),
-  stamped: (key) => stampbook.markNew(key),
-  forceOffer: params.request === null || params.request === 'any' ? null : params.request,
-  forceAboard: params.cargo,
-  forceOpen: params.requestOpen,
-  onDelivered(kind, cityId) {
-    const c = kind === 'plant' || kind === 'cutting' ? cityById(cityId, seed, params.city) : null;
-    if (!c) return;
-    const sp = speciesForTheme(c.theme);
-    if (garden.addSeed(sp.id)) shell.announce('A cutting for your sill', `${sp.name} seeds`);
-  },
 });
 // The windowsill plant grows one stage per local date sailed 5+ min; an open porthole in the rain waters it.
 const garden = createGarden({
@@ -1096,7 +1068,6 @@ function frame(now: number): void {
         stampbook.markNew(`city:${seed}:${ev.id}`);
         claimFresh(ev.id, ev.name, true);
         map.addCity({ id: ev.id, name: ev.name, theme: ev.theme, x: nearCity.x, z: nearCity.z });
-        requests.refresh(); // a destination just found: its circle becomes a marker
         const wasGhost = charts.ghost.includes(ev.id);
         if (chartVisited(charts, ev.id)) {
           if (!noSave && !params.chartsDemo) saveCharts(seed, charts);
@@ -1244,14 +1215,6 @@ function frame(now: number): void {
   cabin.blendCamera(r.camera, model.group, boat.roll);
   r.cabin = cabin.k > 0;
   if (live)
-    requests.update(
-      boat.x,
-      boat.z,
-      boat.speed,
-      nearestCity(boat.x, boat.z, nearDock, DOCK_LEAVE) ? nearDock : null,
-      playing,
-    );
-  if (live)
     lanterns.update(
       T,
       boat,
@@ -1264,7 +1227,6 @@ function frame(now: number): void {
       nearestCity(boat.x, boat.z, nearLantern, DOCK_LEAVE) ? nearLantern : null,
       r.camera,
     );
-  cargo.update(dt);
   prompt.update();
   if (live) wildlife?.update(dt, T, boat, clock.hour, origin, params.quality ?? settings.quality);
   if (live) {

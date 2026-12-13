@@ -1,10 +1,10 @@
 /**
  * Contextual interaction prompt: a small "E  Label" pill at the bottom centre (also a tap button).
- * One shared prompt for every dock interaction (requests now; lanterns, cairns and festivals later).
+ * One shared prompt for every dock interaction (lanterns, cairns, festivals).
  *
  *   const prompt = createPrompt({ enabled: () => playing && !overlayOpen, use: (id) => ... });
- *   prompt.show('requests', 'Read the letter');   // every frame is fine: nothing changes while id and label stay
- *   prompt.hide('requests');                      // only hides if that id is the one showing
+ *   prompt.show('cairn', 'Add a stone to the cairn');   // every frame is fine: nothing changes while id and label stay
+ *   prompt.hide('cairn');                      // only hides if that id is the one showing
  *
  * Pressing E (or tapping) calls `use(id)` while the prompt is shown and `enabled()` is true. It never takes focus,
  * so steering keys keep working; the label is announced politely to screen readers when it appears.

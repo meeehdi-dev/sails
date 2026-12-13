@@ -1,5 +1,5 @@
 // The garden controller (no three): owns the saved state, turns sailing time into growth and tells the UI what changed.
-// All time comes through `day()` so tests can drive it. Seeds come from cities (once per species), cuttings and flowering.
+// All time comes through `day()` so tests can drive it. Seeds come from cities (once per species), festivals and flowering.
 import { advance, canWater, harvest, localDay, plant, water, type Pot } from './growth.ts';
 import { MAX_SEEDS, defaultGarden, loadGarden, saveGarden, type GardenState } from './store.ts';
 import { speciesById, speciesForTheme, type Species } from './species.ts';
@@ -30,7 +30,7 @@ export interface Garden {
   sow(id: string): boolean;
   /** Gather the seeds of a plant gone to seed; returns how many (0 = nothing to gather). */
   gather(): number;
-  /** Adds seeds (flowering, festivals, cuttings). */
+  /** Adds seeds (flowering, festivals). */
   addSeed(id: string, n?: number): boolean;
   /** A city's seed, once per species. Returns the species when a seed was added. */
   cityGift(theme: ThemeId): Species | null;

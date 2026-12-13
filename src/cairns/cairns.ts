@@ -24,7 +24,7 @@ import {
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AudioEngine } from '../audio/engine.ts';
 import { SHADOW_LAYER, addOutlined, flat, outlineMat, toonMat } from '../render/toon.ts';
-import { dockTip, DOCK_RANGE, DOCK_SPEED } from '../requests/dock.ts';
+import { dockTip, DOCK_RANGE, DOCK_SPEED } from '../world/dock.ts';
 import { el } from '../ui/shell.ts';
 import { hash3 } from '../world/rng.ts';
 import type { NearestCity } from '../world/query.ts';
@@ -82,10 +82,8 @@ export interface CairnDeps {
   name(): string | null;
   showPrompt(id: string, label: string): void;
   hidePrompt(id: string): void;
-  /** The shared prompt slot is empty or ours: deliveries and invitations win it. */
+  /** The shared prompt slot is empty or ours. */
   slotFree(): boolean;
-  /** Our prompt went away: let the dock's request prompt back in. */
-  restorePrompt(): void;
   /** Playing, with no menu, letter or telescope up. */
   enabled(): boolean;
   /** Pointer travel (px) of the last press: a tap is under 6. */
@@ -677,7 +675,6 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
         prompted = true;
       } else if (prompted) {
         deps.hidePrompt(CAIRN_PROMPT);
-        deps.restorePrompt();
         prompted = false;
       }
 

@@ -62,22 +62,6 @@
       "sizeAxis": "y",
       "origin": "center"
     },
-    "cat": {
-      "id": "qKICY6xla2",
-      "kind": "animal",
-      "flip": 180,
-      "size": 0.45,
-      "sizeAxis": "maxHoriz",
-      "origin": "center"
-    },
-    "fisherman": {
-      "id": "HMnuH5geEG",
-      "kind": "character",
-      "flip": 180,
-      "size": 1.7,
-      "sizeAxis": "z",
-      "origin": "center"
-    },
     "dolphin": { "id": "3LzFgI3GLO", "kind": "dolphin", "flip": 180, "size": 2.6, "sizeAxis": "y", "origin": "center" },
     "whale": { "id": "JGFwp6xWgk", "kind": "whale", "flip": 180, "size": 13, "sizeAxis": "y", "origin": "center" },
     "gull-a": {

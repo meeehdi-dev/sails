@@ -21,7 +21,7 @@ import { MASK_LAYER } from '../boat/model.ts';
 import { waveHeight } from '../ocean/waves.ts';
 import { additive, quad } from '../render/beacons.ts';
 import { flat, outlineMat, toonMat } from '../render/toon.ts';
-import { dockTip, DOCK_RANGE, DOCK_SPEED } from '../requests/dock.ts';
+import { dockTip, DOCK_RANGE, DOCK_SPEED } from '../world/dock.ts';
 import { el } from '../ui/shell.ts';
 import { G } from '../uniforms.ts';
 import { WORLD_EPOCH_MS } from '../world/clock.ts';
@@ -85,10 +85,8 @@ export interface LanternDeps {
   persist(): boolean;
   showPrompt(id: string, label: string): void;
   hidePrompt(id: string): void;
-  /** A delivery prompt or letter is up: deliveries win the prompt slot. */
-  deliveryBusy(): boolean;
-  /** Our prompt went away: let the dock's request prompt back in (it shares the one prompt slot). */
-  restorePrompt(): void;
+  /** A letter is open: no release prompt. */
+  letterOpen(): boolean;
   /** ?debug&lanterns=<n>: scatter this many demo lanterns around the boat (never saved). */
   demo: number;
   /** S25: a lantern was released from this city's dock (the caller queues it for the server when it may). */
@@ -308,7 +306,7 @@ export function createLanterns(scene: Scene, deps: LanternDeps): Lanterns {
       const tip = dock && night ? dockTip(dock.id, deps.getSeed(), deps.force) : null;
       canRelease =
         playing &&
-        !deps.deliveryBusy() &&
+        !deps.letterOpen() &&
         tip !== null &&
         save.night !== nightOf(worldSec) &&
         Math.hypot(boat.x - tip.x, boat.z - tip.z) <= DOCK_RANGE &&
@@ -321,10 +319,7 @@ export function createLanterns(scene: Scene, deps: LanternDeps): Lanterns {
       if (canRelease !== prompted) {
         prompted = canRelease;
         if (canRelease) deps.showPrompt(LANTERN_PROMPT, 'Release a lantern');
-        else {
-          deps.hidePrompt(LANTERN_PROMPT);
-          deps.restorePrompt();
-        }
+        else deps.hidePrompt(LANTERN_PROMPT);
       }
 
       // lamp: 1 at night; the paper keeps a faint warmth by day

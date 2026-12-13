@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import { CAIRN_DETAIL_MAX, TWICE_ERROR, type CairnRes } from '../src/shared/cairns.ts';
-import { dockTip } from '../src/requests/dock.ts';
+import { dockTip } from '../src/world/dock.ts';
 import { islandsInCell } from '../src/world/gen.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
 import { openDb } from './db.ts';

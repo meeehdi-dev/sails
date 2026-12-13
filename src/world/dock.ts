@@ -1,8 +1,8 @@
 // PURE dock lookup for a city id: where a boat counts as "at the dock". Cached per (seed, id): the lookup runs decorate().
-import { DOCK_LEN, decorate } from '../world/decor.ts';
-import { islandById } from '../world/charting.ts';
-import type { Point } from '../world/state.ts';
-import type { ThemeId } from '../world/themes.ts';
+import { DOCK_LEN, decorate } from './decor.ts';
+import { islandById } from './charting.ts';
+import type { Point } from './state.ts';
+import type { ThemeId } from './themes.ts';
 
 /** Within this distance (m) of the dock tip the dock prompt can show. */
 export const DOCK_RANGE = 18;

@@ -84,12 +84,6 @@ export function framePath(frame: StampFrame): string {
 }
 
 const BONUS: Record<string, { frame: StampFrame; ink: string; icon: string; title: string }> = {
-  request: {
-    frame: 'ticket',
-    ink: '#8a3b2a',
-    icon: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',
-    title: 'Delivery',
-  },
   festival: {
     frame: 'scallop',
     ink: '#b07d12',

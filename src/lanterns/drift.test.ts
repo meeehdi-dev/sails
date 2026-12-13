@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CELL, SAND, islandsNear } from '../world/gen.ts';
 import { DAY_REAL_S, WORLD_EPOCH_MS } from '../world/clock.ts';
-import { dockTip } from '../requests/dock.ts';
+import { dockTip } from '../world/dock.ts';
 import { WORLD_SEED } from '../world/state.ts';
 import { LANTERN_LIFE_S, lanternPos, nightOf, type LanternParams, type LanternPos } from './drift.ts';
 import { agoText, lanternLabel } from './text.ts';

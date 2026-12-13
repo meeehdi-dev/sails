@@ -20,16 +20,7 @@ export interface MapMark {
   z: number;
   r?: number;
 }
-export type MapLayer =
-  | 'first'
-  | 'visited'
-  | 'others'
-  | 'ghost'
-  | 'silhouette'
-  | 'search'
-  | 'reveal'
-  | 'secret'
-  | 'delivery';
+export type MapLayer = 'first' | 'visited' | 'others' | 'ghost' | 'silhouette' | 'search' | 'reveal' | 'secret';
 
 interface LegendEntry {
   layer: MapLayer;
@@ -54,7 +45,6 @@ const LEGEND: readonly LegendEntry[] = [
     label: 'Revealed',
     svg: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" opacity=".5"/>'),
   },
-  { layer: 'delivery', label: 'Delivery', svg: svg(`<path d="${CHART_PATHS.parcel}"/>`) },
   { layer: 'secret', label: 'Hidden spot', svg: svg(`<path d="${CHART_PATHS.cross}"/>`) },
 ];
 
@@ -127,7 +117,6 @@ export function createMap(): SailsMap {
     search: [],
     reveal: [],
     secret: [],
-    delivery: [],
   };
   const cities: MapCity[] = [];
   const byId = new Map<string | number, number>();
@@ -352,9 +341,8 @@ export function createMap(): SailsMap {
       ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
-    // secrets: a small ink cross, like an X on a treasure chart; deliveries: a small crate over a known destination
+    // secrets: a small ink cross, like an X on a treasure chart
     stampIcons(v, k, marks.secret, CHARTS.cross);
-    stampIcons(v, k, marks.delivery, CHARTS.parcel);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
   }

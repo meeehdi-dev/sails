@@ -1,4 +1,3 @@
-import { CARGO_KINDS, type Cargo } from './requests/requests.ts';
 import { isBoatId } from './boat/catalog.ts';
 import { QUALITIES, type Quality } from './settings.ts';
 import { THEME_IDS, type ThemeId } from './world/themes.ts';
@@ -50,12 +49,6 @@ export interface Params {
   lanterns: number;
   /** ?debug&lanternrelease: release a lantern at the first dock prompt (and post it even when teleported). */
   lanternRelease: boolean;
-  /** ?debug&request[=parcel|plant|cat|fisherman]: every dock arrival offers a request (this cargo, or random). Nothing is saved. */
-  request: Cargo | 'any' | null;
-  /** ?debug&requestopen (with ?request): the invitation letter opens on arrival (screenshots). */
-  requestOpen: boolean;
-  /** ?debug&cargo=parcel,cat,...: these start aboard (up to 3), as accepted requests. Nothing is saved. */
-  cargo: Cargo[];
   /** ?debug&secret=cove|wreck|arch: start beside the nearest hidden spot of that kind (never saved). */
   secret: SecretKind | null;
   /** ?debug&cabin: start sailing and open the cabin (pause menu) at once (screenshots). */
@@ -125,14 +118,6 @@ export function parseParams(search: string): Params {
     cairnFocus: q.has('debug') && q.has('cairnfocus') ? Math.min(1, Math.max(0, num('cairnfocus') ?? 1)) : null,
     lanterns: q.has('debug') ? Math.min(96, Math.max(0, Math.floor(num('lanterns') ?? 0))) : 0,
     lanternRelease: q.has('debug') && q.has('lanternrelease'),
-    request: q.has('debug') && q.has('request') ? (CARGO_KINDS.find((k) => k === q.get('request')) ?? 'any') : null,
-    requestOpen: q.has('debug') && q.has('requestopen'),
-    cargo: q.has('debug')
-      ? (q.get('cargo') ?? '')
-          .split(',')
-          .filter((k): k is Cargo => CARGO_KINDS.includes(k as Cargo))
-          .slice(0, 3)
-      : [],
     secret: q.has('debug') ? (SECRET_KINDS.find((k) => k === q.get('secret')) ?? null) : null,
     cabin: q.has('debug') && (q.has('cabin') || q.has('plantpanel')),
     fish: q.has('debug') ? (q.get('fish') === 'bite' ? 'bite' : q.get('fish') === 'cast' ? 'cast' : null) : null,

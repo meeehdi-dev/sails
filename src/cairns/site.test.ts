@@ -6,7 +6,7 @@ import { cityOf } from '../world/city.ts';
 import { LANDMARK_R, MOUND_FOOT } from '../world/city.ts';
 import { decorate, inDock } from '../world/decor.ts';
 import { lighthouseOf } from '../world/lighthouse.ts';
-import { dockTip } from '../requests/dock.ts';
+import { dockTip } from '../world/dock.ts';
 import { cairnSite, CLEAR } from './site.ts';
 
 const cities = (seed: number, n: number) =>

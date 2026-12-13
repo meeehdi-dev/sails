@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { islandsInCell } from '../world/gen.ts';
-import { DOCK_LEN } from '../world/decor.ts';
+import { islandsInCell } from './gen.ts';
+import { DOCK_LEN } from './decor.ts';
 import { dockTip } from './dock.ts';
 
 test('every city has a dock tip within a dock length of its centre ring; plain islands have none', () => {

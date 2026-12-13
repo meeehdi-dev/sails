@@ -14,16 +14,7 @@ export interface BoatEntry {
   gunwale?: number;
   /** Lantern post foot (x, z in boat space); the deck height under it is found by a downward raycast at load. Default: stern, port. */
   lamp?: readonly [number, number];
-  /** Up to 3 request-cargo spots (x, z in boat space); the deck height under each is found by a downward raycast at load. */
-  cargo?: readonly (readonly [number, number])[];
 }
-
-/** Fallback spots; every boat in BOATS sets its own (clear of mast and sail, on the deck). */
-export const DEFAULT_CARGO: readonly (readonly [number, number])[] = [
-  [0, -0.5],
-  [0.3, 0.6],
-  [-0.3, 0.6],
-];
 
 export const BOATS: readonly BoatEntry[] = [
   {
@@ -35,11 +26,6 @@ export const BOATS: readonly BoatEntry[] = [
     outline: 0.05,
     sail: true,
     lamp: [-0.4, 1.8],
-    cargo: [
-      [0.3, 0.9],
-      [-0.3, 0.3],
-      [0.3, -0.3],
-    ],
   },
   {
     id: 'poly-1',
@@ -49,11 +35,6 @@ export const BOATS: readonly BoatEntry[] = [
     gunwale: 0.6,
     outline: 0.05,
     lamp: [-0.45, 2.15],
-    cargo: [
-      [0, -1.0],
-      [0, -0.2],
-      [0, 0.6],
-    ],
   },
   {
     id: 'poly-2',
@@ -64,11 +45,6 @@ export const BOATS: readonly BoatEntry[] = [
     outline: 0.05,
     sail: true,
     lamp: [-0.35, 1.95],
-    cargo: [
-      [0, 0.15],
-      [0.2, 0.75],
-      [-0.2, 1.1],
-    ],
   },
   {
     id: 'jeremy',
@@ -79,11 +55,6 @@ export const BOATS: readonly BoatEntry[] = [
     outline: 0.05,
     sail: true,
     lamp: [-0.5, 1.5],
-    cargo: [
-      [0.4, -1.0],
-      [0.4, -0.3],
-      [0.2, 1.3],
-    ],
   },
   {
     id: 'poly-3',
@@ -93,11 +64,6 @@ export const BOATS: readonly BoatEntry[] = [
     gunwale: 0.8,
     outline: 0.05,
     lamp: [-0.3, 1.95],
-    cargo: [
-      [0.25, -0.9],
-      [-0.25, 0.1],
-      [0.25, 0.9],
-    ],
   },
 ];
 export const DEFAULT_BOAT = 'quaternius';

@@ -1,7 +1,7 @@
 // Cairn rules on the server: a real city dock, idempotent stone ids, never two in a row by one player, a bounded read.
 import { STONE_ID_RE, CAIRN_DETAIL_MAX, TWICE_ERROR, type CairnRes } from '../src/shared/cairns.ts';
 import { findIsland } from '../src/shared/discoveries.ts';
-import { dockTip } from '../src/requests/dock.ts';
+import { dockTip } from '../src/world/dock.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
 import type { Db } from './db.ts';
 
