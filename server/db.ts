@@ -7,12 +7,24 @@ export interface Player {
   name: string;
 }
 
+export interface Discovery {
+  id: string;
+  playerId: string;
+  name: string;
+  at: number;
+}
+
 export interface Db {
   createPlayer(p: Player, tokenHash: string, recoveryHash: string, now: number): void;
   playerByToken(tokenHash: string): Player | null;
   playerByRecovery(recoveryHash: string): Player | null;
   setName(id: string, name: string, now: number): void;
   setToken(id: string, tokenHash: string): void;
+  /** First claim wins; later claims for the same island change nothing. */
+  claimDiscovery(islandId: string, playerId: string, at: number): void;
+  discoveryOf(islandId: string): Discovery | null;
+  /** Charted islands in these cells (`cx,cz,*` ids), with the first discoverer's current name. */
+  discoveriesIn(cells: readonly (readonly [number, number])[]): Discovery[];
   close(): void;
 }
 
@@ -25,6 +37,11 @@ const MIGRATIONS: string[] = [
     recovery_hash TEXT NOT NULL UNIQUE,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
+  ) STRICT`,
+  `CREATE TABLE discoveries (
+    island_id TEXT PRIMARY KEY,
+    player_id TEXT NOT NULL REFERENCES players(id),
+    at INTEGER NOT NULL
   ) STRICT`,
 ];
 
@@ -59,7 +76,17 @@ export function openDb(path: string): Db {
   const byRecovery = db.prepare('SELECT id, name FROM players WHERE recovery_hash = ?');
   const rename = db.prepare('UPDATE players SET name = ?, updated_at = ? WHERE id = ?');
   const retoken = db.prepare('UPDATE players SET token_hash = ? WHERE id = ?');
+  const claim = db.prepare('INSERT OR IGNORE INTO discoveries (island_id, player_id, at) VALUES (?, ?, ?)');
+  const SELECT_D =
+    'SELECT d.island_id AS id, d.player_id AS playerId, p.name AS name, d.at AS at FROM discoveries d JOIN players p ON p.id = d.player_id';
+  const one = db.prepare(`${SELECT_D} WHERE d.island_id = ?`);
+  // ids are `cx,cz,n`: every id of a cell lies in [`cx,cz,`, `cx,cz-`) because '-' follows ','
+  const inCell = db.prepare(`${SELECT_D} WHERE d.island_id >= ? AND d.island_id < ?`);
   return {
+    claimDiscovery: (i, p, at) => void claim.run(i, p, at),
+    discoveryOf: (i) => (one.get(i) as unknown as Discovery | undefined) ?? null,
+    discoveriesIn: (cells) =>
+      cells.flatMap(([cx, cz]) => inCell.all(`${cx},${cz},`, `${cx},${cz}-`) as unknown as Discovery[]),
     createPlayer: (p, tokenHash, recoveryHash, now) => void insert.run(p.id, p.name, tokenHash, recoveryHash, now, now),
     playerByToken: (h) => (byToken.get(h) as Player | undefined) ?? null,
     playerByRecovery: (h) => (byRecovery.get(h) as Player | undefined) ?? null,

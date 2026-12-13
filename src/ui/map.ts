@@ -88,7 +88,7 @@ const LAMP = '#ffbe6b';
 const ICON_MINI = 18; // px on the minimap
 const ICON_FULL = 26; // px on the full map
 
-const DASH_ISLE = [4, 5];
+const DASH_OTHERS = [3, 3];
 const DASH_SEARCH = [2, 7];
 const DASH_NONE: number[] = [];
 
@@ -373,13 +373,15 @@ export function createMap(): SailsMap {
       ctx.fill();
     }
     list = marks.others;
-    ctx.strokeStyle = FOAM;
+    ctx.strokeStyle = LAMP;
     for (let i = 0; i < list.length; i++) {
-      toScreen(v, list[i]!.x, list[i]!.z, pt);
+      const m = list[i]!;
+      toScreen(v, m.x, m.z, pt);
       if (!onScreen(pt, 24)) continue;
-      pt2.x = pt.x + off;
-      pt2.y = pt.y - off;
-      ring(pt2, 3.6, DASH_ISLE);
+      const hasIcon = cities.some((c) => c.id === m.id);
+      pt2.x = pt.x + (hasIcon ? off : 0);
+      pt2.y = pt.y - (hasIcon ? off : 0);
+      ring(pt2, (hasIcon ? 3.6 : 6.5) * (hasIcon ? 1 : k), DASH_OTHERS);
     }
     list = marks.first;
     for (let i = 0; i < list.length; i++) {

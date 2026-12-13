@@ -61,6 +61,8 @@ import { createOnline } from './net/online.ts';
 import { serverConfig } from './net/client.ts';
 import { createClockFeed, loadOffset } from './net/clocksync.ts';
 import { outbox } from './net/outbox.ts';
+import { cellsAround, claimIsland, fetchCharts, handleClaims } from './net/shared.ts';
+import { emptyShared, loadShared, mergeCharted, saveShared, type SharedCharts } from './sharedcharts.ts';
 import { createShell } from './ui/shell.ts';
 import { createCabin } from './cabin/cabin.ts';
 import { createGarden } from './plant/garden.ts';
@@ -334,6 +336,8 @@ const chartMarks = {
   ghost: [] as MapMark[],
   silhouette: [] as MapMark[],
   secret: [] as MapMark[],
+  first: [] as MapMark[],
+  others: [] as MapMark[],
 };
 const markOf = (id: string, silhouette: boolean): MapMark | null => {
   const i = islandById(id, seed);
@@ -351,11 +355,13 @@ function resetChartMarks(): void {
     .filter((q): q is Secret => q !== null)
     .map((q) => ({ id: q.id, x: q.x, z: q.z }));
   for (const l of ['visited', 'ghost', 'silhouette', 'secret'] as const) map.setMarks(l, chartMarks[l]);
+  refreshSharedMarks();
 }
 function addChartMark(layer: 'visited' | 'ghost' | 'silhouette', id: string): void {
   const m = markOf(id, layer === 'silhouette');
   if (m) chartMarks[layer].push(m);
   map.setMarks(layer, chartMarks[layer]); // same array: refreshes the legend
+  if (layer !== 'ghost') refreshSharedMarks(); // a visit or a pass hides that island's ◌
 }
 /** Visiting a hidden spot: a mark on the chart and a bonus stamp (a ?debug&secret session saves nothing). */
 function foundSecret(q: Secret): void {
@@ -372,6 +378,70 @@ function dropGhostMark(id: string): void {
   const i = chartMarks.ghost.findIndex((m) => m.id === id);
   if (i >= 0) chartMarks.ghost.splice(i, 1);
   map.setMarks('ghost', chartMarks.ghost);
+}
+
+// Shared map: first discoverers. Claims go through the outbox; replies and chart fetches fill `shared` (★ yours, ◌ others').
+let shared: SharedCharts = emptyShared();
+// Debug teleports and dev seeds never claim, fetch or drain: they would give away firsts for places nobody sailed to.
+const claimsOn =
+  !noSave &&
+  !params.chartsDemo &&
+  !(params.debug && (params.x !== null || params.z !== null || params.secret !== null));
+const sharedOn = (): boolean => claimsOn && seed === WORLD_SEED;
+let bannerFreeAt = 0; // arrival banners last ~5 s; later ones in the same burst wait their turn
+function queueBanner(kicker: string | null, name: string, sub?: string): void {
+  const wait = Math.max(0, bannerFreeAt - Date.now());
+  bannerFreeAt = Date.now() + wait + 5300;
+  if (wait === 0) shell.announce(kicker, name, sub);
+  else window.setTimeout(() => shell.announce(kicker, name, sub), wait);
+}
+const giftWaiting = new Map<string, () => void>(); // seed gift per city, shown after the first-discoverer line
+const pendingClaims = new Map<string, { name: string; at: number; city: boolean }>(); // fresh arrivals waiting for the server's word
+const dateText = (at: number): string =>
+  new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+function refreshSharedMarks(): void {
+  const mine = new Set([...charts.visited, ...charts.isles]);
+  chartMarks.first = marksOf(Object.keys(shared.firsts));
+  chartMarks.others = marksOf(Object.keys(shared.others).filter((id) => !mine.has(id)));
+  map.setMarks('first', chartMarks.first);
+  map.setMarks('others', chartMarks.others);
+}
+function applyClaim(id: string, res: { first: { name: string; at: number }; you: boolean }): void {
+  if (mergeCharted(shared, [{ id, you: res.you, ...res.first }]) && sharedOn()) saveShared(seed, shared);
+  refreshSharedMarks();
+  const p = pendingClaims.get(id);
+  pendingClaims.delete(id);
+  if (p && p.city && Date.now() - p.at <= 15_000) {
+    if (res.you) queueBanner('You are the first to find', p.name);
+    else queueBanner('Island discovered', p.name, `First discovered by ${res.first.name} · ${dateText(res.first.at)}`);
+  }
+  giftWaiting.get(id)?.();
+}
+function claimFresh(id: string, name: string, city: boolean): void {
+  if (!sharedOn()) return;
+  pendingClaims.set(id, { name, at: Date.now(), city });
+  claimIsland(outbox, id);
+}
+let chartsFetchAt = 0,
+  chartsFetchCell = '',
+  chartsFetching = false,
+  chartsNextTry = 0;
+/** Others' discoveries around the boat: when it enters a new cell or every 2 minutes; offline does nothing. */
+function refreshSharedCharts(): void {
+  if (chartsFetching || !sharedOn() || online.status !== 'online') return;
+  const key = `${Math.floor(boat.x / 512)},${Math.floor(boat.z / 512)}`;
+  const now = Date.now();
+  if (now < chartsNextTry || (key === chartsFetchCell && now - chartsFetchAt < 120_000)) return;
+  chartsNextTry = now + 30_000; // a failing server is asked at most twice a minute
+  chartsFetching = true;
+  void fetchCharts(online, cellsAround(boat.x, boat.z, 3)).then((list) => {
+    chartsFetching = false;
+    if (!list) return;
+    chartsFetchAt = Date.now();
+    chartsFetchCell = key;
+    if (mergeCharted(shared, list)) saveShared(seed, shared);
+    refreshSharedMarks();
+  });
 }
 
 // Stamp sounds load on first use (the audio graph exists once unlocked).
@@ -634,6 +704,7 @@ const online = createOnline({
   onRegistered: () => (recoveryNotice = true),
 });
 const cabinItems = createCabinItems();
+if (claimsOn) handleClaims(outbox, online, applyClaim);
 const shell = createShell({
   items: cabinItems,
   initialSettings: settings,
@@ -831,6 +902,8 @@ function frame(now: number): void {
       const found = loadDiscovered(seed).map((e) => e.id);
       discovery.reset(found);
       charts = params.chartsDemo ? demoCharts(seed, boat.x, boat.z) : loadCharts(seed);
+      shared = sharedOn() ? loadShared(seed) : emptyShared();
+      chartsFetchCell = '';
       let changed = false;
       for (const id of found) changed = chartVisited(charts, id) || changed;
       if (changed && !noSave && !params.chartsDemo) saveCharts(seed, charts);
@@ -847,6 +920,7 @@ function frame(now: number): void {
       if (first) {
         if (!noSave) markDiscovered(seed, ev.id, { at: Date.now(), hour: clock.hour, moon: clock.moon });
         stampbook.markNew(`city:${seed}:${ev.id}`);
+        claimFresh(ev.id, ev.name, true);
         map.addCity({ id: ev.id, name: ev.name, theme: ev.theme, x: nearCity.x, z: nearCity.z });
         requests.refresh(); // a destination just found: its circle becomes a marker
         const wasGhost = charts.ghost.includes(ev.id);
@@ -856,10 +930,23 @@ function frame(now: number): void {
           addChartMark('visited', ev.id);
         }
       }
-      shell.announce(first ? 'Island discovered' : null, ev.name, THEMES[ev.theme].label);
+      queueBanner(first ? 'Island discovered' : null, ev.name, THEMES[ev.theme].label);
       if (first) {
         const gift = garden.cityGift(ev.theme);
-        if (gift) window.setTimeout(() => shell.announce('A seed from the harbour', gift.name), 4500);
+        if (gift) {
+          // waits for the server's line (if one is coming), at most 6 s
+          let done = false;
+          const show = (): void => {
+            if (done) return;
+            done = true;
+            giftWaiting.delete(ev.id);
+            queueBanner('A seed from the harbour', gift.name);
+          };
+          if (pendingClaims.has(ev.id)) {
+            giftWaiting.set(ev.id, () => window.setTimeout(show, 0));
+            window.setTimeout(show, 6000);
+          } else window.setTimeout(show, 4500);
+        }
       }
     }
   }
@@ -872,9 +959,11 @@ function frame(now: number): void {
       if (c.kind === 'sighted' ? chartGhost(charts, c.id) : !c.city && chartIsle(charts, c.id)) {
         changed = true;
         addChartMark(c.kind === 'sighted' ? 'ghost' : 'silhouette', c.id);
+        if (c.kind === 'passed') claimFresh(c.id, 'An uncharted island', false);
       }
     }
     if (changed && !noSave && !params.chartsDemo) saveCharts(seed, charts);
+    refreshSharedCharts();
     for (const q of secretsNear(boat.x, boat.z, VISIT_R, seed, nearSecrets, params.city)) foundSecret(q);
   }
 

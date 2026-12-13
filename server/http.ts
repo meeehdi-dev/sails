@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { findIsland, parseCells } from '../src/shared/discoveries.ts';
 import { validateName } from '../src/shared/names.ts';
+import { WORLD_SEED } from '../src/world/state.ts';
 import { bearer, newRecoveryCode, newToken, normalizeRecoveryCode, sha256 } from './auth.ts';
 import type { Db, Player } from './db.ts';
 import { RateLimiter } from './ratelimit.ts';
@@ -27,9 +29,28 @@ export interface Ctx {
   tokenLimit: RateLimiter;
   /** Registration and recovery, per client IP (strict: these mint or reset credentials). */
   signupLimit: RateLimiter;
+  /** Discovery claims with a recent nearby position, per token. */
+  discoveryLimit: RateLimiter;
+  /** Claims without one (offline queue, no socket yet): existence check only, so stricter. */
+  discoveryLimitStrict: RateLimiter;
+  /** Last known boat position per player id; the WebSocket session (S24) fills it. */
+  positions: Map<string, PlayerPos>;
   clientIp(req: IncomingMessage): string;
   originAllowed(origin: string): boolean;
 }
+
+export interface PlayerPos {
+  x: number;
+  z: number;
+  at: number;
+}
+
+/** A position older than this does not vouch for a claim. */
+export const POS_FRESH_MS = 60_000;
+/** A claim this close (m) to the island's centre, from a fresh position, is plausible. */
+export const PLAUSIBLE_M = 1500;
+/** Charts show the day of a discovery, not the minute (privacy). */
+const DAY_MS = 86_400_000;
 
 export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = Date.now): Ctx {
   return {
@@ -40,6 +61,9 @@ export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = 
     ipLimit: new RateLimiter({ capacity: 60, perSec: 2 }),
     tokenLimit: new RateLimiter({ capacity: 30, perSec: 1 }),
     signupLimit: new RateLimiter({ capacity: 5, perSec: 1 / 30 }),
+    discoveryLimit: new RateLimiter({ capacity: 20, perSec: 0.5 }),
+    discoveryLimitStrict: new RateLimiter({ capacity: 10, perSec: 1 / 20 }),
+    positions: new Map(),
     clientIp(req) {
       if (config.trustProxy) {
         const xff = req.headers['x-forwarded-for'];
@@ -157,6 +181,29 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     const name = nameOf(await readJson(req, ctx.config.maxBodyBytes));
     ctx.db.setName(p.id, name, now);
     return { status: 200, body: { id: p.id, name } };
+  }
+  if (path === '/v1/discoveries' && method === 'POST') {
+    const p = authed(ctx, req);
+    const island = findIsland((await readJson(req, ctx.config.maxBodyBytes)).islandId, WORLD_SEED);
+    if (!island) throw new HttpError(422, 'Unknown island');
+    const pos = ctx.positions.get(p.id);
+    const near =
+      pos !== undefined &&
+      now - pos.at <= POS_FRESH_MS &&
+      Math.hypot(pos.x - island.x, pos.z - island.z) <= PLAUSIBLE_M;
+    limit(near ? ctx.discoveryLimit : ctx.discoveryLimitStrict, p.id, now);
+    ctx.db.claimDiscovery(island.id, p.id, now);
+    const d = ctx.db.discoveryOf(island.id)!;
+    return { status: 200, body: { first: { name: d.name, at: d.at }, you: d.playerId === p.id } };
+  }
+  if (path === '/v1/charts' && method === 'GET') {
+    const me = req.headers.authorization ? authed(ctx, req) : null;
+    const cells = parseCells(new URL(req.url ?? '', 'http://x').searchParams.get('cells'));
+    if (!cells) throw new HttpError(422, 'Bad cells');
+    const islands = ctx.db
+      .discoveriesIn(cells)
+      .map((d) => ({ id: d.id, name: d.name, at: Math.floor(d.at / DAY_MS) * DAY_MS, you: d.playerId === me?.id }));
+    return { status: 200, body: { islands } };
   }
   throw new HttpError(
     path.startsWith('/v1/') ? 405 : 404,

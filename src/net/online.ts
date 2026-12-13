@@ -2,7 +2,7 @@
 // Offline is the default and the fallback: every failure just leaves the status 'offline' and retries later, quietly.
 // The recovery code is never deleted here except when the server says it does not know it (404).
 import { parsePlayerRes, parseTimeRes, isRecoveryCode, type ServerMsg } from '../shared/protocol.ts';
-import { createClient, backoffDelay, type Client, type ServerConfig } from './client.ts';
+import { createClient, backoffDelay, type Client, type ClientResult, type ServerConfig } from './client.ts';
 import { estimateOffset, saveOffset, type ClockFeed, type TimeSample } from './clocksync.ts';
 import { OUTBOX_KEY, type Outbox } from './outbox.ts';
 import { PROFILE_KEY, type Profile } from '../profile.ts';
@@ -40,6 +40,8 @@ export interface Online {
   nameChanged(): void;
   /** Restores an identity from a recovery code. On success the profile holds the server's name and a fresh token. */
   recover(code: string): Promise<RecoverResult>;
+  /** An authenticated call (the token goes along when there is one); null while offline or in offline-only mode. */
+  api(method: 'GET' | 'POST', path: string, body?: unknown): Promise<ClientResult | null>;
   /** Typed WebSocket API for S24. */
   readonly socket: GameSocket;
   subscribe(fn: (m: ServerMsg) => void): () => void;
@@ -291,6 +293,10 @@ export function createOnline(d: OnlineDeps): Online {
             schedule(0);
             return { ok: true, name: r.res.name };
           }),
+    api: (method, path, body) =>
+      !client || !httpOk
+        ? Promise.resolve(null)
+        : client.request(method, path, { token: p.token, ...(body !== undefined ? { body } : {}) }),
     socket,
     subscribe: (fn) => socket.subscribe(fn),
     send: (m) => socket.send(m),
