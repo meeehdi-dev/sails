@@ -122,7 +122,7 @@ test('remote bottles: unknown phrase ids are dropped, at most 3 kept, name valid
   const b = sanitizeBottle(r) as Bottle;
   assert.deepEqual(b.body, { phrases: ['hello', 'moon', 'sunset'] });
   assert.equal(b.from, 'Marin');
-  assert.equal(bottleText(b)?.sign, 'Marin');
+  assert.equal(bottleText(b)?.sign, 'from Marin');
   assert.deepEqual((sanitizeBottle({ ...r, body: { phrases: ['hello', 'hello', 'moon'] } }) as Bottle).body, {
     phrases: ['hello', 'moon'],
   });

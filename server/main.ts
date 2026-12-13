@@ -1,6 +1,7 @@
 // Sails server: `node server/main.ts` (Node type stripping). Config comes from env, see README of S21 in the roadmap.
 import { createServer } from 'node:http';
 import { openDb } from './db.ts';
+import { pruneBottles } from './bottles.ts';
 import { pruneOld } from './lanterns.ts';
 import { handler, makeCtx, type LogFn } from './http.ts';
 import { attachWs } from './world.ts';
@@ -27,9 +28,10 @@ const ctx = makeCtx(
 if (ctx.config.skyDebug) log('warn', 'SKY_DEBUG is set: star finds skip the twinkle and slot checks (dev only)');
 
 const PRUNE_MS = 3_600_000;
-const prune = setInterval(() => pruneOld(db, Date.now()), PRUNE_MS);
+const prune = setInterval(() => (pruneOld(db, Date.now()), pruneBottles(db, Date.now())), PRUNE_MS);
 prune.unref();
 pruneOld(db, Date.now());
+pruneBottles(db, Date.now());
 
 const server = createServer(handler(ctx));
 const wss = attachWs(server, ctx);

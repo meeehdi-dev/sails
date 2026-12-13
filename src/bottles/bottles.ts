@@ -34,7 +34,7 @@ const SCALE = 2.2, // a real bottle is half a metre: this one has to be readable
   SCOOP_S = 0.45,
   POP_DELAY_S = 0.3;
 
-export type BottleSound = 'clink' | 'cork-pop';
+export type BottleSound = 'clink' | 'cork-pop' | 'splash-small-1';
 export interface BottleDeps {
   getSeed(): number;
   /** Debug ?city override: names cities the way the game shows them. */
@@ -51,7 +51,14 @@ export interface BottleDeps {
   onPickup(b: Bottle, debug: boolean): void;
   /** Debug: force a kind (or 'any'). */
   forceKind: BottleKind | 'any' | null;
+  /** A thrown-by-a-player bottle floating near (x, z) to find, or null. Asked when the timer fires (~1 in 3), see `remoteFirst`. */
+  remote(x: number, z: number): { bottle: Bottle; x: number; z: number } | null;
+  /** Debug: ask for a remote bottle whenever none floats, ignoring the timer and the 1-in-3 roll. */
+  remoteFirst: boolean;
 }
+
+/** Share of scheduled bottles that come from the remote pool when one is in range. */
+export const REMOTE_SHARE = 1 / 3;
 
 export interface BottleBoat {
   x: number;
@@ -64,9 +71,13 @@ export interface Bottles {
   update(dt: number, T: number, boat: BottleBoat, ox: number, oz: number, night: number, playing: boolean): void;
   /** Debug: drop a bottle a few metres ahead of the boat. */
   spawnNear(boat: BottleBoat, ahead?: number): void;
+  /** A bottle you threw: arcs from (fx, fz) to (tx, tz), splashes and sinks. */
+  toss(fx: number, fz: number, tx: number, tz: number): void;
   /** Debug: a fresh bottle as if just picked up. */
   fresh(boat: BottleBoat): Bottle;
   readonly active: boolean;
+  /** Id of the bottle now floating (so a refetch does not offer it twice), or null. */
+  readonly floatingId: string | null;
   dispose(): void;
 }
 
@@ -193,6 +204,20 @@ export function createBottles(scene: Scene, deps: BottleDeps): Bottles {
     };
     deps.setOrbit(site, debug);
   }
+  // the thrown bottle: a copy of the shell sharing its geometry and materials
+  const flying = shell.clone();
+  const flyRoot = new Group();
+  flyRoot.visible = false;
+  flyRoot.add(flying);
+  scene.add(flyRoot);
+  let tossT = -1,
+    tfx = 0,
+    tfz = 0,
+    ttx = 0,
+    ttz = 0,
+    splashed = false;
+  const TOSS_S = 0.9,
+    SINK_S = 1.6;
   function release(): void {
     cur = null;
     root.visible = false;
@@ -213,17 +238,57 @@ export function createBottles(scene: Scene, deps: BottleDeps): Bottles {
     get active() {
       return cur !== null;
     },
+    get floatingId() {
+      return cur?.id ?? null;
+    },
     fresh: (boat) => fresh(boat.x, boat.z),
+    toss(fx, fz, tx, tz) {
+      tossT = 0;
+      tfx = fx;
+      tfz = fz;
+      ttx = tx;
+      ttz = tz;
+      splashed = false;
+    },
     spawnNear(boat, ahead) {
       const s = nearbySpot(boat.x, boat.z, boat.yaw, ahead);
       drop(fresh(s.x, s.z), s.x, s.z, true);
     },
     update(dt, T, boat, ox, oz, night, playing) {
+      if (tossT >= 0) {
+        tossT += dt;
+        const u = Math.min(1, tossT / TOSS_S),
+          fx = tfx + (ttx - tfx) * u,
+          fz = tfz + (ttz - tfz) * u;
+        if (u >= 1 && !splashed) {
+          splashed = true;
+          deps.play('splash-small-1', ttx - ox, 0, ttz - oz);
+        }
+        const sink = Math.max(0, tossT - TOSS_S) / SINK_S;
+        if (sink >= 1) {
+          tossT = -1;
+          flyRoot.visible = false;
+        } else {
+          flyRoot.visible = true;
+          flyRoot.position.set(
+            fx - ox,
+            waveHeight(fx, fz, T) + 1.2 * Math.sin(Math.PI * u) * 2.5 - sink * 0.5,
+            fz - oz,
+          );
+          flying.rotation.set(0, 0, Math.min(tossT, TOSS_S) * 7);
+          flyRoot.scale.setScalar(1 - sink * sink);
+        }
+      }
       // one bottle at a time: the timer rests while one floats
-      if (!cur && playing && timer.step(dt, boat.speed)) {
-        const s = placeBottle(rng, boat.x, boat.z, boat.yaw, deps.getSeed());
-        if (s) drop(fresh(s.x, s.z), s.x, s.z);
-        else timer.retry();
+      if (!cur && playing) {
+        const due = timer.step(dt, boat.speed);
+        const rem = deps.remoteFirst || (due && rng() < REMOTE_SHARE) ? deps.remote(boat.x, boat.z) : null;
+        if (rem) drop(rem.bottle, rem.x, rem.z);
+        else if (due) {
+          const s = placeBottle(rng, boat.x, boat.z, boat.yaw, deps.getSeed());
+          if (s) drop(fresh(s.x, s.z), s.x, s.z);
+          else timer.retry();
+        }
       }
       if (!cur) return;
       age += dt;
@@ -274,6 +339,7 @@ export function createBottles(scene: Scene, deps: BottleDeps): Bottles {
     dispose() {
       release();
       root.removeFromParent();
+      flyRoot.removeFromParent();
       // The tree owns everything except the two source geometries addOutlined copied (flat copy + hull); each is disposed once.
       root.traverse((o) => {
         if (!(o instanceof Mesh)) return;

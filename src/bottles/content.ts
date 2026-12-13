@@ -340,7 +340,9 @@ export interface BottleText {
 export function bottleText(b: Bottle): BottleText | null {
   if ('phrases' in b.body) {
     const lines = b.body.phrases.map((id) => phraseText(id)).filter((s): s is string => s !== null);
-    return lines.length === 0 ? null : { title: 'A message in a bottle', lines, sign: b.from ?? null };
+    return lines.length === 0
+      ? null
+      : { title: 'A message in a bottle', lines, sign: b.from ? `from ${b.from}` : null };
   }
   const t = BY_ID.get(b.body.templateId);
   if (!t) return null;

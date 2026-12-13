@@ -238,3 +238,63 @@
   max-width: 100%;
   margin: 0 auto;
 }
+
+/* Writer: three line pickers and the letter preview, compact enough to show with the throw button. */
+.lt-writer {
+  display: grid;
+  gap: 0.35rem;
+  padding-block: 1rem 0.9rem;
+}
+.lt-writer .lt-note:empty {
+  display: none;
+}
+.lt-writer .lt-sub {
+  font-size: 1rem;
+}
+.lt-writer .lt-title {
+  margin-bottom: 0.3rem;
+  font-size: 1.8rem;
+}
+.lt-pick {
+  display: grid;
+  gap: 0.1rem;
+}
+.lt-select {
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 0.1rem;
+  padding: 0 0.6rem;
+  border: 1px solid rgba(60, 40, 20, 0.45);
+  border-radius: 6px;
+  background: rgba(255, 250, 235, 0.7);
+  color: var(--ink);
+  font:
+    500 1rem Jost,
+    system-ui,
+    sans-serif;
+}
+.lt-preview {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.2rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px dashed rgba(90, 60, 20, 0.45);
+  background: rgba(255, 250, 235, 0.5);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+.lt-preview p {
+  margin: 0;
+}
+.lt-writer .lt-note {
+  margin: 0.3rem 0 0;
+  padding-top: 0.4rem;
+}
+.lt-writer .lt-actions {
+  margin-top: 0.3rem;
+}
+.lt-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

@@ -53,8 +53,8 @@ export function release(db: Db, playerId: string, body: Record<string, unknown>,
   return { ok: true, lantern };
 }
 
-/** Unexpired lanterns released in or near these cells (they drift at most DRIFT_PAD_M), newest first, bounded. */
-export function lanternsIn(db: Db, cells: readonly CellRef[], now: number, me: string | null): WireLantern[] {
+/** The world-space box [x0, x1, z0, z1] covering these cells. */
+export function cellsBox(cells: readonly CellRef[]): [number, number, number, number] {
   let x0 = Infinity,
     x1 = -Infinity,
     z0 = Infinity,
@@ -65,6 +65,12 @@ export function lanternsIn(db: Db, cells: readonly CellRef[], now: number, me: s
     z0 = Math.min(z0, cz * CELL);
     z1 = Math.max(z1, (cz + 1) * CELL);
   }
+  return [x0, x1, z0, z1];
+}
+
+/** Unexpired lanterns released in or near these cells (they drift at most DRIFT_PAD_M), newest first, bounded. */
+export function lanternsIn(db: Db, cells: readonly CellRef[], now: number, me: string | null): WireLantern[] {
+  const [x0, x1, z0, z1] = cellsBox(cells);
   return db
     .lanternsIn(x0 - DRIFT_PAD_M, x1 + DRIFT_PAD_M, z0 - DRIFT_PAD_M, z1 + DRIFT_PAD_M, now - LANTERN_LIFE_MS)
     .map((l) => ({

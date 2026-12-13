@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { BOTTLE_DAILY_MAX } from '../src/shared/bottles.ts';
 import { findIsland, parseCells } from '../src/shared/discoveries.ts';
+import { bottlesIn, foundBottle, throwBottle } from './bottles.ts';
 import { cairnOf, placeStone } from './cairns.ts';
 import { lanternsIn, release } from './lanterns.ts';
 import { placeStar, skyOf } from './sky.ts';
@@ -40,6 +42,10 @@ export interface Ctx {
   discoveryLimitStrict: RateLimiter;
   /** Lantern releases, per player. */
   lanternLimit: RateLimiter;
+  /** Bottle throws, per player (the daily cap is separate). */
+  bottleLimit: RateLimiter;
+  /** Bottle finds, per player. */
+  bottleFindLimit: RateLimiter;
   /** Cairn stones, per player. */
   cairnLimit: RateLimiter;
   /** Star finds, per player. */
@@ -75,6 +81,8 @@ export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = 
     discoveryLimit: new RateLimiter({ capacity: 20, perSec: 0.5 }),
     discoveryLimitStrict: new RateLimiter({ capacity: 10, perSec: 1 / 20 }),
     lanternLimit: new RateLimiter({ capacity: 5, perSec: 1 / 60 }),
+    bottleLimit: new RateLimiter({ capacity: 5, perSec: 1 / 60 }),
+    bottleFindLimit: new RateLimiter({ capacity: 10, perSec: 1 / 10 }),
     cairnLimit: new RateLimiter({ capacity: 5, perSec: 1 / 20 }),
     skyLimit: new RateLimiter({ capacity: 5, perSec: 1 / 20 }),
     positions: new Map(),
@@ -231,6 +239,32 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     const cells = parseCells(new URL(req.url ?? '', 'http://x').searchParams.get('cells'));
     if (!cells) throw new HttpError(422, 'Bad cells');
     return { status: 200, body: { lanterns: lanternsIn(ctx.db, cells, now, me?.id ?? null) } };
+  }
+  if (path === '/v1/bottles' && method === 'POST') {
+    const p = authed(ctx, req);
+    limit(ctx.bottleLimit, p.id, now);
+    const r = throwBottle(ctx.db, p.id, await readJson(req, ctx.config.maxBodyBytes), now);
+    if (!r.ok) throw new HttpError(r.status, r.error);
+    return { status: 200, body: {} };
+  }
+  if (path === '/v1/bottles' && method === 'GET') {
+    const p = authed(ctx, req);
+    const cells = parseCells(new URL(req.url ?? '', 'http://x').searchParams.get('cells'));
+    if (!cells) throw new HttpError(422, 'Bad cells');
+    return { status: 200, body: { bottles: bottlesIn(ctx.db, cells, now, p.id) } };
+  }
+  if (path === '/v1/bottles/mine' && method === 'GET') {
+    const p = authed(ctx, req);
+    const left = Math.max(0, BOTTLE_DAILY_MAX - ctx.db.bottlesThrownSince(p.id, now - DAY_MS));
+    return { status: 200, body: { ...ctx.db.bottlesMine(p.id), left } };
+  }
+  const found = /^\/v1\/bottles\/([^/]+)\/found$/.exec(path);
+  if (found && method === 'POST') {
+    const p = authed(ctx, req);
+    limit(ctx.bottleFindLimit, p.id, now);
+    const r = foundBottle(ctx.db, p.id, found[1]!, now);
+    if (!r.ok) throw new HttpError(r.status, r.error);
+    return { status: 200, body: {} };
   }
   const cairn = /^\/v1\/cairns\/([^/]+)(\/stones)?$/.exec(path);
   const cairnId = (): string => {

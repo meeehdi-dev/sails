@@ -44,6 +44,18 @@ export interface SkyFindRow {
   at: number;
 }
 
+export interface BottleRow {
+  id: string;
+  playerId: string;
+  /** JSON array of phrase ids. */
+  phrases: string;
+  x: number;
+  z: number;
+  createdAt: number;
+  foundBy: string | null;
+  foundAt: number | null;
+}
+
 export interface Db {
   createPlayer(p: Player, tokenHash: string, recoveryHash: string, now: number): void;
   playerByToken(tokenHash: string): Player | null;
@@ -79,6 +91,27 @@ export interface Db {
   skyTotals(): { k: number; n: number; last: number }[];
   /** How many stars this player found, per constellation. */
   skyMine(playerId: string): { k: number; n: number }[];
+  bottleById(id: string): BottleRow | null;
+  /** False when the id exists. */
+  insertBottle(b: BottleRow): boolean;
+  /** How many bottles this player threw at/after `since`. */
+  bottlesThrownSince(playerId: string, since: number): number;
+  /** Unfound bottles inside the box thrown at/after `since`, not by `me`, newest first, with the sender's current name. */
+  bottlesIn(
+    x0: number,
+    x1: number,
+    z0: number,
+    z1: number,
+    since: number,
+    me: string,
+    limit: number,
+  ): (BottleRow & { name: string })[];
+  /** First finder wins: true when `playerId` (not the sender) just claimed an unfound, unexpired bottle. */
+  claimBottle(id: string, playerId: string, now: number, since: number): boolean;
+  /** How many bottles this player threw, and how many of those were found. */
+  bottlesMine(playerId: string): { thrown: number; found: number };
+  /** Deletes bottles thrown before `before`; returns how many. */
+  pruneBottles(before: number): number;
   close(): void;
 }
 
@@ -125,6 +158,18 @@ const MIGRATIONS: string[] = [
     at INTEGER NOT NULL,
     PRIMARY KEY (k, i)
   ) STRICT`,
+  `CREATE TABLE bottles (
+    id TEXT PRIMARY KEY,
+    player_id TEXT NOT NULL REFERENCES players(id),
+    phrases TEXT NOT NULL,
+    x REAL NOT NULL,
+    z REAL NOT NULL,
+    created_at INTEGER NOT NULL,
+    found_by TEXT REFERENCES players(id),
+    found_at INTEGER
+  ) STRICT`,
+  'CREATE INDEX bottles_player ON bottles (player_id, created_at)',
+  'CREATE INDEX bottles_x ON bottles (x, created_at)',
 ];
 
 function migrate(db: DatabaseSync): void {
@@ -194,7 +239,35 @@ export function openDb(path: string): Db {
   );
   const sTotals = db.prepare('SELECT k, COUNT(*) AS n, MAX(at) AS last FROM sky_finds GROUP BY k ORDER BY k');
   const sMine = db.prepare('SELECT k, COUNT(*) AS n FROM sky_finds WHERE player_id = ? GROUP BY k');
+  const BSEL =
+    'SELECT b.id, b.player_id AS playerId, b.phrases, b.x, b.z, b.created_at AS createdAt, b.found_by AS foundBy, b.found_at AS foundAt';
+  const bById = db.prepare(`${BSEL} FROM bottles b WHERE b.id = ?`);
+  const bInsert = db.prepare(
+    'INSERT OR IGNORE INTO bottles (id, player_id, phrases, x, z, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  const bSince = db.prepare('SELECT COUNT(*) AS n FROM bottles WHERE player_id = ? AND created_at >= ?');
+  const bIn = db.prepare(
+    `${BSEL}, p.name AS name FROM bottles b JOIN players p ON p.id = b.player_id
+     WHERE b.x BETWEEN ? AND ? AND b.z BETWEEN ? AND ? AND b.created_at >= ? AND b.found_by IS NULL AND b.player_id != ?
+     ORDER BY b.created_at DESC LIMIT ?`,
+  );
+  const bClaim = db.prepare(
+    'UPDATE bottles SET found_by = ?, found_at = ? WHERE id = ? AND found_by IS NULL AND player_id != ? AND created_at >= ?',
+  );
+  const bMine = db.prepare('SELECT COUNT(*) AS thrown, COUNT(found_by) AS found FROM bottles WHERE player_id = ?');
+  const bPrune = db.prepare('DELETE FROM bottles WHERE created_at < ?');
   return {
+    bottleById: (id) => (bById.get(id) as unknown as BottleRow | undefined) ?? null,
+    insertBottle: (b) => Number(bInsert.run(b.id, b.playerId, b.phrases, b.x, b.z, b.createdAt).changes) > 0,
+    bottlesThrownSince: (p, since) => Number((bSince.get(p, since) as { n: number | bigint }).n),
+    bottlesIn: (x0, x1, z0, z1, since, me, limit) =>
+      bIn.all(x0, x1, z0, z1, since, me, limit) as unknown as (BottleRow & { name: string })[],
+    claimBottle: (id, p, now, since) => Number(bClaim.run(p, now, id, p, since).changes) > 0,
+    bottlesMine: (p) => {
+      const r = bMine.get(p) as { thrown: number | bigint; found: number | bigint };
+      return { thrown: Number(r.thrown), found: Number(r.found) };
+    },
+    pruneBottles: (before) => Number(bPrune.run(before).changes),
     skyFind: (k, i) => (sOne.get(k, i) as unknown as SkyFindRow | undefined) ?? null,
     skyInsert: (k, i, p, at) => Number(sInsert.run(k, i, p, at).changes) > 0,
     skyFinds: (k) => sIn.all(k) as unknown as (SkyFindRow & { name: string })[],
