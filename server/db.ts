@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -116,6 +115,22 @@ const MIGRATIONS: string[] = [
     first_at INTEGER
   ) STRICT`,
   'CREATE INDEX catches_player ON catches (player_id, at)',
+  // D1: features removed. DROP TABLE of the lanterns, sky finds and bottles.
+  'DROP TABLE IF EXISTS lanterns; DROP TABLE IF EXISTS sky_finds; DROP TABLE IF EXISTS bottles',
+  // D1: SQLite cannot DROP COLUMN a UNIQUE column, so rebuild players. The column stays, nullable and not unique, so the
+  // previous container (rolling deploy) can still INSERT recovery_hash; old recovery hashes are wiped. Drop it in a later deploy.
+  `CREATE TABLE players_new (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    recovery_hash TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO players_new (id, name, token_hash, created_at, updated_at)
+    SELECT id, name, token_hash, created_at, updated_at FROM players;
+  DROP TABLE players;
+  ALTER TABLE players_new RENAME TO players`,
 ];
 
 function schemaVersion(db: DatabaseSync): number {
@@ -124,16 +139,21 @@ function schemaVersion(db: DatabaseSync): number {
 }
 
 /** Immediate transaction + re-check, so two processes starting on one file (rolling deploy) cannot apply a step twice. */
-function migrate(db: DatabaseSync): void {
-  if (schemaVersion(db) >= MIGRATIONS.length) return;
+export function migrate(db: DatabaseSync, target = MIGRATIONS.length): void {
+  if (schemaVersion(db) >= target) return;
+  // Table rebuilds need foreign keys off, and that pragma is a no-op inside a transaction.
+  db.exec('PRAGMA foreign_keys = OFF');
   db.exec('BEGIN IMMEDIATE');
   try {
-    for (let v = schemaVersion(db); v < MIGRATIONS.length; v++) db.exec(MIGRATIONS[v]!);
-    db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
+    for (let v = schemaVersion(db); v < target; v++) db.exec(MIGRATIONS[v]!);
+    if (db.prepare('PRAGMA foreign_key_check').all().length > 0) throw new Error('migration broke foreign keys');
+    db.exec(`PRAGMA user_version = ${target}`);
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
   }
 }
 
@@ -145,7 +165,7 @@ export function openDb(path: string): Db {
   db.exec('PRAGMA journal_mode = WAL');
   migrate(db);
   const insert = db.prepare(
-    'INSERT INTO players (id, name, token_hash, recovery_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO players (id, name, token_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
   );
   const byToken = db.prepare('SELECT id, name FROM players WHERE token_hash = ?');
   const rename = db.prepare('UPDATE players SET name = ?, updated_at = ? WHERE id = ?');
@@ -179,9 +199,7 @@ export function openDb(path: string): Db {
     discoveryOf: (i) => (one.get(i) as unknown as Discovery | undefined) ?? null,
     discoveriesIn: (cells) =>
       cells.flatMap(([cx, cz]) => inCell.all(`${cx},${cz},`, `${cx},${cz}-`) as unknown as Discovery[]),
-    // recovery_hash is NOT NULL UNIQUE in existing databases and no longer used: store a random throwaway until D1 drops it.
-    createPlayer: (p, tokenHash, now) =>
-      void insert.run(p.id, p.name, tokenHash, randomBytes(32).toString('hex'), now, now),
+    createPlayer: (p, tokenHash, now) => void insert.run(p.id, p.name, tokenHash, now, now),
     playerByToken: (h) => (byToken.get(h) as Player | undefined) ?? null,
     setName: (id, name, now) => void rename.run(name, now, id),
     snapshot: (file) => void db.prepare('VACUUM INTO ?').run(file),
