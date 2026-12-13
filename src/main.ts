@@ -35,6 +35,9 @@ import type { Settings } from './settings.ts';
 import type { ThemeId } from './world/themes.ts';
 import { createRain } from './sky/rain.ts';
 import { createSky } from './sky/sky.ts';
+import { createSkyStars } from './sky/skystars.ts';
+import { createTelescope } from './sky/telescope.ts';
+import { demoSky, loadSky } from './sky/skylog.ts';
 import { createWindTrails } from './sky/trails.ts';
 import { setWindSeed, windAt, windWeather, windBase, type Wind } from './world/wind.ts';
 import { createDebugUI } from './ui/debug.ts';
@@ -155,6 +158,7 @@ const r = createRenderer(container);
 r.sunShadow = params.sunShadow;
 r.lampShadow = params.lampShadow;
 const sky = createSky(r.scene);
+const skyStars = createSkyStars(r.scene);
 const trails = createWindTrails(r.scene);
 const rain = createRain(r.scene);
 const wind: Wind = { x: 0, z: 0, strength: 0 };
@@ -382,9 +386,11 @@ const bookOpts = {
     if (open) void loadStampSounds();
   },
 };
+const skyLog = params.sky !== null ? demoSky(params.sky, WORLD_SEED, Date.now()) : loadSky();
 const stampbook = createStampbook({
   ...bookOpts,
   getWorldSec: () => world.worldSec,
+  getSky: () => ({ log: skyLog, seed }),
   getStamps: () => (params.debug && params.stampbook !== null ? demoStamps() : collectStamps(seed, params.city)),
 });
 const fishLog = createFishLog({ ...bookOpts, getEntries: () => (params.fishlog ? demoFish() : loadFish()) });
@@ -469,6 +475,7 @@ const fishing = createFishing({
   },
   enabled: () =>
     shell.state === 'playing' &&
+    !telescope.active &&
     !letter.isOpen &&
     !drawer.isOpen &&
     !stampbook.isOpen &&
@@ -494,6 +501,23 @@ const prompt = createPrompt({
     !fishLog.isOpen &&
     !map.isOpen,
   use: (id) => requests.use(id),
+});
+// Telescope (T): found stars shine in the sky; a twinkling hidden star is the hint to look for it.
+const overlayOpen = (): boolean =>
+  letter.isOpen || drawer.isOpen || stampbook.isOpen || fishLog.isOpen || map.isOpen || catchCard.isOpen;
+const telescope = createTelescope({
+  camera: r.camera,
+  canvas: r.gl.domElement,
+  stars: skyStars,
+  audio,
+  log: skyLog,
+  getSeed: () => seed,
+  persist: () => !noSave && params.sky === null && !params.twinkle,
+  enabled: () => shell.state === 'playing' && !overlayOpen(),
+  announce: (kicker, name, sub) => shell.announce(kicker, name, sub),
+  forceTwinkle: params.twinkle,
+  holdAt60: params.telescope === 'hold',
+  wide: params.telescope === 'wide',
 });
 const debugRequests = params.request !== null || params.cargo.length > 0;
 const requests = createRequests({
@@ -632,7 +656,7 @@ const IDLE = { throttle: 0, steer: 0 };
 r.gl.domElement.addEventListener('pointerup', () => {
   if (input.dragDist < 6) {
     shell.sceneClick();
-    if (fishing.biting) fishing.press(); // a tap lands the fish
+    if (fishing.biting && !telescope.active) fishing.press(); // a tap lands the fish
   }
 });
 // Festivals: a banner about a minute before dusk, and a gold stamp (+ a seed for the sill) for arriving at a celebrating town.
@@ -680,8 +704,9 @@ function frame(now: number): void {
   const playing = shell.state === 'playing';
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
-  input.enabled = playing && !stampbook.isOpen && !fishLog.isOpen && !letter.isOpen && !drawer.isOpen;
-  input.cameraEnabled = playing || title; // the title lets you look around the boat
+  input.enabled =
+    playing && !telescope.active && !stampbook.isOpen && !fishLog.isOpen && !letter.isOpen && !drawer.isOpen;
+  input.cameraEnabled = (playing && !telescope.active) || title; // the title lets you look around the boat
   if (playing && musicStarted) {
     musicT += dt;
     if (musicT >= musicNext) {
@@ -830,6 +855,8 @@ function frame(now: number): void {
   // camera
   if (params.camyaw !== null) input.idle = 0;
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
+  telescope.update(dt, world.worldSec, weather, sky.env.stars);
+  telescope.apply();
   garden.tick(
     dt,
     playing &&
@@ -934,8 +961,9 @@ void boatLoad.then(() => {
     shell.begin();
   else shell.ready();
   if (params.cabin) shell.pause();
+  if (params.telescope) telescope.open();
   if (params.plantPanel) plantPanel.open();
   if (params.debug && params.stampbook !== null)
-    stampbook.open(params.stampbook, params.almanac ? 'almanac' : 'stamps');
+    stampbook.open(params.stampbook, params.almanac ? 'almanac' : params.sky !== null ? 'sky' : 'stamps');
   if (params.fishlogOpen !== null) fishLog.open(params.fishlogOpen || undefined);
 });

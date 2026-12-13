@@ -10,6 +10,8 @@
 import { layoutPages, type Page } from '../stamps/layout.ts';
 import type { StampView } from '../stamps/stamps.ts';
 import { createAlmanac } from './almanac.ts';
+import { skyPage, skySpreads } from './skypage.ts';
+import type { SkyLog } from '../sky/skylog.ts';
 import { createBookShell } from './bookshell.ts';
 import { el } from './shell.ts';
 import { fitNames, stampLabel, stampSvg } from './stamp-art.ts';
@@ -19,6 +21,8 @@ export interface StampbookOptions {
   getStamps(): StampView[];
   /** World seconds now (the almanac's countdowns). */
   getWorldSec(): number;
+  /** The found stars (the Sky tab). */
+  getSky(): { log: SkyLog; seed: number };
   play(sound: StampSound): void;
   /** False while loading, on the title and so on: B does nothing. */
   canOpen(): boolean;
@@ -41,9 +45,6 @@ const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'sky', label: 'Sky' },
   { id: 'almanac', label: 'Almanac' },
 ];
-const PLACEHOLDER: Record<'sky', [string, string]> = {
-  sky: ['The night sky', 'Stars you find through the telescope will be drawn here, one by one.'],
-};
 const TURN_MS = 760,
   THUNK_MS = 330,
   NEW_GAP_MS = 620,
@@ -75,8 +76,8 @@ export function createStampbook(o: StampbookOptions): Stampbook {
       KeyB: (e) => {
         if (!e.repeat) close();
       },
-      ArrowLeft: () => tab === 'stamps' && turn(-1),
-      ArrowRight: () => tab === 'stamps' && turn(1),
+      ArrowLeft: () => tab !== 'almanac' && turn(-1),
+      ArrowRight: () => tab !== 'almanac' && turn(1),
       ArrowUp: () => stepTab(-1),
       ArrowDown: () => stepTab(1),
     },
@@ -108,19 +109,15 @@ export function createStampbook(o: StampbookOptions): Stampbook {
   }
   book.append(tabs);
 
-  const spreadCount = (): number => (tab === 'stamps' ? Math.ceil(pages.length / 2) : 1);
+  const spreadCount = (): number =>
+    tab === 'stamps' ? Math.ceil(pages.length / 2) : tab === 'sky' ? skySpreads(o.getSky().log, o.getSky().seed) : 1;
 
   function buildPage(index: number): HTMLElement {
     const p = el('div', 'sb-sheet');
     if (tab === 'almanac') return almanac.page(index % 2 === 0 ? 0 : 1);
-    if (tab !== 'stamps') {
-      const [title, body] = PLACEHOLDER[tab];
-      const side = index % 2;
-      p.classList.add('sb-blank');
-      if (side === 0) {
-        p.append(el('h2', 'sb-title', title), el('p', 'sb-note', body));
-      } else p.appendChild(el('div', 'sb-ghost'));
-      return p;
+    if (tab === 'sky') {
+      const { log, seed } = o.getSky();
+      return skyPage(index % 2 === 0 ? 0 : 1, index >> 1, log, seed);
     }
     const page = pages[index];
     if (!page) return p;
@@ -170,7 +167,7 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     const spread = shell.spread;
     left.replaceChildren(buildPage(spread * 2));
     right.replaceChildren(buildPage(spread * 2 + 1));
-    prev.hidden = next.hidden = !(tab === 'stamps' && spreadCount() > 1);
+    prev.hidden = next.hidden = !(tab !== 'almanac' && spreadCount() > 1);
     for (const [id, b] of tabBtns) {
       b.setAttribute('aria-selected', String(id === tab));
       b.tabIndex = id === tab ? 0 : -1;
@@ -184,7 +181,7 @@ export function createStampbook(o: StampbookOptions): Stampbook {
         ? `Pages ${spread * 2 + 1} and ${spread * 2 + 2} of ${pages.length}`
         : tab === 'almanac'
           ? 'Almanac: the moon wheel and the next festivals'
-          : `${PLACEHOLDER.sky[0]} page`;
+          : 'The night sky: the constellation being traced and the finished ones';
     stopTick();
     if (tab === 'almanac') tickId = setInterval(() => almanac.refresh(), 1000);
   }

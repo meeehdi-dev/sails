@@ -11,7 +11,7 @@ import { ICON_PATHS } from './map-icons.ts';
 import { el } from './shell.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
-const svg = <K extends keyof SVGElementTagNameMap>(
+export const svg = <K extends keyof SVGElementTagNameMap>(
   tag: K,
   attrs: Record<string, string | number>,
   parent?: Element,
