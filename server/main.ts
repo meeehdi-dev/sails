@@ -3,8 +3,6 @@ import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { scheduleBackups } from './backup.ts';
 import { openDb } from './db.ts';
-import { pruneBottles } from './bottles.ts';
-import { pruneOld } from './lanterns.ts';
 import { handler, makeCtx, type LogFn } from './http.ts';
 import { attachWs } from './world.ts';
 
@@ -23,20 +21,12 @@ const ctx = makeCtx(
       .filter(Boolean),
     trustProxy: process.env.TRUST_PROXY === '1',
     maxBodyBytes: 4096,
-    skyDebug: process.env.SKY_DEBUG === '1',
     fishDebug: process.env.FISH_DEBUG === '1',
   },
   log,
 );
 
-if (ctx.config.skyDebug) log('warn', 'SKY_DEBUG is set: star finds skip the twinkle and slot checks (dev only)');
 if (ctx.config.fishDebug) log('warn', 'FISH_DEBUG is set: catches skip the conditions check (dev only)');
-
-const PRUNE_MS = 3_600_000;
-const prune = setInterval(() => (pruneOld(db, Date.now()), pruneBottles(db, Date.now())), PRUNE_MS);
-prune.unref();
-pruneOld(db, Date.now());
-pruneBottles(db, Date.now());
 
 // BACKUP_DIR=off disables; default is `backups/` next to the DB. Copies stay on the same volume until ops moves them off-host.
 const backupDir = process.env.BACKUP_DIR ?? join(dirname(dbPath), 'backups');

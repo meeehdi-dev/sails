@@ -3,30 +3,8 @@ import { obj } from './discoveries.ts';
 import { validateName } from './names.ts';
 
 export const LANTERN_ID_RE = /^[a-z0-9]{6,32}$/;
-/** A lantern lives 7 days (same as drift.ts LANTERN_LIFE_S). */
-export const LANTERN_LIFE_MS = 7 * 86_400_000;
-/** The release point may be this far (m) from the dock tip: the dock prompt range plus the side offset from the boat. */
-export const RELEASE_REACH_M = 30;
-/** Largest drift from the release point (drift.ts reach is 320..480 m, plus wander), so a query pads its area by this. */
-export const DRIFT_PAD_M = 600;
 /** Most lanterns one query returns (newest first). */
 export const LANTERN_QUERY_MAX = 300;
-/** The server accepts a release this close (ms) to night, for clock skew. */
-export const NIGHT_TOLERANCE_MS = 30_000;
-
-/** A lantern as `GET /v1/lanterns` sends it (`releasedAt` = server receipt time, ms). */
-export interface WireLantern {
-  id: string;
-  x: number;
-  z: number;
-  heading: number;
-  releasedAt: number;
-  seed: number;
-  /** The releaser's current name. */
-  by: string;
-  you: boolean;
-}
-
 export interface RemoteLantern {
   id: string;
   x: number;

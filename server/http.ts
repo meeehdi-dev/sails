@@ -1,13 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
-import { BOTTLE_DAILY_MAX } from '../src/shared/bottles.ts';
 import { findIsland, parseCells } from '../src/shared/discoveries.ts';
-import { bottlesIn, foundBottle, throwBottle } from './bottles.ts';
 import { cairnOf, placeStone } from './cairns.ts';
-import { lanternsIn, release } from './lanterns.ts';
 import { CATCH_POS_FRESH_MS, fishOf, recordCatch } from './catches.ts';
-import { placeStar, skyOf } from './sky.ts';
 import { validateName } from '../src/shared/names.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
 import { bearer, newRecoveryCode, newToken, normalizeRecoveryCode, sha256 } from './auth.ts';
@@ -23,8 +19,6 @@ export interface Config {
   trustProxy: boolean;
   /** Largest JSON request body, bytes. */
   maxBodyBytes: number;
-  /** Dev only (`SKY_DEBUG=1`): skip the "is it twinkling" check on star finds. */
-  skyDebug?: boolean;
   /** Dev only (`FISH_DEBUG=1`): skip the time-of-day/weather/moon/festival check on catches. */
   fishDebug?: boolean;
 }
@@ -44,16 +38,8 @@ export interface Ctx {
   discoveryLimit: RateLimiter;
   /** Claims without one (offline queue, no socket yet): existence check only, so stricter. */
   discoveryLimitStrict: RateLimiter;
-  /** Lantern releases, per player. */
-  lanternLimit: RateLimiter;
-  /** Bottle throws, per player (the daily cap is separate). */
-  bottleLimit: RateLimiter;
-  /** Bottle finds, per player. */
-  bottleFindLimit: RateLimiter;
   /** Cairn stones, per player. */
   cairnLimit: RateLimiter;
-  /** Star finds, per player. */
-  skyLimit: RateLimiter;
   /** Landed fish, per player. */
   catchLimit: RateLimiter;
   /** Last known boat position per player id; the WebSocket session (S24) fills it. */
@@ -86,11 +72,7 @@ export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = 
     signupLimit: new RateLimiter({ capacity: 5, perSec: 1 / 30 }),
     discoveryLimit: new RateLimiter({ capacity: 20, perSec: 0.5 }),
     discoveryLimitStrict: new RateLimiter({ capacity: 10, perSec: 1 / 20 }),
-    lanternLimit: new RateLimiter({ capacity: 5, perSec: 1 / 60 }),
-    bottleLimit: new RateLimiter({ capacity: 5, perSec: 1 / 60 }),
-    bottleFindLimit: new RateLimiter({ capacity: 10, perSec: 1 / 10 }),
     cairnLimit: new RateLimiter({ capacity: 5, perSec: 1 / 20 }),
-    skyLimit: new RateLimiter({ capacity: 5, perSec: 1 / 20 }),
     catchLimit: new RateLimiter({ capacity: 3, perSec: 1 / 20 }),
     positions: new Map(),
     clientIp(req) {
@@ -233,45 +215,6 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
       .map((d) => ({ id: d.id, name: d.name, at: Math.floor(d.at / DAY_MS) * DAY_MS, you: d.playerId === me?.id }));
     return { status: 200, body: { islands } };
   }
-  if (path === '/v1/lanterns' && method === 'POST') {
-    const p = authed(ctx, req);
-    limit(ctx.lanternLimit, p.id, now);
-    const r = release(ctx.db, p.id, await readJson(req, ctx.config.maxBodyBytes), now);
-    if (!r.ok) throw new HttpError(r.status, r.error);
-    return { status: 200, body: { releasedAt: r.lantern.releasedAt, seed: r.lantern.seed } };
-  }
-  if (path === '/v1/lanterns' && method === 'GET') {
-    const me = req.headers.authorization ? authed(ctx, req) : null;
-    const cells = parseCells(new URL(req.url ?? '', 'http://x').searchParams.get('cells'));
-    if (!cells) throw new HttpError(422, 'Bad cells');
-    return { status: 200, body: { lanterns: lanternsIn(ctx.db, cells, now, me?.id ?? null) } };
-  }
-  if (path === '/v1/bottles' && method === 'POST') {
-    const p = authed(ctx, req);
-    limit(ctx.bottleLimit, p.id, now);
-    const r = throwBottle(ctx.db, p.id, await readJson(req, ctx.config.maxBodyBytes), now);
-    if (!r.ok) throw new HttpError(r.status, r.error);
-    return { status: 200, body: {} };
-  }
-  if (path === '/v1/bottles' && method === 'GET') {
-    const p = authed(ctx, req);
-    const cells = parseCells(new URL(req.url ?? '', 'http://x').searchParams.get('cells'));
-    if (!cells) throw new HttpError(422, 'Bad cells');
-    return { status: 200, body: { bottles: bottlesIn(ctx.db, cells, now, p.id) } };
-  }
-  if (path === '/v1/bottles/mine' && method === 'GET') {
-    const p = authed(ctx, req);
-    const left = Math.max(0, BOTTLE_DAILY_MAX - ctx.db.bottlesThrownSince(p.id, now - DAY_MS));
-    return { status: 200, body: { ...ctx.db.bottlesMine(p.id), left } };
-  }
-  const found = /^\/v1\/bottles\/([^/]+)\/found$/.exec(path);
-  if (found && method === 'POST') {
-    const p = authed(ctx, req);
-    limit(ctx.bottleFindLimit, p.id, now);
-    const r = foundBottle(ctx.db, p.id, found[1]!, now);
-    if (!r.ok) throw new HttpError(r.status, r.error);
-    return { status: 200, body: {} };
-  }
   const cairn = /^\/v1\/cairns\/([^/]+)(\/stones)?$/.exec(path);
   const cairnId = (): string => {
     try {
@@ -293,17 +236,6 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     if (!r.ok) throw new HttpError(r.status, r.error);
     return { status: 200, body: { seq: r.seq } };
   }
-  if (path === '/v1/sky' && method === 'GET') {
-    const me = req.headers.authorization ? authed(ctx, req) : null;
-    return { status: 200, body: skyOf(ctx.db, me?.id ?? null) };
-  }
-  if (path === '/v1/sky/stars' && method === 'POST') {
-    const p = authed(ctx, req);
-    limit(ctx.skyLimit, p.id, now);
-    const r = placeStar(ctx.db, p.id, await readJson(req, ctx.config.maxBodyBytes), now, ctx.config.skyDebug === true);
-    if (!r.ok) throw new HttpError(r.status, r.error);
-    return { status: 200, body: { completed: r.completed } };
-  }
   if (path === '/v1/fish' && method === 'GET') {
     const me = req.headers.authorization ? authed(ctx, req) : null;
     return { status: 200, body: fishOf(ctx.db, me?.id ?? null) };
@@ -323,6 +255,8 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     if (!r.ok) throw new HttpError(r.status, r.error);
     return { status: 200, body: { first: r.first, count: r.count } };
   }
+  // Removed features: 410 is final for the client's outbox (405/404 would retry forever), so old queued entries drop.
+  if (/^\/v1\/(lanterns|bottles|sky)(\/|$)/.test(path)) throw new HttpError(410, 'Gone');
   throw new HttpError(
     path.startsWith('/v1/') ? 405 : 404,
     path.startsWith('/v1/') ? 'Method not allowed' : 'Not found',

@@ -52,6 +52,16 @@ describe('server', () => {
     assert.equal((await call('/nope')).status, 404);
   });
 
+  it('answers removed feature routes with a final 410', async () => {
+    fresh();
+    for (const [m, path] of [
+      ['POST', '/v1/lanterns'],
+      ['GET', '/v1/bottles'],
+      ['POST', '/v1/sky/stars'],
+    ] as const)
+      assert.equal((await call(path, { method: m })).status, 410);
+  });
+
   it('registers, authenticates and renames', async () => {
     fresh();
     const { r, j } = await register('  Ada   Lovelace ');

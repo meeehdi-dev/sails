@@ -6,18 +6,14 @@ import { MAX_PHRASES, isPhraseId } from './phrases.ts';
 
 /** Client-made id: `p` plus base-36 characters (local bottles start with `b`, so the two never clash). */
 export const BOTTLE_ID_RE = /^p[a-z0-9]{8,30}$/;
-/** A bottle drifts for 30 days, then is gone. */
-export const BOTTLE_LIFE_MS = 30 * 86_400_000;
 /** At most this many throws per player per rolling 24 h. */
 export const BOTTLE_DAILY_MAX = 3;
 /** Most bottles one query returns (newest first). */
 export const BOTTLE_QUERY_MAX = 50;
 /** The client shows a fetched bottle only when it floats this close (m) to the boat. */
 export const BOTTLE_RANGE_M = 600;
-/** The 409 text for "someone found it first"; 410 means unknown or expired. */
 /** The 409 text for the daily cap (final: the client drops the throw). */
 export const DAILY_ERROR = 'Three bottles a day';
-export const TAKEN_ERROR = 'Already found';
 
 /** A bottle as `GET /v1/bottles` sends it (`at` = day-rounded throw time). */
 export interface WireBottle {

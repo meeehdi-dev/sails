@@ -28,10 +28,6 @@ Per-IP rate limits and WebSocket connection caps key on the client IP. Behind a 
 
 `pnpm dev` proxies `/v1` and `/ws` to 8787 (`vite.config.ts`). The `/ws` proxy sets `changeOrigin` and `rewriteWsOrigin`, so `Origin` and `Host` both name the server and the handshake passes the server's same-origin rule (a WebSocket whose `Origin` host equals its `Host` is allowed even when `ALLOWED_ORIGINS` is empty). `ALLOWED_ORIGINS` stays empty in dev. WebSocket close codes: `4401` bad token (the client must re-authenticate), `4408` auth timeout (the client just reconnects).
 
-## Lanterns
-
-`POST /v1/lanterns` (once per player per in-game night, night only, at an existing dock; the body's `night` must match the receipt night) and `GET /v1/lanterns?cells=` (unexpired, 7 days, bounded). Expired rows are pruned at boot and hourly by `server/main.ts`.
-
 ## Cairns
 
 Every city island with a dock has one cairn (`:id` is the island id, URL-encoded; anything else is 404 on GET, 422 on POST).
@@ -42,31 +38,6 @@ Every city island with a dock has one cairn (`:id` is the island id, URL-encoded
 - **Rate limit:** burst 5, then one per 20 s, per player (every POST counts, refused ones too); 429 with `Retry-After`.
 - **409 meanings:** `Not twice in a row` (you placed the last stone: the client drops its stone and says so) or `Id taken` (the stone id belongs to someone else or another cairn: dropped silently). 422: bad id or unknown cairn (dropped silently).
 - **Atomicity:** the "last stone" check and the insert are two statements, safe because the server is a single process and `node:sqlite` calls are synchronous (no `await` between them). Running several processes needs a transaction or a conditional insert first.
-
-## Shared constellations
-
-One sky for everyone. The current constellation `k` is the lowest one without all its stars; a found star shines in every player's sky, and when the last star is found the next constellation begins (no deadline).
-
-- `GET /v1/sky` (token optional): `{ k, found: [{ k, i, by, at, you }], completed: [{ k, name, at, mine }] }`. `found` lists the current constellation's stars (`at` rounded to the day); `completed` lists finished ones, oldest first, with the completion day and how many stars you found (`mine`).
-- `POST /v1/sky/stars {k, i, at?}` (token): `{ completed }`. Accepted only for the current `k`, `0 <= i < starCount(k)`, an unfound star. First wins; the finder retrying gets 200.
-- **Plausibility:** the star must be the one `twinkleAt` picks (global found mask, shared weather: night and clear sky) at the receipt time, give or take 6 s (`TWINKLE_SLACK_S`). `at` (client find time, at most 7 days back) is used instead of the receipt time so a find made offline and posted later is judged when it happened. Otherwise 422.
-- **Rate limit:** burst 5, then one per 20 s, per player (every POST counts); 429 with `Retry-After`.
-- **Status codes:** 409 `Already found` (someone else was first: the client keeps the star shining, now under their name, no error shown), 422 (bad `k`/`i`, not the current constellation, not twinkling: dropped).
-- **`SKY_DEBUG=1` (dev only):** skips the twinkle, slot and `at`-order checks (bounds, current-k and first-wins still apply). Needed for `?debug&twinkle`, which makes a star twinkle at any hour and weather. Never set it in production.
-- **Slots:** one find per 300 s twinkle slot per constellation, for everyone; the twinkle is judged against the found mask as of the slot start (clients do the same), so a find mid-window never changes which star twinkles. `at` must be at most 1 h old and, if older than 10 s, not earlier than the newest stored find. The client sends world time (`Date.now()` plus the clock offset); sessions with `?hour`/`?moon`/`?festival` don't post. `SKY_DEBUG=1` skips the twinkle, slot and `at`-order checks and logs a warning at boot.
-- **Single process:** like cairns, the checks and the insert are separate synchronous statements (safe: one process, no `await` between them; `PRIMARY KEY (k, i)` still arbitrates a race). Several processes need one transaction.
-
-## Player bottles
-
-A bottle carries 1 to 3 preset phrase ids (`src/shared/phrases.ts`), so no free text ever reaches the server. Each one is found once.
-
-- `POST /v1/bottles {id, phrases, x, z}` (token): `id` is client-made (`p` + 8-30 of `[a-z0-9]`). Phrases must be known and distinct; the spot must be open water (`clearOfIslands` on the shared world gen, so not on or beside land). Retrying the same id by the same player is 200.
-- `GET /v1/bottles?cells=` (token): unfound, unexpired (30 days) bottles of other players in those cells, newest first, at most 50: `{ id, phrases, x, z, by, at }` (`by` is the sender's current name, `at` the day).
-- `POST /v1/bottles/:id/found` (token): the first finder wins and the bottle leaves every list. The finder retrying gets 200. 409 `Already found`; 410 unknown or expired (the client drops both); 422 your own bottle. The sender gets nothing back, except `GET /v1/bottles/mine` → `{ thrown, found }` for a quiet "your bottles were found N times" note.
-- **Limits:** at most 3 throws per player per rolling 24 h (refused with 409 `Three bottles a day`, final, so a queued throw is dropped rather than retried); burst 5 then one per 60 s on throws and burst 10 then one per 10 s on finds (429 with `Retry-After`). Expired rows are pruned at boot and hourly by `server/main.ts`.
-- **Client gating:** throws, fetches and claims run only on the world seed, with saving on, and without `?city`, `?hour`, `?moon`, debug teleports (`?x`, `?z`, `?secret`) or dev seeds. Fetches are at most one per 30 s, failures included. Offline throws and claims wait in the outbox. `?debug&bottlethrow` / `?debug&bottleremote` lift the teleport rule for two-profile tests.
-- **Single process:** the claim is one conditional `UPDATE ... WHERE found_by IS NULL`, so it is atomic even with several processes.
-- **No proximity check:** a throw or a claim does not have to be near the spot (the server keeps no boat position for it); the daily cap, the rate limits, the open-water rule and first-finder-wins are the only limits. `GET /v1/bottles/mine` also returns `left`, the throws left in the rolling 24 h, so the client can show the cap before a throw is refused.
 
 ## Fish: first catch and global counts
 
@@ -88,7 +59,7 @@ Checklist for Mehdi:
 - [ ] **API app:** Dockerfile `/Dockerfile`, domain `https://sails-api.meeehdi.dev`, port 3000 (serves `/v1/*`, `/ws`, `/healthz`).
   - [ ] Persistent volume mounted at `/app/data` (owned by user `node`; holds the DB and `backups/`).
   - [ ] Runtime env: `ALLOWED_ORIGINS=https://sails.meeehdi.dev`, `TRUST_PROXY=1`. `PORT=3000` and `DB_PATH=/app/data/sails.db` are baked into the image. Optional: `BACKUP_KEEP`, `BACKUP_DIR`.
-  - [ ] `SKY_DEBUG` and `FISH_DEBUG` stay **unset**.
+  - [ ] `FISH_DEBUG` stays **unset**.
   - [ ] Healthcheck on: the image's own `HEALTHCHECK` hits `http://127.0.0.1:3000/healthz` (use `127.0.0.1`, not `localhost`, which may resolve to IPv6). Rolling deploys need it.
   - [ ] Keep Cloudflare proxying on and the origin reachable only through it (see `TRUST_PROXY` above).
 - [ ] **Web app:** Dockerfile `/Dockerfile.web`, domain `https://sails.meeehdi.dev`, port 3000.
