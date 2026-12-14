@@ -1,12 +1,12 @@
-// PURE charting events: a city light "sighted" (night, in range, its beam swept over you) and an island "passed" (shoreline within 300 m).
+// PURE charting events: a city light "sighted" (night, in range, its beam swept over you) and an island "passed" (shoreline within PASS_M).
 // Run it at a few Hz. It allocates only when an event fires or the boat moves far enough to refresh the island cache.
 import { CELL, islandsInCell, islandsNear, type IslandData } from './gen.ts';
 import { LIGHT_RANGE_MAX, lightSeen, lighthousesNear, type Beacon } from './lighthouse.ts';
 import { SHORE } from './shore.ts';
 import type { ThemeId } from './themes.ts';
 
-/** Shoreline distance (m) that counts as passing an island. */
-export const PASS_M = 300;
+/** Shoreline distance (m) that counts as passing an island: right alongside, not glimpsed from afar. */
+export const PASS_M = 20;
 /** Longest light range (m): each beacon is only sighted within its own `range`, the distance render/beacons.ts draws it to. */
 export const SIGHT_RANGE_M = LIGHT_RANGE_MAX;
 /** A beam counts as seen when it points this squarely at you (the visible flash). */

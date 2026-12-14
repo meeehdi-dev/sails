@@ -62,21 +62,21 @@ test('sighted: not by day, not out of range, not when already known', () => {
   assert.equal(sightedOf(known, x, beacon.z, t), 0);
 });
 
-test('passed: shoreline within 300 m only, once', () => {
+test('passed: shoreline within PASS_M only, once', () => {
   const c = createCharting(),
     edge = plain.r * SHORE;
   assert.equal(c.update(plain.x + edge + PASS_M + 40, plain.z, 0, 0, SEED).filter((e) => e.id === plain.id).length, 0);
-  const ev = c.update(plain.x + edge + PASS_M - 10, plain.z, 1, 0, SEED).filter((e) => e.id === plain.id);
+  const ev = c.update(plain.x + edge + PASS_M - 5, plain.z, 1, 0, SEED).filter((e) => e.id === plain.id);
   assert.equal(ev.length, 1);
   assert.equal(ev[0]!.kind, 'passed');
   assert.equal(ev[0]!.city, false);
-  assert.equal(c.update(plain.x + edge + 20, plain.z, 2, 0, SEED).filter((e) => e.id === plain.id).length, 0);
+  assert.equal(c.update(plain.x + edge + 10, plain.z, 2, 0, SEED).filter((e) => e.id === plain.id).length, 0);
 });
 
 test('passed: the cache refreshes as the boat moves far', () => {
   const c = createCharting();
   c.update(plain.x + 3 * CELL, plain.z, 0, 0, SEED);
-  const ev = c.update(plain.x + plain.r * SHORE + 100, plain.z, 1, 0, SEED);
+  const ev = c.update(plain.x + plain.r * SHORE + PASS_M / 2, plain.z, 1, 0, SEED);
   assert.ok(ev.some((e) => e.id === plain.id));
 });
 

@@ -8,7 +8,7 @@ export interface Charts {
   ghost: string[];
   /** Visited city ids. */
   visited: string[];
-  /** Uninhabited island ids passed within 300 m. */
+  /** Uninhabited island ids passed within PASS_M of the shore (world/charting.ts). */
   isles: string[];
   /** Hidden spots found (`cx,cz` of the owning cell). */
   secrets: string[];
