@@ -1,3 +1,4 @@
+import { smooth } from '../world/rng.ts';
 import { alongWind, windAt, type Wind } from '../world/wind.ts';
 
 // PURE boat simulation. Local forward is -Z. Call stepBoat at a fixed rate.
@@ -89,7 +90,8 @@ export function stepBoat(
   windAt(s.worldSec, wind);
   const wx = wind.x,
     wz = wind.z; // direction the wind blows toward
-  const lx = wx * cy - wz * sy; // wind in boat space
+  const k = smooth(0, 0.3, wind.strength); // calm: sail hangs centred and slack
+  const lx = wx * cy - wz * sy; // wind in boat space (unscaled; k applied at use sites)
   const lz = wx * sy + wz * cy;
   const along = alongWind(s.yaw, wind);
   const target =
@@ -105,9 +107,9 @@ export function stepBoat(
   if (islands) for (let i = 0; i < islands.length; i++) collide(s, islands[i]!, dt);
 
   // Sail trims to the wind and billows with lateral wind.
-  s.sailPhi += (clamp(Math.atan2(lx, lz) * 0.6, -1.1, 1.1) - s.sailPhi) * (1 - Math.exp(-dt * 1.2));
+  s.sailPhi += (clamp(Math.atan2(lx, lz) * 0.6, -1.1, 1.1) * k - s.sailPhi) * (1 - Math.exp(-dt * 1.2));
   const lateral =
-    clamp(lx * Math.cos(s.sailPhi) - lz * Math.sin(s.sailPhi), -1, 1) * (0.5 + 0.5 * Math.max(0, s.throttle));
+    clamp((lx * Math.cos(s.sailPhi) - lz * Math.sin(s.sailPhi)) * k, -1, 1) * (0.5 + 0.5 * Math.max(0, s.throttle));
   s.belly += (lateral - s.belly) * (1 - Math.exp(-dt * 2));
 
   // Wave sampling at four hull points -> heave / pitch / roll targets, then springs.
@@ -117,7 +119,9 @@ export function stepBoat(
   const heaveT = (hh[0]! + hh[1]! + hh[2]! + hh[3]!) / 4;
   const pitchT = Math.atan2(hh[0]! - hh[1]!, 3.8) * 0.9;
   const rollT =
-    Math.atan2(hh[3]! - hh[2]!, 1.6) * 0.9 + s.yawRate * s.speed * 0.05 - lx * 0.12 * (0.4 + Math.max(0, s.throttle));
+    Math.atan2(hh[3]! - hh[2]!, 1.6) * 0.9 +
+    s.yawRate * s.speed * 0.05 -
+    lx * k * 0.12 * (0.4 + Math.max(0, s.throttle));
   // semi-implicit Euler springs: v += (k(target-x) - c v) dt; x += v dt
   s.heaveV += (30 * (heaveT - s.heave) - 6 * s.heaveV) * dt;
   s.heave += s.heaveV * dt;

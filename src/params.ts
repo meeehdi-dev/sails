@@ -20,6 +20,8 @@ export interface Params {
   hour: number | null;
   /** ?moon=<0..1>: debug clock offset to this lunar phase (0 new, 0.5 full). */
   moon: number | null;
+  /** ?debug&wind=<0..1>: multiplies the wind cap (0 forces a calm). */
+  wind: number | null;
   /** ?weather=<state>: fixed weather (debug). */
   weather: WeatherState | null;
   x: number | null;
@@ -92,6 +94,7 @@ export function parseParams(search: string): Params {
     autostart: q.has('autostart'),
     hour: num('hour'),
     moon: num('moon'),
+    wind: q.has('debug') && q.has('wind') ? Math.min(1, Math.max(0, num('wind') ?? 1)) : null,
     weather: WEATHER_STATES.find((v) => v === q.get('weather')) ?? null,
     x: num('x'),
     z: num('z'),

@@ -42,7 +42,7 @@ import type { ThemeId } from './world/themes.ts';
 import { createRain } from './sky/rain.ts';
 import { createSky } from './sky/sky.ts';
 import { createWindTrails } from './sky/trails.ts';
-import { setWindSeed, windAt, windWeather, windBase, type Wind } from './world/wind.ts';
+import { setWindSeed, windAt, windCalm, windWeather, windBase, type Wind } from './world/wind.ts';
 import { createDebugUI } from './ui/debug.ts';
 import { createDiscovery, REARM_DIST } from './world/discovery.ts';
 import { createMap, type MapMark } from './ui/map.ts';
@@ -848,8 +848,8 @@ function frame(now: number): void {
   // Weather: a pure function of world time (?weather overrides). Caps only lower wind and waves, for the CPU and the GPU alike.
   if (params.weather) timeOfDay(world.worldSec, weatherFor(params.weather, weather));
   else weatherAt(world.worldSec, seed, weather);
-  windWeather.cap = weather.windCap;
-  waveParams.cap = weather.waveCap;
+  windWeather.cap = weather.windCap * (params.wind ?? 1);
+  waveParams.cap = weather.waveCap * (0.6 + 0.4 * windCalm(world.worldSec)); // calms partly flatten the sea
   G.uWaveStr.value = waveStrength();
   festivalAt(world.worldSec, festivals);
   boat.worldSec = world.worldSec; // wind (physics and visuals) runs on world time: the same for every player
@@ -1130,7 +1130,7 @@ function frame(now: number): void {
 
   r.setShadowFocus(boat.x - ox, boat.z - oz, ox, oz);
   r.render(ocean.mesh);
-  ui.update(dt, boat.speed, seed, boat.x, boat.z, weather);
+  ui.update(dt, boat.speed, seed, boat.x, boat.z, weather, wind);
   if (cabinMap) {
     if (map.isOpen) cabinMapSeen = true;
     else if (cabinMapSeen) cabinMap = cabinMapSeen = false;

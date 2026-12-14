@@ -2,6 +2,7 @@
 // SEG quads in one BufferGeometry rewritten in place each frame. Streaks live in world coords (doubles) and are drawn local (world - origin).
 import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, type Scene } from 'three';
 import type { Quality } from '../settings.ts';
+import { smooth } from '../world/rng.ts';
 import { alongWind, type Wind } from '../world/wind.ts';
 
 const SEG = 10, // quads per ribbon
@@ -151,7 +152,9 @@ export function createWindTrails(scene: Scene): WindTrails {
       // opacity follows how well the boat runs with the wind: a 25% floor beam/upwind, full downwind (eased ~0.7 s)
       follow += (Math.max(0, alongWind(yaw, wind)) - follow) * (1 - Math.exp(-dt * 1.5));
       mat.uniforms['uLevel']!.value =
-        (0.45 + 0.65 * (1 - night) * (0.6 + 0.4 * wind.strength)) * (0.25 + 0.75 * follow);
+        (0.45 + 0.65 * (1 - night) * (0.6 + 0.4 * wind.strength)) *
+        (0.25 + 0.75 * follow) *
+        smooth(0, 0.25, wind.strength); // fades out in a calm
       const lbx = bx - ox,
         lbz = bz - oz;
       for (let i = 0; i < n; i++) {

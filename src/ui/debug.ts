@@ -3,6 +3,7 @@ import { waveParams } from '../ocean/waves.ts';
 import { skyParams } from '../sky/sky.ts';
 import { WEATHER_STATES, type Weather, type WeatherState } from '../sky/weather.ts';
 import type { PostFx } from '../render/renderer.ts';
+import type { Wind } from '../world/wind.ts';
 import { G } from '../uniforms.ts';
 
 export interface DebugState {
@@ -11,7 +12,7 @@ export interface DebugState {
 }
 export interface DebugUI {
   /** Call once per frame with the frame dt (seconds) and boat speed (m/s). */
-  update(dt: number, speed: number, seed: number, x: number, z: number, weather: Weather): void;
+  update(dt: number, speed: number, seed: number, x: number, z: number, weather: Weather, wind: Wind): void;
   /** Reflect an externally changed hour into the slider. */
   setHour(h: number): void;
 }
@@ -214,13 +215,13 @@ export function createDebugUI(
   let acc = 1, // > 0.5 so the first frame fills the readouts
     n = 1;
   return {
-    update(dt, speed, seed, x, z, weather) {
+    update(dt, speed, seed, x, z, weather, wind) {
       acc += dt;
       n++;
       if (acc > 0.5) {
         fps.textContent = `${Math.round(n / acc)} fps · ${(speed * 1.94).toFixed(1)} kn`;
         where.textContent = `seed ${seed} · x ${x.toFixed(0)} z ${z.toFixed(0)}`;
-        wx.textContent = `${weather.state} · fog ${weather.fog.toFixed(2)} grey ${weather.grey.toFixed(2)} · wind×${weather.windCap.toFixed(2)} waves×${weather.waveCap.toFixed(2)}`;
+        wx.textContent = `${weather.state} · fog ${weather.fog.toFixed(2)} grey ${weather.grey.toFixed(2)} · wind×${weather.windCap.toFixed(2)} waves×${weather.waveCap.toFixed(2)} · from ${Math.round((Math.atan2(-wind.x, wind.z) * 180) / Math.PI + 360) % 360}° str ${wind.strength.toFixed(2)}`;
         acc = 0;
         n = 0;
       }

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waveHeight } from '../ocean/waves.ts';
+import { windWeather } from '../world/wind.ts';
 import { HULL_R, MAX_SPEED, REVERSE, createBoat, stepBoat } from './physics.ts';
 
 const DT = 1 / 60;
@@ -102,4 +103,18 @@ test('wind follows worldSec, not the local sim time', () => {
   };
   assert.deepEqual(sail(5000), sail(5000));
   assert.notEqual(sail(0).sailPhi, sail(5000).sailPhi);
+});
+
+test('calm: cruises at 5 m/s with the sail centred and slack', () => {
+  windWeather.cap = 0;
+  try {
+    const b = run(60 * 30, { throttle: 1, steer: 0 }, (s) => {
+      s.throttle = 1;
+    });
+    assert.ok(Math.abs(b.speed - 5) < 0.2, `speed ${b.speed}`);
+    assert.ok(Math.abs(b.belly) < 0.05, `belly ${b.belly}`);
+    assert.ok(Math.abs(b.sailPhi) < 0.05, `sailPhi ${b.sailPhi}`);
+  } finally {
+    windWeather.cap = 1;
+  }
 });
