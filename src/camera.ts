@@ -16,6 +16,7 @@ export interface ChaseCamera {
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
+const SLOW_MS = 3 / 1.94; // 3 kn in m/s (speed × 1.94 = kn, as in ui/debug.ts)
 const target = new Vector3(),
   want = new Vector3(),
   tmp = new Vector3();
@@ -40,7 +41,9 @@ export function createChaseCamera(camera: PerspectiveCamera, yaw: number): Chase
       tmp.set(boat.x - ox, boatY + 1.4, boat.z - oz);
       if (!init) target.copy(tmp);
       else target.lerp(tmp, 1 - Math.exp(-dt * 3.5));
-      if (!input.dragging && (input.idle += dt) > 3) {
+      // under 3 kn the view stays where the player left it; speeding up gives a fresh 3 s before it eases back
+      if (Math.abs(boat.speed) < SLOW_MS) input.idle = 0;
+      else if (!input.dragging && (input.idle += dt) > 3) {
         input.orbitYaw = wrap(input.orbitYaw) * Math.exp(-dt * 0.8); // shortest way back, not unwinding full turns
         input.orbitPitch += (DEFAULT_PITCH - input.orbitPitch) * (1 - Math.exp(-dt * 0.8));
       }
