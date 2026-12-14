@@ -18,7 +18,7 @@ export const SERVER_MAX_BYTES = 16_384;
 export const MAX_SNAP = 32;
 /** Positions beyond this are garbage (the world is infinite, but not that big). */
 const COORD_MAX = 1e7;
-const SPEED_MAX = 15;
+const SPEED_MAX = 20;
 
 /** Gesture budget per player: the server's bucket, mirrored by the client's HUD so it never sends what would be dropped. */
 export const GESTURE_BURST = 3,

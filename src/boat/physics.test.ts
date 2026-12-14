@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waveHeight } from '../ocean/waves.ts';
-import { windWeather } from '../world/wind.ts';
+import { windAt, windWeather, type Wind } from '../world/wind.ts';
 import { HULL_R, MAX_SPEED, REVERSE, createBoat, stepBoat } from './physics.ts';
 
 const DT = 1 / 60;
@@ -82,15 +82,20 @@ test('wind: following it is faster than sailing against it; upwind is never belo
   const sail = (yaw: number) => {
     const b = createBoat(0, 0, yaw);
     b.throttle = 1;
-    b.speed = 5;
+    b.speed = 7.5;
     for (let i = 0; i < 60 * 120; i++) stepBoat(b, { throttle: 0, steer: 0 }, DT, () => 0);
+    windAt(b.worldSec, w);
     return b.speed;
   };
+  const w: Wind = { x: 0, z: 0, strength: 0 };
   const down = sail(Math.PI / 2 - 0.6 + Math.PI), // heading = wind direction at t~0
     up = sail(Math.PI / 2 - 0.6);
   assert.ok(down > up + 0.3, `down ${down} up ${up}`);
-  assert.ok(up > 4.9, `upwind ${up}`);
+  assert.ok(up > 7.4, `upwind ${up}`);
   assert.ok(down <= MAX_SPEED + 1e-6);
+  // dead downwind (yaw aimed along the wind at t~0, wind slowly drifting) adds ~strength * cruise
+  assert.ok(w.strength > 0.2, `strength ${w.strength}`);
+  assert.ok(Math.abs(down / up - (1 + w.strength)) < 0.1, `down ${down} up ${up} strength ${w.strength}`);
 });
 
 test('wind follows worldSec, not the local sim time', () => {
@@ -105,13 +110,13 @@ test('wind follows worldSec, not the local sim time', () => {
   assert.notEqual(sail(0).sailPhi, sail(5000).sailPhi);
 });
 
-test('calm: cruises at 5 m/s with the sail centred and slack', () => {
+test('calm: cruises at 7.5 m/s with the sail centred and slack', () => {
   windWeather.cap = 0;
   try {
     const b = run(60 * 30, { throttle: 1, steer: 0 }, (s) => {
       s.throttle = 1;
     });
-    assert.ok(Math.abs(b.speed - 5) < 0.2, `speed ${b.speed}`);
+    assert.ok(Math.abs(b.speed - 7.5) < 0.2, `speed ${b.speed}`);
     assert.ok(Math.abs(b.belly) < 0.05, `belly ${b.belly}`);
     assert.ok(Math.abs(b.sailPhi) < 0.05, `sailPhi ${b.sailPhi}`);
   } finally {

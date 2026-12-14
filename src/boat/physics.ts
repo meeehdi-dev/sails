@@ -37,12 +37,12 @@ export interface Circle {
 }
 export type HeightFn = (x: number, z: number, t: number) => number;
 
-/** Downwind top speed; also normalises audio/spray/wake. */
-export const MAX_SPEED = 7;
 /** Full-throttle speed with no tailwind. Wind never slows or pushes the boat; following it only adds speed. */
-const CRUISE = 5;
+const CRUISE = 7.5;
+/** Downwind top speed (2x cruise at full wind strength); also normalises audio/spray/wake. */
+export const MAX_SPEED = 2 * CRUISE;
 /** Lowest throttle setting: holding S past 0 backs the boat slowly (REVERSE * CRUISE = -1.5 m/s). */
-export const REVERSE = -0.3;
+export const REVERSE = -0.2;
 const wind: Wind = { x: 0, z: 0, strength: 0 };
 /** Hull radius used against island circles. */
 export const HULL_R = 1.2;
@@ -94,10 +94,7 @@ export function stepBoat(
   const lx = wx * cy - wz * sy; // wind in boat space (unscaled; k applied at use sites)
   const lz = wx * sy + wz * cy;
   const along = alongWind(s.yaw, wind);
-  const target =
-    s.throttle > 0
-      ? s.throttle * (CRUISE + (MAX_SPEED - CRUISE) * Math.max(0, along) * wind.strength)
-      : s.throttle * CRUISE;
+  const target = s.throttle > 0 ? s.throttle * CRUISE * (1 + Math.max(0, along) * wind.strength) : s.throttle * CRUISE;
   s.speed += (target - s.speed) * (1 - Math.exp(-dt * 0.5));
   s.yawRate +=
     (s.steer * 0.7 * (0.3 + 0.7 * Math.min(Math.abs(s.speed) / 3, 1)) - s.yawRate) * (1 - Math.exp(-dt * 1.5));
@@ -120,7 +117,7 @@ export function stepBoat(
   const pitchT = Math.atan2(hh[0]! - hh[1]!, 3.8) * 0.9;
   const rollT =
     Math.atan2(hh[3]! - hh[2]!, 1.6) * 0.9 +
-    s.yawRate * s.speed * 0.05 -
+    s.yawRate * clamp(s.speed, -CRUISE, CRUISE) * 0.05 -
     lx * k * 0.12 * (0.4 + Math.max(0, s.throttle));
   // semi-implicit Euler springs: v += (k(target-x) - c v) dt; x += v dt
   s.heaveV += (30 * (heaveT - s.heave) - 6 * s.heaveV) * dt;

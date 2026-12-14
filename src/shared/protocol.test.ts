@@ -7,7 +7,7 @@ test('pos: sanitized (wrapped yaw, clamped speed, unknown boat, non-finite rejec
   assert.equal(m?.t, 'pos');
   if (m?.t !== 'pos') return;
   assert.ok(Math.abs(m.yaw - (7 - 2 * Math.PI)) < 1e-9);
-  assert.equal(m.speed, 15);
+  assert.equal(m.speed, 20);
   assert.equal(m.boat, 'quaternius');
   assert.equal(m.lamp, false);
   assert.equal(parseClientMsg('{"t":"pos","x":null,"z":2,"yaw":0,"speed":0}'), null);
