@@ -1,7 +1,7 @@
 // Online session: time sync, registration (reusing the profile name), name PATCH, WebSocket and outbox drain.
 // Offline is the default and the fallback: every failure just leaves the status 'offline' and retries later, quietly.
 // Identity is the stored token: when the server rejects it (401), the next pass registers a new player with the same name.
-import { parsePlayerRes, parseTimeRes, type ServerMsg } from '../shared/protocol.ts';
+import { parseEpoch, parsePlayerRes, parseTimeRes, type ServerMsg } from '../shared/protocol.ts';
 import { createClient, backoffDelay, type Client, type ClientResult, type ServerConfig } from './client.ts';
 import { estimateOffset, saveOffset, type ClockFeed, type TimeSample } from './clocksync.ts';
 import { OUTBOX_KEY, type Outbox } from './outbox.ts';
@@ -20,6 +20,8 @@ export interface OnlineDeps {
   clock: ClockFeed;
   outbox: Outbox;
   onStatus(s: NetStatus): void;
+  /** The server's world epoch, from every successful /v1/time (before registration). */
+  onEpoch?(epoch: string): void;
   /** Injected for tests. */
   client?: Client;
   socket?: GameSocket;
@@ -127,6 +129,8 @@ export function createOnline(d: OnlineDeps): Online {
       }
       const server = parseTimeRes(r.data);
       if (server !== null) samples.push({ t0, t1, server });
+      const epoch = parseEpoch(r.data);
+      if (epoch !== null && i === 0) d.onEpoch?.(epoch);
     }
     const off = estimateOffset(samples);
     if (off === null) return false;

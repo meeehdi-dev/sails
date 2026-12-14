@@ -48,7 +48,8 @@ describe('server', () => {
   it('serves health and time', async () => {
     fresh();
     assert.deepEqual(await (await call('/healthz')).json(), { ok: true });
-    assert.deepEqual(await (await call('/v1/time')).json(), { now: clock });
+    assert.deepEqual(await (await call('/v1/time')).json(), { now: clock, epoch: ctx.db.epoch });
+    assert.match(ctx.db.epoch, /^[0-9a-f]{16}$/);
     assert.equal((await call('/nope')).status, 404);
   });
 

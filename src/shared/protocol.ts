@@ -116,6 +116,12 @@ export function parseTimeRes(v: unknown): number | null {
   return typeof now === 'number' && Number.isFinite(now) && now > 0 ? now : null;
 }
 
+/** `GET /v1/time` `epoch`: the database's world id (hex, <= 64 chars); null when absent or malformed (old servers). */
+export function parseEpoch(v: unknown): string | null {
+  const e = obj(v)?.epoch;
+  return typeof e === 'string' && /^[0-9a-f]{1,64}$/.test(e) ? e : null;
+}
+
 export interface PlayerRes {
   id: string;
   name: string;

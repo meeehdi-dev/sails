@@ -168,7 +168,7 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
   const { method } = req;
   const now = ctx.now();
   if (path === '/healthz' && method === 'GET') return { status: 200, body: { ok: true } };
-  if (path === '/v1/time' && method === 'GET') return { status: 200, body: { now } };
+  if (path === '/v1/time' && method === 'GET') return { status: 200, body: { now, epoch: ctx.db.epoch } };
 
   if (path === '/v1/players' && method === 'POST') {
     limit(ctx.signupLimit, ctx.clientIp(req), now);

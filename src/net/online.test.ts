@@ -60,8 +60,15 @@ function setup(routes: Record<string, Handler>, profile: Partial<Profile> = {}) 
 }
 const player = (id: string, name: string, extra: object = {}) => ({ id, name, ...extra });
 
-function twoTabs(p: Profile, stored: Profile, client: Client, saveProfile: (x: Profile) => void = () => {}) {
+function twoTabs(
+  p: Profile,
+  stored: Profile,
+  client: Client,
+  saveProfile: (x: Profile) => void = () => {},
+  onEpoch?: (e: string) => void,
+) {
   return createOnline({
+    ...(onEpoch ? { onEpoch } : {}),
     config: { http: '', ws: '' },
     profile: p,
     saveProfile,
@@ -180,4 +187,28 @@ test('status: offline when unreachable, connecting while the socket is not open'
   assert.equal(down.status, 'offline');
   down.stop();
   t.o.stop();
+});
+
+test('onEpoch fires once per pass, never for malformed epochs', async () => {
+  const run = async (epoch: unknown): Promise<string[]> => {
+    const got: string[] = [];
+    const client: Client = {
+      async request(_m, path) {
+        return path === '/v1/time' ? ok({ now: Date.now() + 1000, epoch }) : fail(404);
+      },
+    };
+    const none: Profile = { name: null, playerId: null, token: null };
+    const o = twoTabs(
+      { ...none },
+      none,
+      client,
+      () => {},
+      (e) => got.push(e),
+    );
+    await o.sync();
+    o.stop();
+    return got;
+  };
+  assert.deepEqual(await run('ab12'), ['ab12']); // 5 time samples, one call
+  for (const bad of [undefined, 5, '', 'XYZ', 'a'.repeat(65)]) assert.deepEqual(await run(bad), []);
 });

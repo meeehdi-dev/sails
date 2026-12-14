@@ -50,6 +50,12 @@ Strictly online: the server is the only record of discoveries, charts and stamps
 - WebSocket `{t:'found', id, by, at, notify}` goes to every other connected player on a **first** discovery (map update always). `notify` (pop-up "Ada discovered Mossbottom") is true only for cities, at most 3 per discoverer then 1/min, and 4 per server then 1 per 5 s; the rest update the map quietly. Clients also refetch charts around the boat every 2 min.
 - Migration V1 (user_version 18) adds `visits`. `POST /v1/discoveries` is gone (410). The prod DB is wiped on deploy, so there is no import of old data.
 
+## World epoch (DB wipe resets everyone)
+
+Migration V3 adds `meta` and `openDb` inserts a random `epoch` once, when the DB is created: it is stable across restarts and new only after a wipe. `GET /v1/time` returns `{now, epoch}` (old clients ignore the extra field). Positions live in each player's browser, so the client keeps the last seen epoch in `localStorage` (`sails:epoch`); when the server's differs it drops the saved position, the cairn stones and queued posts and the profile token (the name stays; settings and plant are kept), then reloads on a fresh random start and says "The sea has been reset. A fresh start." So **wiping the DB now also resets everyone's position on their next online visit**. A browser with no stored epoch and no saved world or cairn data (a fresh visitor) only stores it; one that has a save but never saw an epoch (a pre-epoch player) is reset once, which is how the first epoch deploy resets everyone.
+
+**Wipe procedure:** stop the API container, delete `sails.db*` (`sails.db`, `-wal`, `-shm`) from the data volume, then start it. Do not wipe during a rolling deploy: the old container would still hold or recreate the old file, and the two would disagree on the epoch.
+
 ## Removed routes
 
 `/v1/lanterns`, `/v1/bottles`, `/v1/sky`, `/v1/fish` and `/v1/catches` answer a final 410 (old clients drop their queued entries). Their tables (`lanterns`, `sky_finds`, `bottles`, `catches`, `fish_stats`) are dropped by migration D1 (user_version 17), so deploy it only after the S0 release that stopped using them is live.

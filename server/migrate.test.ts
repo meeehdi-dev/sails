@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -47,12 +47,32 @@ describe('D1 migration', () => {
     );
     for (const gone of ['lanterns', 'sky_finds', 'bottles', 'catches', 'fish_stats', 'players_new'])
       assert.ok(!names.includes(gone), gone);
-    assert.equal((chk.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 19);
+    assert.equal((chk.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 20);
     assert.equal(chk.prepare('PRAGMA foreign_key_check').all().length, 0);
     // the previous container's insert (with recovery_hash) still works during a rolling deploy
     chk.exec(
       "INSERT INTO players (id, name, token_hash, recovery_hash, created_at, updated_at) VALUES ('p4','d','t4','rx',1,1)",
     );
     chk.close();
+  });
+});
+
+describe('world epoch', () => {
+  it('is stable across reopen and new after a wipe', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sails-epoch-'));
+    const path = join(dir, 'x.db');
+    const a = openDb(path);
+    const epoch = a.epoch;
+    assert.match(epoch, /^[0-9a-f]{16}$/);
+    a.close();
+    const b = openDb(path);
+    assert.equal(b.epoch, epoch);
+    b.close();
+    rmSync(path);
+    rmSync(path + '-wal', { force: true });
+    rmSync(path + '-shm', { force: true });
+    const c = openDb(path);
+    assert.notEqual(c.epoch, epoch);
+    c.close();
   });
 });

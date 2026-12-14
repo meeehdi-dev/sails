@@ -49,6 +49,7 @@ import { createCharting, islandById } from './world/charting.ts';
 import { SHORE } from './world/shore.ts';
 import { loadProfile, saveProfile } from './profile.ts';
 import { createOnline } from './net/online.ts';
+import { EPOCH_KEY, clearWipedState, epochAction, hasOldState, readEpoch, writeEpoch } from './net/epoch.ts';
 import { createGestureHud } from './players/hud.ts';
 import { HUD_R, createRemotes } from './players/remote.ts';
 import { serverConfig } from './net/client.ts';
@@ -233,6 +234,7 @@ applySettings(settings);
 
 // The next position fix may jump (first fix, load, teleport): the server accepts that once a minute.
 let tpPending = true;
+let resetting = false; // a world reset is reloading the page: nothing may write the old position
 let started = false; // false until the first start: nothing to save yet
 bindSession({
   getSnapshot: (): WorldSnapshot => ({ seed, x: boat.x, z: boat.z, yaw: boat.yaw }),
@@ -258,7 +260,7 @@ bindSession({
 });
 
 const autosave = createAutosave(
-  () => (started && !noSave && !params.secret ? getSnapshot() : null),
+  () => (started && !noSave && !params.secret && !resetting ? getSnapshot() : null),
   () => settings,
 );
 // Wildlife: created at the first start (its GLBs load lazily after that); events are for the audio/music hooks.
@@ -625,6 +627,57 @@ const online = createOnline({
   clock: params.hour !== null || params.moon !== null || params.festival ? createClockFeed(0) : clockFeed,
   outbox,
   onStatus: (s) => shell.setNetStatus(s),
+  onEpoch(epoch) {
+    if (noSave) return; // dev sessions never touch the saved world
+    if (resetting) return;
+    const seen = readEpoch();
+    const act = epochAction(seen, epoch, seen === null && hasOldState());
+    if (act === 'store') writeEpoch(epoch);
+    else if (act === 'reset') worldReset(epoch);
+  },
+});
+const RESET_FLAG = 'sails:reset'; // sessionStorage: survives the reload that applies the reset
+let resetNotice = false;
+try {
+  resetNotice = sessionStorage.getItem(RESET_FLAG) !== null;
+  sessionStorage.removeItem(RESET_FLAG);
+} catch {
+  // blocked storage: no notice
+}
+/** The server's database was wiped: drop the saved position and stones and the identity (the name stays), then reload on a fresh start. */
+function worldReset(epoch: string): void {
+  if (resetNotice) {
+    // this load was itself a reset: never twice in a row (a stuck epoch must not loop)
+    console.warn('[net] world reset skipped: this load already followed a reset');
+    writeEpoch(epoch);
+    return;
+  }
+  resetting = true;
+  autosave.stop();
+  online.stop(); // no register, outbox or cairn writes before the reload
+  clearWipedState();
+  profile.playerId = null;
+  profile.token = null;
+  saveProfile(profile);
+  writeEpoch(epoch);
+  if (readEpoch() !== epoch) {
+    // storage refuses the epoch: a reload would repeat the reset forever
+    console.warn('[net] world reset not reloaded: epoch could not be stored');
+    return;
+  }
+  try {
+    sessionStorage.setItem(RESET_FLAG, '1');
+  } catch {
+    // blocked storage: the reset still applies, silently
+  }
+  location.reload();
+}
+// Another tab applied a reset: this one must not write its old position over it.
+addEventListener('storage', (e) => {
+  if (e.key !== EPOCH_KEY || e.oldValue === null || e.newValue === null || noSave) return;
+  resetting = true;
+  autosave.stop();
+  location.reload();
 });
 // Live presence (S24): other players' boats, their gestures, and ours.
 const remotes = createRemotes({
@@ -690,7 +743,7 @@ const shell = createShell({
     writeSave({
       version: 1,
       settings: s,
-      world: started && !noSave && !params.secret ? getSnapshot() : save.world,
+      world: started && !noSave && !params.secret && !resetting ? getSnapshot() : resetting ? null : save.world,
       savedAt: Date.now(),
     });
   },
@@ -790,6 +843,10 @@ function frame(now: number): void {
   T += dt;
   // The world stays alive in the pause menus (multiplayer later): only player input is gated. The title pins the boat; the world clock always runs.
   const playing = shell.state === 'playing';
+  if (resetNotice && playing) {
+    resetNotice = false;
+    shell.announce(null, 'The sea has been reset. A fresh start.');
+  }
   const title = shell.atTitle || shell.state === 'loading';
   const live = !title;
   input.enabled = playing && !cairns.focused && !stampbook.isOpen && !plantFocus.isOpen;

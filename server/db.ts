@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -33,6 +34,8 @@ export interface CairnStoneRow {
 }
 
 export interface Db {
+  /** Random id of this database, made when it was created; a wiped DB gets a new one (clients reset their position on a change). */
+  readonly epoch: string;
   createPlayer(p: Player, tokenHash: string, now: number): void;
   playerByToken(tokenHash: string): Player | null;
   setName(id: string, name: string, now: number): void;
@@ -160,6 +163,8 @@ const MIGRATIONS: string[] = [
   ) STRICT`,
   // V2: the recent-discoveries chart reads newest first.
   'CREATE INDEX discoveries_at ON discoveries (at)',
+  // V3: the world epoch lives in `meta` (the row is inserted by openDb with a random id).
+  'CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT',
 ];
 
 function schemaVersion(db: DatabaseSync): number {
@@ -193,6 +198,8 @@ export function openDb(path: string): Db {
   db.exec('PRAGMA busy_timeout = 5000');
   db.exec('PRAGMA journal_mode = WAL');
   migrate(db);
+  db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('epoch', ?)").run(randomBytes(8).toString('hex'));
+  const epoch = (db.prepare("SELECT value FROM meta WHERE key = 'epoch'").get() as { value: string }).value;
   const insert = db.prepare(
     'INSERT INTO players (id, name, token_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
   );
@@ -231,6 +238,7 @@ export function openDb(path: string): Db {
     'INSERT OR IGNORE INTO cairn_stones (cairn_id, stone_id, player_id, at) VALUES (?, ?, ?, ?)',
   );
   return {
+    epoch,
     cairnStoneById: (id) => (cById.get(id) as unknown as CairnStoneRow | undefined) ?? null,
     cairnLast: (c) => (cLast.get(c) as unknown as CairnStoneRow | undefined) ?? null,
     cairnCount: (c) => Number((cCount.get(c) as { n: number | bigint }).n),
