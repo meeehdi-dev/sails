@@ -39,6 +39,7 @@ import {
 } from '../world/lighthouse.ts';
 import { hash3, smooth } from '../world/rng.ts';
 import { SAND_TOP, SHORE, groundY } from '../world/shore.ts';
+import { buoyAt } from '../world/lobes.ts';
 import { liveIslands } from '../world/query.ts';
 import { WORLD_SPAWN } from '../world/state.ts';
 import { THEMES, type ThemeId } from '../world/themes.ts';
@@ -356,12 +357,13 @@ export function createBeacons(
       if (d.city || n >= DIM_POOL) continue;
       const h = hash3(Math.round(d.x), Math.round(d.z), 0x11a9) / 4294967296;
       if (h > 0.6) continue;
+      const cairn = d.rock,
+        buoy = cairn ? null : buoyAt(d, seed);
+      if (!cairn && !buoy) continue; // boxed in by sister lobes
       const s = dim[n++]!,
-        R = d.r * SHORE,
-        cairn = d.rock,
-        a = d.rockAng + (cairn ? 0 : Math.PI * 0.5);
-      s.x = d.x + Math.cos(a) * R * (cairn ? 0.62 : 1.32);
-      s.z = d.z + Math.sin(a) * R * (cairn ? 0.62 : 1.32);
+        R = d.r * SHORE;
+      s.x = buoy ? buoy.x : d.x + Math.cos(d.rockAng) * R * 0.62;
+      s.z = buoy ? buoy.z : d.z + Math.sin(d.rockAng) * R * 0.62;
       s.y = cairn ? Math.max(SAND_TOP * 0.5, groundY(d.x, d.z, d.r, s.x, s.z)) : 0; // model base: the ground / the sea
       s.kind = cairn ? 0 : h < 0.3 ? 1 : 2;
       s.seed = h * 100;

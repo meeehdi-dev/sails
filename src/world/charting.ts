@@ -1,12 +1,9 @@
-// PURE charting events: a city light "sighted" (night, in range, its beam swept over you) and an island "passed" (shoreline within PASS_M).
-// Run it at a few Hz. It allocates only when an event fires or the boat moves far enough to refresh the island cache.
-import { CELL, islandsInCell, islandsNear, type IslandData } from './gen.ts';
+// PURE charting events: a city light "sighted" (night, in range, its beam swept over you).
+// Run it at a few Hz. It allocates only when an event fires.
+import { islandsInCell, type IslandData } from './gen.ts';
 import { LIGHT_RANGE_MAX, lightSeen, lighthousesNear, type Beacon } from './lighthouse.ts';
-import { SHORE } from './shore.ts';
 import type { ThemeId } from './themes.ts';
 
-/** Shoreline distance (m) that counts as passing an island: right alongside, not glimpsed from afar. */
-export const PASS_M = 20;
 /** Longest light range (m): each beacon is only sighted within its own `range`, the distance render/beacons.ts draws it to. */
 export const SIGHT_RANGE_M = LIGHT_RANGE_MAX;
 /** A beam counts as seen when it points this squarely at you (the visible flash). */
@@ -16,14 +13,13 @@ export const SIGHT_NIGHT = 0.5;
 /** Least fog transmission exp(-d * fogExt) at which a light counts as visible (same formula as the glow sprite in render/beacons.ts). */
 export const SIGHT_VISIBLE = 0.15;
 
-const REFRESH_M = 500,
-  /** Longest stretch (s) one check looks back over; a flash (gain > SEEN) lasts 0.5-1 s depending on the beacon period, so 0.1 s steps cannot miss one. */
+const /** Longest stretch (s) one check looks back over; a flash (gain > SEEN) lasts 0.5-1 s depending on the beacon period, so 0.1 s steps cannot miss one. */
   MAX_LOOKBACK_S = 2,
   STEP_S = 0.1,
   ID_RE = /^(-?\d{1,9}),(-?\d{1,9}),(\d{1,3})$/;
 
 export interface ChartEvent {
-  kind: 'sighted' | 'passed';
+  kind: 'sighted';
   /** Island id. */
   id: string;
   city: boolean;
@@ -45,7 +41,7 @@ export function islandById(id: string, seed: number): IslandData | null {
 
 export interface Charting {
   /** Ids already charted (no event fires for them again); `sighted` also holds visited cities. */
-  reset(sighted: Iterable<string>, passed: Iterable<string>): void;
+  reset(sighted: Iterable<string>): void;
   /** Returns a reused array of new events (valid until the next call). */
   update(
     x: number,
@@ -61,21 +57,13 @@ export interface Charting {
 
 export function createCharting(): Charting {
   const sighted = new Set<string>(),
-    passed = new Set<string>(),
     events: ChartEvent[] = [],
-    beacons: Beacon[] = [],
-    near: IslandData[] = [];
-  let lastT = NaN,
-    cacheX = NaN,
-    cacheZ = NaN,
-    cacheSeed = NaN;
+    beacons: Beacon[] = [];
+  let lastT = NaN;
   return {
-    reset(s, p) {
+    reset(s) {
       sighted.clear();
-      passed.clear();
       for (const id of s) sighted.add(id);
-      for (const id of p) passed.add(id);
-      cacheSeed = NaN;
       lastT = NaN;
     },
     update(x, z, worldSec, night, seed, force = null, fogExt = 0) {
@@ -93,18 +81,6 @@ export function createCharting(): Charting {
           sighted.add(b.id);
           events.push({ kind: 'sighted', id: b.id, city: true, x: b.x, z: b.z });
         }
-      }
-      if (seed !== cacheSeed || Math.hypot(x - cacheX, z - cacheZ) > REFRESH_M) {
-        cacheSeed = seed;
-        cacheX = x;
-        cacheZ = z;
-        islandsNear(x, z, REFRESH_M + PASS_M + CELL / 4, seed, near);
-      }
-      for (let i = 0; i < near.length; i++) {
-        const o = near[i]!;
-        if (passed.has(o.id) || Math.hypot(o.x - x, o.z - z) - o.r * SHORE > PASS_M) continue;
-        passed.add(o.id);
-        events.push({ kind: 'passed', id: o.id, city: o.city, x: o.x, z: o.z });
       }
       return events;
     },

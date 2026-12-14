@@ -151,8 +151,7 @@ body:has(.mp.open) .sh-hints {
 .mp-l-visited svg,
 .mp-l-others svg,
 .mp-l-search svg,
-.mp-l-reveal svg,
-.mp-l-secret svg {
+.mp-l-reveal svg {
   color: var(--lamp);
 }
 /* Opened from the cabin: the cabin list steps aside while the full map is up. */

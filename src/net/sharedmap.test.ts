@@ -5,15 +5,8 @@ import { applyVisit, chartsOf, emptyShared, mergeCharted } from './sharedmap.ts'
 const r = (kind: string, key: string) => ({ kind, key, at: 1, hour: 1, moon: 0 }) as never;
 
 test('charts derive from visit rows: a visit turns its ghost solid', () => {
-  const c = chartsOf([
-    r('sight', '1,2,0'),
-    r('sight', '1,2,0'),
-    r('pass', '2,2,1'),
-    r('visit', '1,2,0'),
-    r('secret', '3,-4'),
-    r('festival', 'a:b'),
-  ]);
-  assert.deepEqual(c, { ghost: [], visited: ['1,2,0'], isles: ['2,2,1'], secrets: ['3,-4'] });
+  const c = chartsOf([r('sight', '1,2,0'), r('sight', '1,2,0'), r('visit', '1,2,0'), r('festival', 'a:b')]);
+  assert.deepEqual(c, { ghost: [], visited: ['1,2,0'] });
   assert.equal(applyVisit(c, { kind: 'sight', key: '1,2,0' }), false); // never a ghost again
   assert.equal(applyVisit(c, { kind: 'visit', key: '1,2,0' }), false);
 });

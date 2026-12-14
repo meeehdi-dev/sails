@@ -15,7 +15,7 @@ export interface Discovery {
   at: number;
 }
 
-/** One thing a player did on the map: `kind` is visit | pass | sight | secret | festival (see src/shared/discoveries.ts). */
+/** One thing a player did on the map: `kind` is visit | sight | festival (see src/shared/discoveries.ts). */
 export interface VisitRow {
   kind: string;
   key: string;
@@ -46,7 +46,7 @@ export interface Db {
   /** Records once per (player, kind, key); true when new. */
   addVisit(playerId: string, v: VisitRow): boolean;
   visitOf(playerId: string, kind: string, key: string): VisitRow | null;
-  /** The player's own record, oldest first: every visit, secret and festival (stamps), plus the newest `cap` passes and `cap` sightings. */
+  /** The player's own record, oldest first: every visit and festival (stamps), plus the newest `cap` sightings. */
   visitsOf(playerId: string, cap: number): VisitRow[];
   discoveryOf(islandId: string): Discovery | null;
   /** Charted islands in these cells (`cx,cz,*` ids), with the first discoverer's current name. */
@@ -165,6 +165,9 @@ const MIGRATIONS: string[] = [
   'CREATE INDEX discoveries_at ON discoveries (at)',
   // V3: the world epoch lives in `meta` (the row is inserted by openDb with a random id).
   'CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT',
+  // V4: passes and hidden spots are gone; drop their records, and the first discoveries of plain islands (claimed by passes).
+  // Only a formation's lobe 0 can be a city, so every other lobe's discovery goes even without a pass row.
+  "DELETE FROM discoveries WHERE island_id IN (SELECT key FROM visits WHERE kind = 'pass') OR island_id NOT LIKE '%,0'; DELETE FROM visits WHERE kind IN ('pass', 'secret')",
 ];
 
 function schemaVersion(db: DatabaseSync): number {
@@ -212,8 +215,7 @@ export function openDb(path: string): Db {
   const VCOLS = 'SELECT kind, key, at, hour, moon, rowid AS r FROM visits WHERE player_id = ?';
   const visitsQ = db.prepare(
     `SELECT kind, key, at, hour, moon FROM (
-       ${VCOLS} AND kind NOT IN ('pass', 'sight')
-       UNION ALL SELECT * FROM (${VCOLS} AND kind = 'pass' ORDER BY at DESC, rowid DESC LIMIT ?)
+       ${VCOLS} AND kind IN ('visit', 'festival')
        UNION ALL SELECT * FROM (${VCOLS} AND kind = 'sight' ORDER BY at DESC, rowid DESC LIMIT ?)
      ) ORDER BY at, r`,
   );
@@ -251,7 +253,7 @@ export function openDb(path: string): Db {
     discoveriesRecent: (limit) => recent.all(limit) as unknown as Discovery[],
     addVisit: (p, v) => Number(addV.run(p, v.kind, v.key, v.at, v.hour, v.moon).changes) > 0,
     visitOf: (p, k, key) => (visitQ.get(p, k, key) as unknown as VisitRow | undefined) ?? null,
-    visitsOf: (p, cap) => visitsQ.all(p, p, cap, p, cap) as unknown as VisitRow[],
+    visitsOf: (p, cap) => visitsQ.all(p, p, cap) as unknown as VisitRow[],
     discoveryOf: (i) => (one.get(i) as unknown as Discovery | undefined) ?? null,
     discoveriesIn: (cells) =>
       cells.flatMap(([cx, cz]) => inCell.all(`${cx},${cz},`, `${cx},${cz}-`) as unknown as Discovery[]),

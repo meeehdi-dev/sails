@@ -2,7 +2,7 @@
 // Distances (rho) are in units of the gen radius r; the profile is authored in units of the waterline radius R = SHORE * r.
 import { hash3 } from './rng.ts';
 
-/** Waterline radius as a multiple of the gen radius (a gen r of 8-22 is 18-51 m of land, a city up to 33 is 76 m). */
+/** Waterline radius as a multiple of the gen radius (a gen r of 8-22 is 18-51 m of land, a city up to 44 is 101 m). */
 export const SHORE = 2.3;
 export const SAND_TOP = 0.7;
 /** [distance / R, y] knots: plateau, dry beach (~1:20), a short swash strip (~1-2 m on a medium island), then a steep

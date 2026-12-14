@@ -87,16 +87,6 @@ import { demoStamps } from './stamps/demo.ts';
 import { cityById, type AtlasCity } from './world/atlas.ts';
 import { G, NOISE_PERIOD, TIME_PERIOD } from './uniforms.ts';
 import { createIslands } from './world/islands.ts';
-import { createSecrets } from './render/secrets.ts';
-import {
-  SECRET_NAMES,
-  VISIT_R,
-  nearestSecret,
-  secretById,
-  secretStampId,
-  secretsNear,
-  type Secret,
-} from './world/secrets.ts';
 import { liveIslands, nearestCity, nearestIsland, type NearestCity } from './world/query.ts';
 import { createWildlife, type Wildlife } from './wildlife/wildlife.ts';
 import { parseSpecies } from './wildlife/spawn.ts';
@@ -108,7 +98,8 @@ import { debugOffsetMs, worldClock, type WorldClock } from './world/clock.ts';
 import { FESTIVALS, festivalAt, festivalOffsetMs, reminderDue } from './world/festival.ts';
 import { createFestive } from './render/festive.ts';
 import { festivalStampId } from './stamps/stamps.ts';
-import { randomStart } from './world/start.ts';
+import { islandsNear } from './world/gen.ts';
+import { randomStart, startBeside } from './world/start.ts';
 
 // Colors are authored in display space and passed straight through (no sRGB conversion).
 ColorManagement.enabled = false;
@@ -128,7 +119,7 @@ const urlWorld = [params.seed, params.x, params.z, params.yaw].some((v) => v !==
 // A ?seed other than the shared one is a dev session: its world is never saved.
 const devSeed = params.seed !== null && params.seed !== WORLD_SEED;
 // A forced festival (?debug&festival) is a no-save session too: nothing it does may reach storage.
-const noSave = devSeed || params.festival !== null;
+const noSave = devSeed || params.festival !== null || params.form !== null;
 const freshStart = (): WorldSnapshot => ({
   seed: WORLD_SEED,
   ...randomStart(Math.random),
@@ -141,12 +132,14 @@ const start: WorldSnapshot = urlWorld
       z: params.z ?? WORLD_SPAWN.z,
       yaw: params.yaw ?? 0,
     }
-  : (save.world ?? freshStart());
+  : save.world && islandsNear(save.world.x, save.world.z, 0, save.world.seed, []).length === 0
+    ? save.world
+    : freshStart(); // a save on an island (the world generator changed) starts fresh
 
-// ?debug&secret=<kind>: start 16 m south of the nearest hidden spot of that kind, facing it.
-if (params.secret) {
-  const sp = nearestSecret(start.x, start.z, params.secret, start.seed, 24, params.city);
-  if (sp) Object.assign(start, { x: sp.x, z: sp.z + 16, yaw: 0 });
+// ?debug&form=<form>: start beside the nearest formation of that form, facing it.
+if (params.form) {
+  const p = startBeside(params.form, start, start.seed);
+  if (p) Object.assign(start, p);
 }
 
 // The sim runs in world coordinates (doubles); rendering uses local = world - origin (floating origin).
@@ -171,7 +164,6 @@ const islands = createIslands(r.scene, origin, seed, WORLD_SPAWN, params.city);
 const beacons = createBeacons(r.scene, seed, params.city, params.beam);
 const festive = createFestive(r.scene, seed, params.city);
 const festivals: ThemeId[] = []; // themes celebrating now (reused)
-const secrets = createSecrets(r.scene, origin, seed, params.city);
 const model = createBoatModel(r.scene);
 const boat = createBoat(start.x, start.z, start.yaw);
 const moor = createMoor(),
@@ -204,7 +196,6 @@ const cityAudio = createCityAudio(audio);
 const ambience = createAmbience(audio, nearestIsland);
 const weatherAudio = createWeatherAudio(audio);
 islands.update(boat.x, boat.z, true);
-secrets.update(boat.x, boat.z, true);
 
 // Music: the director decides, the engine plays.
 const musicTracks: readonly MusicTrack[] = catalog.music;
@@ -256,14 +247,12 @@ bindSession({
     wake.t.fill(-1e9);
     islands.setWorld(seed, WORLD_SPAWN);
     islands.update(boat.x, boat.z, true);
-    secrets.setWorld(seed);
-    secrets.update(boat.x, boat.z, true);
     cam.snap(s.yaw);
   },
 });
 
 const autosave = createAutosave(
-  () => (started && !noSave && !params.secret && !resetting ? getSnapshot() : null),
+  () => (started && !noSave && !resetting ? getSnapshot() : null),
   () => settings,
 );
 // Wildlife: created at the first start (its GLBs load lazily after that); events are for the audio/music hooks.
@@ -324,29 +313,21 @@ const charting = createCharting();
 let charts: Charts = emptyCharts();
 const CHARTING_DT = 0.25; // charting checks run at ~4 Hz
 let chartingT = 0;
-const nearSecrets: Secret[] = [];
 // Mark arrays live here and are handed to the map by reference; an event appends or removes one entry.
 const chartMarks = {
   visited: [] as MapMark[],
   ghost: [] as MapMark[],
-  silhouette: [] as MapMark[],
-  secret: [] as MapMark[],
   first: [] as MapMark[],
   others: [] as MapMark[],
 };
-const markOf = (id: string, silhouette: boolean): MapMark | null => {
+const markOf = (id: string): MapMark | null => {
   const i = islandById(id, seed);
-  if (!i) return null;
-  return silhouette ? { id, x: i.x, z: i.z, r: i.r * SHORE } : { id, x: i.x, z: i.z };
+  return i ? { id, x: i.x, z: i.z } : null;
 };
-const marksOf = (ids: readonly string[], silhouette = false): MapMark[] =>
-  ids.map((id) => markOf(id, silhouette)).filter((m): m is MapMark => m !== null);
+const marksOf = (ids: readonly string[]): MapMark[] => ids.map(markOf).filter((m): m is MapMark => m !== null);
 // Strictly online: the server is the only record. Everything below lives in memory and is rebuilt from the server's replies;
 // offline nothing is recorded or shown. Debug teleports and dev seeds never record (they would give away firsts).
-const claimsOn =
-  !noSave &&
-  !params.chartsDemo &&
-  !(params.debug && (params.x !== null || params.z !== null || params.secret !== null));
+const claimsOn = !noSave && !params.chartsDemo && !(params.debug && (params.x !== null || params.z !== null));
 const sharedOn = (): boolean => claimsOn && seed === WORLD_SEED;
 const trackOn = (): boolean => sharedOn() && online.status === 'online';
 let shared: SharedCharts = emptyShared();
@@ -377,7 +358,7 @@ const clearVisits = (): void => {
 /** Rebuilds everything the map and the arrival detectors know from `charts`, `shared` and `myVisits`. */
 function applyCharts(): void {
   discovery.reset(charts.visited);
-  charting.reset([...charts.ghost, ...charts.visited], charts.isles);
+  charting.reset([...charts.ghost, ...charts.visited]);
   resetChartMarks();
   map.setCities(charts.visited.map((id) => cityById(id, seed, params.city)).filter((c): c is AtlasCity => c !== null));
   addSharedCities();
@@ -385,19 +366,14 @@ function applyCharts(): void {
 function resetChartMarks(): void {
   chartMarks.visited = marksOf(charts.visited);
   chartMarks.ghost = marksOf(charts.ghost);
-  chartMarks.silhouette = marksOf(charts.isles, true);
-  chartMarks.secret = charts.secrets
-    .map((id) => secretById(id, seed, params.city))
-    .filter((q): q is Secret => q !== null)
-    .map((q) => ({ id: q.id, x: q.x, z: q.z }));
-  for (const l of ['visited', 'ghost', 'silhouette', 'secret'] as const) map.setMarks(l, chartMarks[l]);
+  for (const l of ['visited', 'ghost'] as const) map.setMarks(l, chartMarks[l]);
   refreshSharedMarks();
 }
-function addChartMark(layer: 'visited' | 'ghost' | 'silhouette', id: string): void {
-  const m = markOf(id, layer === 'silhouette');
+function addChartMark(layer: 'visited' | 'ghost', id: string): void {
+  const m = markOf(id);
   if (m) chartMarks[layer].push(m);
   map.setMarks(layer, chartMarks[layer]); // same array: refreshes the legend
-  if (layer !== 'ghost') refreshSharedMarks(); // a visit or a pass hides that island's ◌
+  if (layer !== 'ghost') refreshSharedMarks(); // a visit hides that island's ◌
 }
 function dropGhostMark(id: string): void {
   const i = chartMarks.ghost.findIndex((m) => m.id === id);
@@ -412,15 +388,12 @@ function addSharedCities(): void {
   }
 }
 function refreshSharedMarks(): void {
-  const mine = new Set([...charts.visited, ...charts.isles]);
+  const mine = new Set(charts.visited);
   const others = Object.keys(shared.others).filter((id) => !mine.has(id));
   chartMarks.first = marksOf(Object.keys(shared.firsts));
   chartMarks.others = marksOf(others);
   map.setMarks('first', chartMarks.first);
   map.setMarks('others', chartMarks.others);
-  // islands only others found are charted as hills (cities draw their own icon)
-  const plain = others.filter((id) => !cityById(id, seed, params.city));
-  map.setMarks('silhouette', [...chartMarks.silhouette, ...marksOf(plain, true)]);
   addSharedCities();
 }
 
@@ -469,23 +442,6 @@ function record(
     apply(res);
     if (res.isNew) fanfare?.(res);
   });
-}
-/** Visiting a hidden spot: a mark on the chart and a stamp. */
-function foundSecret(q: Secret): void {
-  if (charts.secrets.includes(q.id)) return;
-  record(
-    'secret',
-    q.id,
-    () => {
-      if (!applyVisit(charts, { kind: 'secret', key: q.id })) return;
-      chartMarks.secret.push({ id: q.id, x: q.x, z: q.z });
-      map.setMarks('secret', chartMarks.secret);
-    },
-    () => {
-      stampbook.markNew(`secret:${secretStampId(q, seed)}`);
-      shell.announce('Hidden spot found', SECRET_NAMES[q.kind]);
-    },
-  );
 }
 let chartsFetchAt = 0,
   chartsFetchCell = '',
@@ -584,7 +540,7 @@ const cairnsOn = (): boolean =>
   !noSave &&
   params.cairn === null &&
   params.city === null &&
-  !(params.debug && (params.x !== null || params.z !== null || params.secret !== null));
+  !(params.debug && (params.x !== null || params.z !== null));
 const cairnFetched = new Map<string, number>();
 let cairnNear = false,
   cairnFetching = false,
@@ -765,7 +721,7 @@ const shell = createShell({
     writeSave({
       version: 1,
       settings: s,
-      world: started && !noSave && !params.secret && !resetting ? getSnapshot() : resetting ? null : save.world,
+      world: started && !noSave && !resetting ? getSnapshot() : resetting ? null : save.world,
       savedAt: Date.now(),
     });
   },
@@ -929,7 +885,6 @@ function frame(now: number): void {
   // bow vertical speed (bow is 2.2 m ahead); at rest a wave only laps the hull, so the splash scales with speed
   dropLvl = drop.step(dt, boat.heaveV + boat.pitchV * 2.2) * (0.12 + 0.88 * Math.min(1, Math.abs(boat.speed) / 4)); // 4 m/s: a typical cruise
   islands.update(boat.x, boat.z); // no-op unless the boat changed cell
-  secrets.update(boat.x, boat.z);
   if (live) {
     if (discoverySeed !== seed) {
       discoverySeed = seed;
@@ -1000,30 +955,19 @@ function frame(now: number): void {
       params.city,
       G.uFogDens.value * lightFogFor(sky.env.lampFade, weather.mist),
     )) {
-      const sighted = c.kind === 'sighted';
-      if (!sighted && c.city) continue; // a city is charted by visiting it
       const mark = (): void => {
-        if (applyVisit(charts, { kind: sighted ? 'sight' : 'pass', key: c.id }))
-          addChartMark(sighted ? 'ghost' : 'silhouette', c.id);
+        if (applyVisit(charts, { kind: 'sight', key: c.id })) addChartMark('ghost', c.id);
       };
       if (params.chartsDemo) mark();
-      else
-        record(
-          sighted ? 'sight' : 'pass',
-          c.id,
-          mark,
-          sighted ? undefined : () => stampbook.markNew(`isle:${seed}:${c.id}`),
-        ); // offline: nothing is recorded
+      else record('sight', c.id, mark, undefined); // offline: nothing is recorded
     }
     refreshSharedCharts();
-    for (const q of secretsNear(boat.x, boat.z, VISIT_R, seed, nearSecrets, params.city)) foundSecret(q);
   }
 
   // floating origin: everything below is local = world - origin
   if (rebase(origin, boat.x, boat.z, shift)) {
     cam.shift(shift.x, shift.z);
     islands.reposition();
-    secrets.reposition();
   }
   const ox = origin.x,
     oz = origin.z;
@@ -1214,7 +1158,6 @@ void boatLoad.then(() => {
         ['Festival stamp', 'Lantern festival'],
         ['A festival seed', 'Paper lily'],
         [null, 'Anchored alongside Kassa'],
-        ['Hidden spot found', 'A quiet cove'],
       ];
       for (const d of demo.slice(0, demoAnn)) shell.announce(...d);
     }, 1500);

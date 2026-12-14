@@ -70,8 +70,8 @@ export function parseChartsRes(v: unknown): ChartedIsland[] {
   return out;
 }
 
-/** What a player records on the map. visit: a city's shore; pass: a plain island; sight: a city's light; secret: a hidden spot (cell id); festival: `theme:cityId`. */
-export const VISIT_KINDS = ['visit', 'pass', 'sight', 'secret', 'festival'] as const;
+/** What a player records on the map. visit: a city's shore; sight: a city's light; festival: `theme:cityId`. */
+export const VISIT_KINDS = ['visit', 'sight', 'festival'] as const;
 export type VisitKind = (typeof VISIT_KINDS)[number];
 
 /** One record as the server keeps it; `hour` (0..24) and `moon` (0..1) are the world clock at `at`. */
@@ -82,7 +82,7 @@ export interface VisitRow {
   hour: number;
   moon: number;
 }
-/** Most passes (and most sightings) the server returns; stamps (visits, secrets, festivals) are never cut. */
+/** Most sightings the server returns; stamps (visits, festivals) are never cut. */
 export const MAX_MARKS = 3000;
 const MAX_VISITS = 12_000;
 
@@ -114,7 +114,7 @@ export interface VisitRes {
   /** False when the server already had this record. */
   isNew: boolean;
   stamp: VisitRow;
-  /** Visits and passes only: who found the island first. */
+  /** Visits only: who found the island first. */
   first: FirstInfo | null;
   you: boolean;
 }

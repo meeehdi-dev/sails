@@ -6,6 +6,7 @@ import type { City } from './city.ts';
 import { DOCK_HALF_W, DOCK_LEN, inDock, type Decor } from './decor.ts';
 import type { IslandData } from './gen.ts';
 import { LIGHTHOUSE_R, lighthouseOf } from './lighthouse.ts';
+import { onLand, siblingsOf } from './lobes.ts';
 import { hash3, mulberry32 } from './rng.ts';
 import { SHORE, groundY } from './shore.ts';
 import { THEMES, type ThemeId } from './themes.ts';
@@ -470,13 +471,14 @@ export function festiveLayout(island: IslandData, seed: number, city: City, deco
         rr(14, 24) * s,
       );
   }
-  // --- paper lanterns on the water (never under the dock)
+  // --- paper lanterns on the water (never under the dock, never on a sister islet)
+  const sibs = siblingsOf(island, seed);
   for (let i = 0, tries = 0; i < rc.water && tries < rc.water * 4; tries++) {
     const a = rr(0, Math.PI * 2),
       rad = R * rr(1.14, 1.95),
       x = Math.cos(a) * rad,
       z = Math.sin(a) * rad;
-    if (blocked(x, z, 5)) continue;
+    if (blocked(x, z, 5) || onLand(sibs, cx + x, cz + z, 3)) continue;
     put(x, 0.5, z, rr(0.9, 1.3), col(i), KIND.water, rng(), DIVS[1 + Math.floor(rng() * 3)]!, rr(1.5, 4));
     i++;
   }

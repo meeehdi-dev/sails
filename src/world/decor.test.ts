@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GRASS, PALM_MAX_D, PALM_SPACING, decorate, inDock } from './decor.ts';
+import { GRASS, PALM_MAX_D, PALM_SPACING, decorate, dockBearing, inDock } from './decor.ts';
 import { themeOf, THEMES } from './themes.ts';
 import { islandsInCell, type IslandData } from './gen.ts';
 import { GROUND, MAX_RHO, SAND_TOP, SHORE, groundY, shoreScale, shoreY } from './shore.ts';
@@ -41,7 +41,7 @@ test('palms stand on land, keep spacing, and stay off the dock and the cliff', (
       const q = Math.hypot(p.x - i.x, p.z - i.z) / (i.r * SHORE);
       assert.ok(q >= 0.85 && q <= 1.7, `rock at ${q} R`);
     });
-    assert.ok(d.rocks.length >= 1 && d.rocks.length <= 3);
+    assert.ok(d.rocks.length <= 3 && (d.rocks.length >= 1 || i.form !== 'single')); // a squeezed sister lobe may lose all its rocks
   }
   assert.ok(docks > 0 && cliffs > 0, `docks ${docks}, cliffs ${cliffs}`);
 });
@@ -104,4 +104,17 @@ test('city islands always have a dock; palm-less themes drop their palms', () =>
     cities.some((i) => decorate(i, 4).palms.length > 0),
     'palm themes keep palms',
   );
+});
+
+test('dockBearing replays the bearing decorate puts the dock at', () => {
+  for (const i of islands.filter((d) => d.city).slice(0, 50)) {
+    const d = decorate(i, 4).dock!,
+      a = dockBearing(i.x, i.z, 4);
+    // the dock sits on the shoreline at that bearing (wobble scales only the distance)
+    assert.ok(
+      Math.abs(
+        Math.atan2(Math.sin(Math.atan2(d.z - i.z, d.x - i.x) - a), Math.cos(Math.atan2(d.z - i.z, d.x - i.x) - a)),
+      ) < 1e-9,
+    );
+  }
 });

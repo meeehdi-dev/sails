@@ -6,14 +6,13 @@ import { beaconOf } from '../src/world/lighthouse.ts';
 import { cityById } from '../src/world/atlas.ts';
 import { worldClock, type WorldClock } from '../src/world/clock.ts';
 import { festivalAt } from '../src/world/festival.ts';
-import { secretById } from '../src/world/secrets.ts';
 import { THEME_IDS, type ThemeId } from '../src/world/themes.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
 
 export interface Target {
   x: number;
   z: number;
-  /** Visits and passes also claim the island's first discovery. */
+  /** Visits also claim the island's first discovery. */
   claims: boolean;
 }
 
@@ -24,10 +23,6 @@ export const isVisitKind = (v: unknown): v is VisitKind => VISIT_KINDS.includes(
 /** Where this record is, or null when the kind/key does not exist in the world (or a festival is not on tonight). */
 export function targetOf(kind: VisitKind, key: unknown, now: number): Target | null {
   if (typeof key !== 'string') return null;
-  if (kind === 'secret') {
-    const s = secretById(key, WORLD_SEED);
-    return s && { x: s.x, z: s.z, claims: false };
-  }
   if (kind === 'festival') {
     const [theme, ...rest] = key.split(':');
     const id = rest.join(':');
@@ -38,13 +33,8 @@ export function targetOf(kind: VisitKind, key: unknown, now: number): Target | n
   }
   const island = findIsland(key, WORLD_SEED);
   if (!island) return null;
-  const ok =
-    kind === 'visit'
-      ? island.city
-      : kind === 'pass'
-        ? !island.city
-        : island.city && beaconOf(island, WORLD_SEED) !== null;
-  return ok ? { x: island.x, z: island.z, claims: kind !== 'sight' } : null;
+  const ok = kind === 'visit' ? island.city : island.city && beaconOf(island, WORLD_SEED) !== null;
+  return ok ? { x: island.x, z: island.z, claims: kind === 'visit' } : null;
 }
 
 export const stampOf = (now: number): { at: number; hour: number; moon: number } => {

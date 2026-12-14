@@ -8,13 +8,9 @@ export interface Charts {
   ghost: string[];
   /** Visited city ids. */
   visited: string[];
-  /** Uninhabited island ids passed within PASS_M of the shore (world/charting.ts). */
-  isles: string[];
-  /** Hidden spots found (`cx,cz` of the owning cell). */
-  secrets: string[];
 }
 
-export const emptyCharts = (): Charts => ({ ghost: [], visited: [], isles: [], secrets: [] });
+export const emptyCharts = (): Charts => ({ ghost: [], visited: [] });
 
 /** Applies one visit row; a visit turns its ghost solid. Returns true if something changed. */
 export function applyVisit(c: Charts, v: Pick<VisitRow, 'kind' | 'key'>): boolean {
@@ -30,14 +26,6 @@ export function applyVisit(c: Charts, v: Pick<VisitRow, 'kind' | 'key'>): boolea
     case 'sight':
       if (c.visited.includes(key) || c.ghost.includes(key)) return false;
       c.ghost.push(key);
-      return true;
-    case 'pass':
-      if (c.isles.includes(key)) return false;
-      c.isles.push(key);
-      return true;
-    case 'secret':
-      if (c.secrets.includes(key)) return false;
-      c.secrets.push(key);
       return true;
     default:
       return false; // festival stamps are not map marks
@@ -85,14 +73,11 @@ export function mergeCharted(s: SharedCharts, list: readonly ChartedIsland[]): s
   return changed;
 }
 
-/** `?charts=demo` (debug): a few ghosts, isles and a visited city around (x, z). Session only. */
+/** `?charts=demo` (debug): a few ghosts and a visited city around (x, z). Session only. */
 export function demoCharts(seed: number, x: number, z: number): Charts {
   const c = emptyCharts();
-  const near = islandsNear(x, z, 3000, seed, []);
-  const cities = near.filter((i) => i.city),
-    plain = near.filter((i) => !i.city);
+  const cities = islandsNear(x, z, 3000, seed, []).filter((i) => i.city);
   if (cities[0]) applyVisit(c, { kind: 'visit', key: cities[0].id });
   for (const i of cities.slice(1, 4)) applyVisit(c, { kind: 'sight', key: i.id });
-  for (const i of plain.slice(0, 6)) applyVisit(c, { kind: 'pass', key: i.id });
   return c;
 }

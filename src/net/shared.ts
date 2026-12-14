@@ -21,7 +21,7 @@ export const transient = (status: number): boolean =>
 export const visitRetryMs = (tries: number): number | null =>
   tries < 10 ? Math.min(30_000, 4000 * (tries + 1)) : null;
 
-/** Records a map event (city visit, island passed, light sighted, hidden spot, festival) on the server. Null while offline or refused. */
+/** Records a map event (city visit, light sighted, festival) on the server. Null while offline or refused. */
 export async function postVisit(online: Pick<Online, 'api'>, kind: VisitKind, key: string): Promise<VisitRes | null> {
   const r = await online.api('POST', '/v1/visits', { kind, key });
   return r?.ok ? parseVisitRes(r.data) : null;

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
-import { MAX_MARKS, parseCells } from '../src/shared/discoveries.ts';
+import { MAX_MARKS, findIsland, parseCells } from '../src/shared/discoveries.ts';
 import type { ServerMsg } from '../src/shared/protocol.ts';
 import { dockTip } from '../src/world/dock.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
@@ -34,7 +34,7 @@ export interface Ctx {
   tokenLimit: RateLimiter;
   /** Registration, per client IP (strict: this mints credentials). */
   signupLimit: RateLimiter;
-  /** Map records (visits, passes, sightings...), per player. */
+  /** Map records (visits, sightings...), per player. */
   discoveryLimit: RateLimiter;
   /** First-discovery pop-ups: per discoverer, and for the whole server (aggregation: a flood stays quiet). */
   announceLimit: RateLimiter;
@@ -228,9 +228,9 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     const cells = q.get('recent') === '1' ? [] : parseCells(q.get('cells'));
     if (!cells) throw new HttpError(422, 'Bad cells');
     // `recent=1`: the newest discoveries anywhere (a client's first look at the shared map); otherwise by cells
-    const islands = (cells.length === 0 ? ctx.db.discoveriesRecent(RECENT_CHARTS) : ctx.db.discoveriesIn(cells)).map(
-      (d) => ({ id: d.id, name: d.name, at: Math.floor(d.at / DAY_MS) * DAY_MS, you: d.playerId === me?.id }),
-    );
+    const islands = (cells.length === 0 ? ctx.db.discoveriesRecent(RECENT_CHARTS) : ctx.db.discoveriesIn(cells))
+      .filter((d) => findIsland(d.id, WORLD_SEED)?.city) // leftovers of plain islands (pre-V4 passes) are not charted
+      .map((d) => ({ id: d.id, name: d.name, at: Math.floor(d.at / DAY_MS) * DAY_MS, you: d.playerId === me?.id }));
     return { status: 200, body: { islands } };
   }
   const cairn = /^\/v1\/cairns\/([^/]+)(\/stones)?$/.exec(path);

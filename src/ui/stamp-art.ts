@@ -90,15 +90,6 @@ const BONUS: Record<string, { frame: StampFrame; ink: string; icon: string; titl
     icon: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
     title: 'Festival',
   },
-  // a compass rose over a chart X: the hexagon is the only hex frame in the book
-  secret: {
-    frame: 'hex',
-    ink: '#4a3a6b',
-    icon: 'M12 3l2 7l7 2l-7 2l-2 7l-2-7l-7-2l7-2zM5 5l3 3M19 5l-3 3M5 19l3-3M19 19l-3-3',
-    title: 'Secret',
-  },
-  // a charted islet: a plain square frame, pale ink and a small hill, so the city stamps stay the stars of the page
-  isle: { frame: 'square', ink: '#7d8a7a', icon: 'M3 18L9 9L12.5 14L15.5 10.5L21 18ZM2 20h20', title: 'Islet' },
 };
 
 export interface StampLook {

@@ -4,8 +4,8 @@ import { THEME_IDS, type ThemeId } from './world/themes.ts';
 import { WEATHER_STATES, type WeatherState } from './sky/weather.ts';
 import { LAST_STAGE, MAX_WATER } from './plant/growth.ts';
 import { speciesById } from './plant/species.ts';
+import { FORMS, type Form } from './world/gen.ts';
 import { parseSeed } from './world/rng.ts';
-import { SECRET_KINDS, type SecretKind } from './world/secrets.ts';
 
 /** Every field is null when the URL doesn't give it. */
 export interface Params {
@@ -47,8 +47,8 @@ export interface Params {
   /** ?debug&cairn=<n>: every cairn is filled with n demo stones from fake names (never saved); ?cairnfocus=<0..1> enters focus at once, the climb held at that fraction. */
   cairn: number | null;
   cairnFocus: number | null;
-  /** ?debug&secret=cove|wreck|arch: start beside the nearest hidden spot of that kind (never saved). */
-  secret: SecretKind | null;
+  /** ?debug&form=<form>: start beside the nearest island formation of that form (never saved). */
+  form: Form | null;
   /** ?debug&cabin: start sailing and open the cabin (pause menu) at once (screenshots). */
   cabin: boolean;
   /** ?debug&boats=<n>: open the toy-boat picker on boat n (1-based) at the title (screenshots). */
@@ -105,7 +105,7 @@ export function parseParams(search: string): Params {
     stampbook: q.has('stampbook') ? Math.max(1, Math.floor(num('stampbook') ?? 0)) - 1 : null,
     cairn: q.has('debug') && q.has('cairn') ? Math.min(20000, Math.max(1, Math.floor(num('cairn') ?? 1))) : null,
     cairnFocus: q.has('debug') && q.has('cairnfocus') ? Math.min(1, Math.max(0, num('cairnfocus') ?? 1)) : null,
-    secret: q.has('debug') ? (SECRET_KINDS.find((k) => k === q.get('secret')) ?? null) : null,
+    form: q.has('debug') ? (FORMS.find((v) => v === q.get('form')) ?? null) : null,
     cabin: q.has('debug') && (q.has('cabin') || q.has('plantfocus')),
     boats: q.has('debug') && q.has('boats') ? Math.max(1, Math.floor(num('boats') ?? 1)) - 1 : null,
     plant: q.has('debug') && q.has('plant') ? parsePlant(q.get('plant') ?? '') : null,

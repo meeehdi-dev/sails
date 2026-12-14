@@ -36,11 +36,10 @@ import {
 import { CELL, islandsNear, type IslandData } from './gen.ts';
 import type { Origin } from './origin.ts';
 import { lighthouseOf } from './lighthouse.ts';
-import { secretSolids, secretsNear } from './secrets.ts';
 import { setLiveIslands, type CityInfo, type IslandInfo } from './query.ts';
 import { WORLD_SPAWN, type Point } from './state.ts';
 
-/** Streaming radius around the centre of the boat's cell: skirts reach ~9 r (<= 200 m for plain islands, ~300 m for a city r = 33; the fog hides most of that, ~150 m visibility), so 1.6 cells keep every visible shelf loaded. */
+/** Streaming radius around the centre of the boat's cell: skirts reach ~9 r (<= 200 m for plain islands, ~400 m for a city r = 44; the fog hides most of that, ~150 m visibility), so 1.6 cells keep every visible shelf loaded. */
 const STREAM_R = CELL * 1.6;
 
 interface Live {
@@ -256,15 +255,6 @@ export function createIslands(
       c.r = lh.radius + 0.6;
       n++;
     }
-    // hidden spots (wreck hull, arch pillars, cove islet) are solid too
-    for (const sp of secretsNear((cx + 0.5) * CELL, (cz + 0.5) * CELL, STREAM_R, seed, [], forceTheme))
-      for (const q of secretSolids(sp)) {
-        const c = circles[n] ?? (circles[n] = { x: 0, z: 0, r: 0 });
-        c.x = q.x;
-        c.z = q.z;
-        c.r = q.r;
-        n++;
-      }
     circles.length = n;
     infos.length = 0;
     for (const { data, decor, cityInfo } of live.values()) {
