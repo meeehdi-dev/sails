@@ -257,9 +257,9 @@
    Hidden while an overlay with its own hints is open (map, stampbook, plant view, cairn bar). */
 .sh-hints {
   position: absolute;
-  left: 46px;
-  right: 12px;
-  bottom: 0;
+  left: 56px;
+  right: 16px;
+  bottom: 6px; /* clear of the edge, still under the speed readout (map.css: bottom >= 14px) */
   margin: 0;
   font-size: 11px;
   line-height: 18px;
@@ -278,9 +278,6 @@
 .sh-hints kbd {
   font: inherit;
   margin: 0 0.35em 0 1.1em;
-  padding: 0 0.4em;
-  border: 1px solid rgba(233, 241, 243, 0.45);
-  border-radius: 4px;
   color: var(--lamp);
 }
 .sh-hints kbd:first-child {
