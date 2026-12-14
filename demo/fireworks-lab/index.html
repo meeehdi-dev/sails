@@ -14,91 +14,167 @@
   button { background: #2a3a78; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; font: inherit; }
   button:hover { background: #3a50a8; }
   .tag { background: #f0b34a; color: #231800; border-radius: 4px; padding: 1px 6px; font-size: 12px; margin-left: 8px; }
+  button.on { background: #f0b34a; color: #231800; }
+  main { padding-bottom: 120px; }
+  #player { position: fixed; left: 0; right: 0; bottom: 0; background: #0f1630; border-top: 1px solid #2a3a78; box-shadow: 0 -8px 24px #0008; padding: 10px 16px 12px; z-index: 5; }
+  #player .in { max-width: 980px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  #now { flex: 1 1 240px; min-width: 0; }
+  #now b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #now span { font-size: 12px; opacity: 0.65; }
+  #ctl { display: flex; gap: 6px; }
+  #ctl button { min-width: 40px; padding: 8px 10px; }
+  #ctl #pp { min-width: 52px; background: #f0b34a; color: #231800; }
+  #ctl #pp:hover { background: #ffc766; }
+  #seek { flex: 1 0 100%; display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; font-size: 13px; }
+  #bar { flex: 1; height: 22px; display: flex; align-items: center; cursor: pointer; touch-action: none; outline-offset: 2px; }
+  #track { height: 6px; width: 100%; background: #2a3a78; border-radius: 3px; position: relative; }
+  #fill { position: absolute; inset: 0 auto 0 0; width: 0; background: #f0b34a; border-radius: 3px; }
+  #fill::after { content: ''; position: absolute; right: -6px; top: -4px; width: 14px; height: 14px; border-radius: 50%; background: #ffd890; }
+  button:focus-visible, #bar:focus-visible { outline: 2px solid #9fb8ff; }
+  kbd { background: #2a3a78; border-radius: 3px; padding: 0 4px; font-size: 11px; }
 </style>
 <main>
   <h1>Fireworks lab</h1>
-  <p class="sub">Five sound proposals. Each button plays a 5-shell sequence heard from that distance (sound lags the flash by distance / 343 m/s, like in the game). Use headphones. To pick: set <code>FIREWORK_PROFILE</code> in <code>src/audio/fireworkmix.ts</code>.</p>
+  <p class="sub">The game's firework sound: only two CC0 recordings, <a style="color:#9fb8ff" href="https://freesound.org/people/morganpurkis/sounds/394174/">Single Firework</a> (morganpurkis) and <a style="color:#9fb8ff" href="https://freesound.org/people/LukaCafuka/sounds/750682/">Firework Crackle</a> (LukaCafuka), built into clusters of 1–5 shells (pitch, level and timing vary per burst, sometimes a crackle tail). The button plays 5 bursts heard from that distance (sound lags the flash by distance / 343 m/s). Use headphones. Tune <code>MIX</code> in <code>src/audio/fireworkmix.ts</code>; the constants below mirror it. Run <code>pnpm assets</code> first.</p>
   <canvas id="c" width="1920" height="440"></canvas>
   <div id="list"></div>
   <h1 style="margin-top:28px">Recordings</h1>
-  <p class="sub">Real CC0 firework recordings (asset-picker candidates, category <code>fireworks</code>). Each plays the first 14 s through the same distance processing as profile E (lag, level, low-pass, echo, reverb). Needs http from the repo root.</p>
+  <p class="sub">Other CC0 firework recordings (asset-picker candidates, <b>not used in the game</b>, old experiments). Each plays the full file through the game mix's distance processing (lag, level, low-pass, echo, reverb). Durations include the sound lag. Needs http from the repo root (not file://), and run <code>node demo/asset-picker/tools/add-fireworks-audio.mjs</code> first or the list is empty.</p>
   <div id="recs"></div>
 </main>
+<div id="player" role="region" aria-label="Sound player">
+  <div class="in">
+    <div id="now"><b id="ttl">Nothing playing</b><span id="sub">Pick a distance on any card. Keys: <kbd>Space</kbd> play/pause, <kbd>←</kbd><kbd>→</kbd> ±5 s, <kbd>N</kbd>/<kbd>P</kbd> next/previous, <kbd>Esc</kbd> stop</span></div>
+    <div id="ctl">
+      <button id="prev" aria-label="Previous sound" title="Previous (P)">⏮︎</button>
+      <button id="back" aria-label="Back 5 seconds" title="Back 5 s (←)">−5</button>
+      <button id="pp" aria-label="Play" title="Play/pause (Space)">▶︎</button>
+      <button id="fwd" aria-label="Forward 5 seconds" title="Forward 5 s (→)">+5</button>
+      <button id="stop" aria-label="Stop" title="Stop (Esc)">■</button>
+      <button id="next" aria-label="Next sound" title="Next (N)">⏭︎</button>
+    </div>
+    <div id="seek"><span id="el">0:00</span><div id="bar" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="Nothing playing"><div id="track"><div id="fill"></div></div></div><span id="tot">0:00</span></div>
+  </div>
+</div>
 <script>
 // Run from the repo root: python3 -m http.server 8071   then open http://localhost:8071/demo/fireworks-lab/
-// Profiles mirror src/audio/fireworkmix.ts (keep in sync when tweaking). GAME_DEFAULT = FIREWORK_PROFILE there.
-const GAME_DEFAULT = 'E';
-const P = {
-  A: { name: 'A · Soft thumps + long echo', source: 'synth', level: 0.45, thumpHz: 62, thump: 0.9, noiseHz: 700, tau: 0.28, crackle: 0, crackleLen: 0, whistle: 0, cutoffNear: 3500, cutoffScale: 600, echoDelay: 0.62, echoFb: 0.5, echoWet: 0.45, reverbSec: 1.2, reverbWet: 0.15, note: 'Round, gentle thumps; a long slapback echo like bouncing off a far shore.' },
-  B: { name: 'B · Sliced recording + delay', source: 'slice', level: 0.5, cutoffNear: 6000, cutoffScale: 800, echoDelay: 0.38, echoFb: 0.38, echoWet: 0.35, reverbSec: 0, reverbWet: 0, whistle: 0, crackle: 0, note: 'Real CC0 recording cut into shells (the current asset), with a delay.' },
-  C: { name: 'C · Synthesized with crackle tails', source: 'synth', level: 0.4, thumpHz: 75, thump: 0.6, noiseHz: 1600, tau: 0.2, crackle: 0.8, crackleLen: 2.2, whistle: 0.12, cutoffNear: 7000, cutoffScale: 700, echoDelay: 0.3, echoFb: 0.25, echoWet: 0.2, reverbSec: 1.6, reverbWet: 0.2, note: 'Launch whistle, sharper bang, most shells end in a sparkle crackle.' },
-  D: { name: 'D · Distant muffled rumbles', source: 'synth', level: 0.5, thumpHz: 48, thump: 1, noiseHz: 380, tau: 0.55, crackle: 0.15, crackleLen: 1.5, whistle: 0, cutoffNear: 1400, cutoffScale: 900, echoDelay: 0.8, echoFb: 0.4, echoWet: 0.3, reverbSec: 2.6, reverbWet: 0.3, note: 'Deep, dull, far-off rumble; barely any top end even up close.' },
-  E: { name: 'E · Best mix', source: 'synth', level: 0.42, thumpHz: 66, thump: 0.75, noiseHz: 1000, tau: 0.24, crackle: 0.4, crackleLen: 1.8, whistle: 0.07, cutoffNear: 4800, cutoffScale: 650, echoDelay: 0.46, echoFb: 0.36, echoWet: 0.3, reverbSec: 2, reverbWet: 0.22, note: 'Soft thump, faint whistle, some crackles, medium echo and tail. The game default.' },
-};
-const SLICES = [4.1, 5.6, 7.35, 0.8, 17.6, 9.3], SLICE_LEN = 2.6, RANGE = 1900;
+// MIX mirrors src/audio/fireworkmix.ts (keep in sync when tweaking). The game uses only fireworks/394174 + fireworks/750682.
+const MIX = { level: 0.4, cutoffNear: 6000, cutoffScale: 700, echoDelay: 0.46, echoFb: 0.36, echoWet: 0.28, reverbSec: 2, reverbWet: 0.22, singleChance: 0.55, maxShells: 5, spanMin: 0.1, spanMax: 0.8, rateMin: 0.85, rateMax: 1.15, gainMin: 0.55, crackleChance: 0.4, crackleAfter: [0.25, 0.6], crackleLevel: 0.5 };
+const RANGE = 1900;
 const DISTS = [['Near 300 m', 300], ['Mid 800 m', 800], ['Far 1.4 km', 1400]];
-let ctx = null, rec = null;
-const noiseBuf = (sec) => { const b = ctx.createBuffer(1, ctx.sampleRate * sec | 0, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
-function crackleBuf(sec) {
-  const sr = ctx.sampleRate, b = ctx.createBuffer(1, sr * sec | 0, sr), d = b.getChannelData(0);
-  for (let t = 0.05; t < sec;) { const at = t * sr | 0, a = 0.3 + Math.random() * 0.7, env = 1 - t / sec; for (let i = 0; i < 260 && at + i < d.length; i++) d[at + i] += a * env * (Math.random() * 2 - 1) * Math.exp(-i / 40); t += (0.012 + Math.random() * 0.09) / (0.4 + env); }
-  return b;
-}
+let ctx = null, shellBuf = null, crackBuf = null;
 function impulse(sec) { const sr = ctx.sampleRate, b = ctx.createBuffer(2, sr * sec | 0, sr); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); } return b; }
-const gainAt = (p, d) => { const e = Math.min(1, Math.max(0, (RANGE - d) / 400)); return p.level / (1 + d / 200) * e * e * (3 - 2 * e); };
-const cutoff = (p, d) => Math.max(350, p.cutoffNear * Math.exp(-d / p.cutoffScale));
-const env = (g, t, peak, a, tau) => { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.setTargetAtTime(0, t + a, tau); };
-
-const buses = {};
-const busFor = (id) => (buses[id] ??= bus(P[id])); // one echo/reverb bus per profile, built once
-function bus(p) {
-  const input = ctx.createGain(), out = ctx.destination, echo = ctx.createDelay(2), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain();
+const gainAt = (d) => { const e = Math.min(1, Math.max(0, (RANGE - d) / 400)); return MIX.level / (1 + d / 200) * e * e * (3 - 2 * e); };
+const cutoff = (d) => Math.max(350, MIX.cutoffNear * Math.exp(-d / MIX.cutoffScale));
+// port of burstPick() in fireworkmix.ts
+function pick(key) {
+  let s = key >>> 0;
+  const r = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const m = MIX, n = r() < m.singleChance ? 1 : 2 + Math.min(m.maxShells - 2, Math.floor(r() * (m.maxShells - 1))), span = m.spanMin + r() * (m.spanMax - m.spanMin), shells = [];
+  for (let i = 0; i < n; i++) shells.push({ dt: i === 0 ? 0 : i === n - 1 ? span : Math.min(span, span * (i + (r() - 0.5) * 0.6) / (n - 1)), rate: m.rateMin + r() * (m.rateMax - m.rateMin), gain: (m.gainMin + r() * (1 - m.gainMin)) * (n > 1 ? 0.75 : 1) });
+  const crackle = r() < m.crackleChance;
+  return { shells, crackle, crackleAt: shells[n - 1].dt + m.crackleAfter[0] + r() * (m.crackleAfter[1] - m.crackleAfter[0]), crackleRate: 0.9 + r() * 0.2 };
+}
+let bus_ = null;
+const busFor = () => (bus_ ??= bus()); // one echo/reverb bus, built once
+function bus() {
+  const p = MIX, input = ctx.createGain(), out = ctx.destination, echo = ctx.createDelay(2), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain();
   lp.type = 'lowpass'; lp.frequency.value = 2200; echo.delayTime.value = p.echoDelay; fb.gain.value = p.echoFb; wet.gain.value = p.echoWet;
   input.connect(out); input.connect(echo); echo.connect(lp); lp.connect(fb); fb.connect(echo); lp.connect(wet); wet.connect(out);
-  if (p.reverbSec > 0) { const v = ctx.createConvolver(), vw = ctx.createGain(); v.buffer = impulse(p.reverbSec); vw.gain.value = p.reverbWet; input.connect(v); v.connect(vw); vw.connect(out); }
+  const v = ctx.createConvolver(), vw = ctx.createGain(); v.buffer = impulse(p.reverbSec); vw.gain.value = p.reverbWet; input.connect(v); v.connect(vw); vw.connect(out);
   return input;
 }
-function boom(p, input, dist, t, key) {
-  // key picks mirror burstPick() in src/audio/fireworkmix.ts exactly
-  const g0 = gainAt(p, dist), rate = 0.92 + (((key >>> 8) & 255) / 255) * 0.16, lp = ctx.createBiquadFilter(), g = ctx.createGain();
-  lp.type = 'lowpass'; lp.frequency.value = cutoff(p, dist); g.gain.value = g0; lp.connect(g); g.connect(input);
-  if (p.source === 'slice') {
-    const s = ctx.createBufferSource(), sg = ctx.createGain(); s.buffer = rec; s.playbackRate.value = rate; s.connect(sg); sg.connect(lp);
-    sg.gain.setValueAtTime(0, t); sg.gain.linearRampToValueAtTime(1, t + 0.05); sg.gain.setValueAtTime(1, t + SLICE_LEN - 0.6); sg.gain.linearRampToValueAtTime(0, t + SLICE_LEN);
-    s.start(t, SLICES[(key >>> 0) % SLICES.length], SLICE_LEN + 0.2); return;
-  }
-  const o = ctx.createOscillator(), og = ctx.createGain(), n = ctx.createBufferSource(), nf = ctx.createBiquadFilter(), ng = ctx.createGain();
-  o.frequency.setValueAtTime(p.thumpHz * rate * 1.6, t); o.frequency.exponentialRampToValueAtTime(p.thumpHz * rate * 0.7, t + 0.5); o.connect(og); og.connect(lp); env(og, t, p.thump, 0.012, p.tau * 0.8);
-  n.buffer = noise; n.playbackRate.value = rate; nf.type = 'lowpass'; nf.frequency.value = p.noiseHz * rate; n.connect(nf); nf.connect(ng); ng.connect(lp); env(ng, t, 0.8, 0.006, p.tau);
-  o.start(t); n.start(t, Math.random() * 2); o.stop(t + p.tau * 8); n.stop(t + p.tau * 8);
-  if (((key >>> 16) & 255) / 256 < p.crackle) {
-    const c = ctx.createBufferSource(), cg = ctx.createGain(), ch = ctx.createBiquadFilter(); c.buffer = crackles[(key >>> 4) % 3]; c.playbackRate.value = rate; ch.type = 'highpass'; ch.frequency.value = 900;
-    c.connect(ch); ch.connect(cg); cg.connect(lp); cg.gain.setValueAtTime(0, t); cg.gain.linearRampToValueAtTime(0.55, t + 0.5); cg.gain.linearRampToValueAtTime(0, t + p.crackleLen); c.start(t + 0.25); c.stop(t + 0.25 + p.crackleLen);
-  }
-  if (p.whistle > 0) {
-    const t0 = Math.max(ctx.currentTime, t - 1.8); if (t - t0 < 0.3) return; // no room to ramp
-    const w = ctx.createOscillator(), wb = ctx.createBiquadFilter(), wg = ctx.createGain();
-    w.type = 'sawtooth'; w.frequency.setValueAtTime(700, t0); w.frequency.exponentialRampToValueAtTime(2400, t); wb.type = 'bandpass'; wb.frequency.value = 1800; wb.Q.value = 3;
-    w.connect(wb); wb.connect(wg); wg.connect(lp); wg.gain.setValueAtTime(0, t0); wg.gain.linearRampToValueAtTime(p.whistle, t - 0.1); wg.gain.linearRampToValueAtTime(0, t); w.start(t0); w.stop(t);
+function boom(input, dist, t, key) { // t may be in the past (seeking): buffers then start at their offset
+  const k = pick(key), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+  lp.type = 'lowpass'; lp.frequency.value = cutoff(dist); g.gain.value = gainAt(dist); lp.connect(g); g.connect(input);
+  const play = (buf, at, rate, level) => { const s = ctx.createBufferSource(), sg = ctx.createGain(); s.buffer = buf; s.playbackRate.value = rate; sg.gain.value = level; s.connect(sg); sg.connect(lp); live.push(s); const skip = Math.max(0, t00 - at) * rate; if (skip < buf.duration) s.start(Math.max(at, t00), skip); };
+  for (const sh of k.shells) play(shellBuf, t + sh.dt, sh.rate, sh.gain);
+  if (k.crackle) play(crackBuf, t + k.crackleAt, k.crackleRate, MIX.crackleLevel);
+}
+let flashes = [], live = [];
+const initCtx = () => { if (!ctx) ctx = new AudioContext(); return ctx.resume(); };
+
+// ---- player: one sound at a time. Timeline 0 = start of the file / the first rocket launch; recordings include the distance lag.
+const LEAD = 1.8, TAIL = 2.5, SKIP = 5, MID = 1; // LEAD: silence before the first burst, TAIL: last shell's decay, MID: default DISTS index
+const $ = (id) => document.getElementById(id);
+const fmt = (s) => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const ITEMS = [{ kind: 'prof', key: 'game', title: 'Game mix · 394174 shells + 750682 crackle' }];
+const btns = {}; // `${kind}:${key}:${distIndex}` -> button
+let cur = null, pos = 0, pos0 = 0, t00 = 0, playing = false, token = 0, run = null, dragging = null;
+const position = () => (playing ? Math.min(cur.total, Math.max(pos0, pos0 + ctx.currentTime - t00)) : pos);
+function halt() { // cancel everything scheduled by the current run (sounds and upcoming flashes)
+  const t = performance.now() / 1000; flashes = flashes.filter((f) => f.t <= t);
+  for (const n of live) try { n.stop(); } catch {}
+  live = []; run?.disconnect(); run = null;
+}
+function startAt(p) {
+  halt(); pos0 = pos = p; playing = true;
+  const base = t00 = ctx.currentTime + 0.05, dist = cur.dist, lag = dist / 343, now = performance.now() / 1000;
+  run = ctx.createGain(); run.connect(busFor());
+  if (cur.item.kind === 'rec') {
+    const buf = cur.buf, lp = ctx.createBiquadFilter(), g = ctx.createGain(), s = ctx.createBufferSource(), fade = ctx.createGain();
+    lp.type = 'lowpass'; lp.frequency.value = cutoff(dist); g.gain.value = gainAt(dist) / MIX.level * 0.5;
+    s.buffer = buf; s.connect(fade); fade.connect(lp); lp.connect(g); g.connect(run);
+    const end = base + cur.total - p; fade.gain.setValueAtTime(1, end - 1); fade.gain.linearRampToValueAtTime(0, end);
+    if (p < lag) s.start(base + lag - p, 0); else s.start(base, p - lag);
+    live.push(s);
+    flashes.push({ t: now + 0.05 + Math.max(0, lag - p), x: 0.2 + Math.random() * 0.6, y: 0.2 + Math.random() * 0.3, hue: Math.random() * 360 });
+  } else {
+    for (const e of cur.events) {
+      boom(run, dist, base + e.t + lag - p, e.key);
+      if (e.t >= p) flashes.push({ t: now + 0.05 + e.t - p, x: e.x, y: e.y, hue: e.hue });
+    }
   }
 }
-let noise, crackles, flashes = [];
-async function play(id, dist) {
-  if (!ctx) { ctx = new AudioContext(); noise = noiseBuf(3); crackles = [crackleBuf(2.4), crackleBuf(2.4), crackleBuf(2.4)]; }
-  await ctx.resume();
-  const p = P[id];
-  if (p.source === 'slice' && !rec) {
-    try { rec = await ctx.decodeAudioData(await (await fetch('../../public/assets/audio/sfx/fireworks.m4a')).arrayBuffer()); }
-    catch { alert('Profile B needs http (python3 -m http.server), not file://'); return; }
-  }
-  const input = busFor(id), t0 = ctx.currentTime + 2.2, now = performance.now() / 1000; // whistle needs ~2 s of lead-in
-  const lead = t0 - ctx.currentTime;
-  for (let i = 0; i < 5; i++) {
-    const at = i * 1.6 + Math.random() * 0.5, key = Math.random() * 4294967296 >>> 0, lag = dist / 343;
-    boom(p, input, dist, t0 + at + lag, key);
-    flashes.push({ t: now + lead + at, x: 0.12 + Math.random() * 0.76, y: 0.15 + Math.random() * 0.35, hue: Math.random() * 360 });
-  }
+async function select(item, di, at = 0) {
+  const my = ++token, dist = DISTS[di][1];
+  if (cur) { pos = position(); playing = false; } halt();
+  await initCtx();
+  let buf = null, events = null, total;
+  try {
+    if (item.kind === 'rec') { buf = recBuf[item.key] ??= await ctx.decodeAudioData(await (await fetch(REC_DIR + item.r.file)).arrayBuffer()); total = buf.duration + dist / 343; }
+    else {
+      const dec = async (n) => ctx.decodeAudioData(await (await fetch(`../../public/assets/audio/sfx/${n}.m4a`)).arrayBuffer());
+      shellBuf ??= await dec('firework-shell'); crackBuf ??= await dec('firework-crackle');
+      events = Array.from({ length: 5 }, (_, i) => ({ t: LEAD + i * 1.6 + Math.random() * 0.5, key: Math.random() * 4294967296 >>> 0, x: 0.12 + Math.random() * 0.76, y: 0.15 + Math.random() * 0.35, hue: Math.random() * 360 }));
+      total = Math.max(...events.map((e) => e.t)) + dist / 343 + TAIL;
+    }
+  } catch { if (my === token) alert('Could not load the sound (run over http from the repo root, not file://)'); return; }
+  if (my !== token) return; // a newer click won
+  cur = { item, di, dist, total, buf, events }; startAt(at); markActive();
 }
+function stop() { if (!cur) return; halt(); playing = false; pos = 0; }
+function seekTo(p) { if (!cur) return; if (p >= cur.total) return stop(); p = Math.max(0, p); if (playing) startAt(p); else pos = p; }
+function toggle() {
+  if (!cur) return select(ITEMS[0], MID);
+  if (playing) { pos = position(); playing = false; halt(); } else startAt(pos);
+}
+function step(d) { const i = cur ? ITEMS.findIndex((x) => x === cur.item) : -1; select(ITEMS[(i + d + ITEMS.length) % ITEMS.length], cur ? cur.di : MID); }
+function markActive() { for (const [k, b] of Object.entries(btns)) b.classList.toggle('on', !!cur && k === `${cur.item.kind}:${cur.item.key}:${cur.di}`); }
+function render() {
+  const total = cur ? cur.total : 0, p = dragging ?? (cur ? position() : 0);
+  if (playing && p >= total) stop();
+  $('fill').style.width = total ? (100 * p / total) + '%' : '0';
+  const sec = fmt(p), tot = fmt(total), txt = cur ? `${sec} of ${tot}` : 'Nothing playing';
+  if ($('bar').getAttribute('aria-valuetext') !== txt) {
+    $('el').textContent = sec; $('tot').textContent = tot;
+    $('bar').setAttribute('aria-valuetext', txt); $('bar').setAttribute('aria-valuenow', Math.floor(p)); $('bar').setAttribute('aria-valuemax', Math.floor(total));
+  }
+  if (cur && $('ttl').textContent !== cur.item.title) { $('ttl').textContent = cur.item.title; $('sub').textContent = DISTS[cur.di][0] + (cur.item.kind === 'rec' ? ' · recording' : ' · 5 bursts'); }
+  const label = playing ? 'Pause' : 'Play';
+  if ($('pp').getAttribute('aria-label') !== label) { $('pp').setAttribute('aria-label', label); $('pp').textContent = playing ? '❚❚' : '▶︎'; }
+}
+const frac = (e) => { const r = $('bar').getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+$('bar').onpointerdown = (e) => { if (!cur) return; $('bar').setPointerCapture(e.pointerId); dragging = frac(e) * cur.total; };
+$('bar').onpointermove = (e) => { if (dragging !== null) dragging = frac(e) * cur.total; };
+$('bar').onpointerup = () => { if (dragging === null) return; const p = dragging; dragging = null; seekTo(p); };
+$('bar').onpointercancel = () => { dragging = null; };
+$('pp').onclick = toggle; $('stop').onclick = stop; $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+$('back').onclick = () => cur && seekTo(position() - SKIP); $('fwd').onclick = () => cur && seekTo(position() + SKIP);
+const keys = { ' ': toggle, ArrowLeft: () => $('back').click(), ArrowRight: () => $('fwd').click(), n: () => step(1), p: () => step(-1), Escape: stop };
+const keyFor = (e) => (e.ctrlKey || e.metaKey || e.altKey ? null : keys[e.key.length === 1 ? e.key.toLowerCase() : e.key]);
+addEventListener('keydown', (e) => { const f = keyFor(e); if (!f || (e.target.closest('#player button') && e.key === ' ')) return; e.preventDefault(); f(); });
+addEventListener('keyup', (e) => { if (e.key === ' ' && !e.target.closest('#player button')) e.preventDefault(); }); // Chrome clicks a focused button on Space keyup
 // visual: flash at the burst moment (the sound follows later by distance / 343 s, so you see the lag)
 const cv = document.getElementById('c'), g2 = cv.getContext('2d');
 (function draw() {
@@ -111,31 +187,18 @@ const cv = document.getElementById('c'), g2 = cv.getContext('2d');
     const r = 140 * (1 - Math.exp(-u * 1.3)) / 1.3 * 2, a = Math.max(0, 1 - u / 4);
     for (let k = 0; k < 40; k++) { const th = k * 2.399, rr = r * (0.55 + 0.45 * ((k * 7) % 10) / 10); g2.fillStyle = `hsla(${f.hue + (k % 3) * 30},90%,65%,${a})`; g2.fillRect(f.x * W + Math.cos(th) * rr, f.y * H + Math.sin(th) * rr + u * u * 6, 4, 4); }
   }
-  requestAnimationFrame(draw);
+  render(); requestAnimationFrame(draw);
 })();
 const list = document.getElementById('list');
-for (const [id, p] of Object.entries(P)) {
-  const d = document.createElement('div'); d.className = 'card' + (id === GAME_DEFAULT ? ' def' : '');
-  d.innerHTML = `<h2>${p.name}${id === GAME_DEFAULT ? '<span class="tag">game default</span>' : ''}</h2><div class="note">${p.note}</div>`;
-  for (const [label, dist] of DISTS) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => play(id, dist); d.append(b); }
+{
+  const item = ITEMS[0], d = document.createElement('div'); d.className = 'card def';
+  d.innerHTML = '<h2>Game mix<span class="tag">in the game</span></h2><div class="note">Per burst: 1 shell (55%) or 2–5 staggered over 0.1–0.8 s, each with its own pitch (0.85–1.15) and level; 40% end in the crackle. Then distance lag, low-pass, falloff, echo and reverb.</div>';
+  for (const [di, [label]] of DISTS.entries()) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => select(item, di); btns['prof:game:' + di] = b; d.append(b); }
   list.append(d);
 }
 
-// Recordings: candidates from the asset picker manifest, through profile E's distance chain.
-const REC_DIR = '../asset-picker/candidates/', REC_MAX = 14, recBuf = {};
-async function playRec(r, dist) {
-  if (!ctx) { ctx = new AudioContext(); noise = noiseBuf(3); crackles = [crackleBuf(2.4), crackleBuf(2.4), crackleBuf(2.4)]; }
-  await ctx.resume();
-  try { recBuf[r.id] ??= await ctx.decodeAudioData(await (await fetch(REC_DIR + r.file)).arrayBuffer()); }
-  catch { alert('Could not load ' + r.file + ' (run over http from the repo root)'); return; }
-  const p = P.E, lp = ctx.createBiquadFilter(), g = ctx.createGain(), s = ctx.createBufferSource(), fade = ctx.createGain();
-  lp.type = 'lowpass'; lp.frequency.value = cutoff(p, dist); g.gain.value = gainAt(p, dist) / p.level * 0.5;
-  s.buffer = recBuf[r.id]; s.connect(fade); fade.connect(lp); lp.connect(g); g.connect(busFor('E'));
-  const t = ctx.currentTime + 0.1 + dist / 343, len = Math.min(REC_MAX, s.buffer.duration);
-  fade.gain.setValueAtTime(1, t + len - 1); fade.gain.linearRampToValueAtTime(0, t + len);
-  s.start(t, 0, len);
-  flashes.push({ t: performance.now() / 1000 + 0.1, x: 0.2 + Math.random() * 0.6, y: 0.2 + Math.random() * 0.3, hue: Math.random() * 360 });
-}
+// Recordings: candidates from the asset picker manifest, through the game mix's distance chain.
+const REC_DIR = '../asset-picker/candidates/', recBuf = {};
 fetch(REC_DIR + 'audio/sfx/manifest.json').then((x) => x.json()).then((m) => {
   const box = document.getElementById('recs');
   for (const r of m.filter((e) => e.category === 'fireworks')) {
@@ -143,9 +206,10 @@ fetch(REC_DIR + 'audio/sfx/manifest.json').then((x) => x.json()).then((m) => {
     const a = document.createElement('a'); a.href = r.sourceUrl; a.target = '_blank'; a.rel = 'noopener'; a.style.color = '#9fb8ff'; a.textContent = r.title;
     const h = document.createElement('h2'); h.append(a);
     const note = document.createElement('div'); note.className = 'note';
-    note.textContent = `${r.author} · ${r.license} · ${Math.round(r.durationSec)} s · ${r.id}`;
+    note.textContent = `${r.author} · ${r.license} · ${fmt(r.durationSec)} · ${r.id}`;
     d.append(h, note);
-    for (const [label, dist] of DISTS) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => playRec(r, dist); d.append(b); }
+    const item = { kind: 'rec', key: r.id, title: r.title, r }; ITEMS.push(item);
+    for (const [di, [label, dist]] of DISTS.entries()) { const b = document.createElement('button'); b.textContent = `${label} · ${fmt(r.durationSec + dist / 343)}`; b.onclick = () => select(item, di); btns['rec:' + r.id + ':' + di] = b; d.append(b); }
     box.append(d);
   }
 }).catch(() => { document.getElementById('recs').textContent = 'Could not load the manifest (serve from the repo root over http).'; });

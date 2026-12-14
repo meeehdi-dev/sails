@@ -1,12 +1,12 @@
 /**
- * Fireworks voice: one-shot bursts (launch whistle, boom, crackle tail) through a shared echo + reverb built once.
- * The caller decides WHEN (audio/city.ts from the shared burst schedule; the demo page by hand). Profiles + distance maths live in
- * fireworkmix.ts (pure). Per-burst nodes are created per burst (a handful per minute), never per frame.
+ * Fireworks voice: each visual burst plays a small cluster of the CC0 "Single Firework" shell (394174) with per-shell pitch, level and
+ * timing, sometimes ending in the "Firework Crackle" (750682), through a shared echo + reverb bus built once.
+ * The caller decides WHEN (audio/city.ts from the shared burst schedule; the demo page by hand). The cluster and distance maths live
+ * in fireworkmix.ts (pure). Per-burst nodes are created per burst (a handful per minute), never per frame.
  */
-import { burstCutoff, burstGain, burstPick, PROFILES, type FireworkProfile, type ProfileId } from './fireworkmix.ts';
+import { MAX_SHELLS, MIX, burstCutoff, burstGain, burstPick, newShell } from './fireworkmix.ts';
 
 export interface FireworkPlayer {
-  setProfile(id: ProfileId): void;
   /** Starts one burst: `dist` m away, heard `delay` s from now (flash-to-boom lag included by the caller), `key` picks the variants.
    * (wx, wy, wz) is the burst's world position; at most MAX_VOICES play at once (the quietest is dropped). */
   fire(key: number, dist: number, delay: number, wx: number, wy: number, wz: number): void;
@@ -15,9 +15,6 @@ export interface FireworkPlayer {
   dispose(): void;
 }
 
-/** Window starts (s) of the best shells in the CC0 recording (public/assets/audio/sfx/fireworks.m4a), each 2.6 s long. */
-const SLICES = [4.1, 5.6, 7.35, 0.8, 17.6, 9.3] as const;
-const SLICE_LEN = 2.6;
 const MAX_VOICES = 8;
 interface Voice {
   end: number;
@@ -28,29 +25,6 @@ interface Voice {
   z: number;
   gainNow: number;
   srcs: AudioScheduledSourceNode[];
-}
-
-function noiseBuf(ctx: BaseAudioContext, sec: number): AudioBuffer {
-  const b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * sec), ctx.sampleRate),
-    d = b.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  return b;
-}
-
-/** A crackle tail: dense pops that thin out over `sec`. */
-function crackleBuf(ctx: BaseAudioContext, sec: number): AudioBuffer {
-  const sr = ctx.sampleRate,
-    b = ctx.createBuffer(1, Math.floor(sr * sec), sr),
-    d = b.getChannelData(0);
-  for (let t = 0.05; t < sec;) {
-    const at = Math.floor(t * sr),
-      a = 0.3 + Math.random() * 0.7;
-    const env = 1 - t / sec;
-    for (let i = 0; i < 260 && at + i < d.length; i++)
-      d[at + i]! += a * env * (Math.random() * 2 - 1) * Math.exp(-i / 40);
-    t += (0.012 + Math.random() * 0.09) / (0.4 + env);
-  }
-  return b;
 }
 
 function impulse(ctx: BaseAudioContext, sec: number): AudioBuffer {
@@ -66,10 +40,9 @@ function impulse(ctx: BaseAudioContext, sec: number): AudioBuffer {
 export function createFireworkPlayer(
   ctx: BaseAudioContext,
   out: AudioNode,
-  recording: AudioBuffer | null,
-  initial: ProfileId,
+  shellBuf: AudioBuffer,
+  crackleBuf: AudioBuffer,
 ): FireworkPlayer {
-  let p: FireworkProfile = PROFILES[initial];
   // shared bus: dry + feedback echo + convolver reverb
   const input = ctx.createGain(),
     echo = ctx.createDelay(2),
@@ -90,30 +63,14 @@ export function createFireworkPlayer(
   input.connect(verb);
   verb.connect(verbWet);
   verbWet.connect(out);
-  const noise = noiseBuf(ctx, 3),
-    crackles = [crackleBuf(ctx, 2.4), crackleBuf(ctx, 2.4), crackleBuf(ctx, 2.4)];
-  let irSec = -1;
+  echo.delayTime.value = MIX.echoDelay;
+  fb.gain.value = MIX.echoFb;
+  echoWet.gain.value = MIX.echoWet;
+  verbWet.gain.value = MIX.reverbWet;
+  verb.buffer = impulse(ctx, MIX.reverbSec);
+  const shells = Array.from({ length: MAX_SHELLS }, newShell);
   const voices: Voice[] = [],
     ORIGIN: [number, number] = [0, 0];
-
-  function setProfile(id: ProfileId): void {
-    p = PROFILES[id];
-    echo.delayTime.value = p.echoDelay;
-    fb.gain.value = p.echoFb;
-    echoWet.gain.value = p.echoWet;
-    verbWet.gain.value = p.reverbSec > 0 ? p.reverbWet : 0;
-    if (p.reverbSec > 0 && p.reverbSec !== irSec) {
-      verb.buffer = impulse(ctx, p.reverbSec);
-      irSec = p.reverbSec;
-    }
-  }
-  setProfile(initial);
-
-  function env(g: GainNode, t: number, peak: number, attack: number, tau: number): void {
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(peak, t + attack);
-    g.gain.setTargetAtTime(0, t + attack, tau);
-  }
 
   function kill(v: Voice): void {
     const t = ctx.currentTime;
@@ -142,7 +99,6 @@ export function createFireworkPlayer(
   }
 
   return {
-    setProfile,
     setOrigin(ox, oz) {
       for (const v of voices) {
         v.pn.positionX.value = v.x - ox;
@@ -152,7 +108,7 @@ export function createFireworkPlayer(
       ORIGIN[1] = oz;
     },
     fire(key, dist, delay, wx, wy, wz) {
-      const gain = burstGain(p, dist);
+      const gain = burstGain(dist);
       if (gain < 0.002) return;
       reap();
       if (voices.length >= MAX_VOICES) {
@@ -167,14 +123,14 @@ export function createFireworkPlayer(
           q.pn.disconnect();
         }, 600);
       }
-      const pick = burstPick(p, key, SLICES.length),
+      const pick = burstPick(key, shells),
         t = ctx.currentTime + Math.max(0, delay);
       // per-burst voice: filter (distance) -> gain -> panner -> shared bus
       const lp = ctx.createBiquadFilter(),
         g = ctx.createGain(),
         pn = ctx.createPanner();
       lp.type = 'lowpass';
-      lp.frequency.value = burstCutoff(p, dist);
+      lp.frequency.value = burstCutoff(dist);
       lp.Q.value = 0.4;
       g.gain.value = gain;
       pn.panningModel = 'HRTF';
@@ -189,93 +145,20 @@ export function createFireworkPlayer(
       pn.connect(input);
       const v: Voice = { end: t, g, lp, pn, x: wx, z: wz, gainNow: gain, srcs: [] };
       voices.push(v);
-      if (p.source === 'slice') {
-        if (!recording) {
-          v.end = 0;
-          reap();
-          return;
-        }
+      const play = (buf: AudioBuffer, at: number, rate: number, level: number): void => {
         const s = ctx.createBufferSource(),
           sg = ctx.createGain();
-        s.buffer = recording;
-        s.playbackRate.value = pick.rate;
+        s.buffer = buf;
+        s.playbackRate.value = rate;
+        sg.gain.value = level;
         s.connect(sg);
         sg.connect(lp);
-        sg.gain.setValueAtTime(0, t);
-        sg.gain.linearRampToValueAtTime(1, t + 0.05);
-        sg.gain.setValueAtTime(1, t + SLICE_LEN - 0.6);
-        sg.gain.linearRampToValueAtTime(0, t + SLICE_LEN);
-        s.start(t, SLICES[pick.variant]!, SLICE_LEN + 0.2);
+        s.start(at);
         v.srcs.push(s);
-        v.end = t + SLICE_LEN + 0.3;
-      } else {
-        // boom: a low thump that drops in pitch + a low-passed noise body
-        const o = ctx.createOscillator(),
-          og = ctx.createGain(),
-          n = ctx.createBufferSource(),
-          nf = ctx.createBiquadFilter(),
-          ng = ctx.createGain();
-        o.frequency.setValueAtTime(p.thumpHz * pick.rate * 1.6, t);
-        o.frequency.exponentialRampToValueAtTime(p.thumpHz * pick.rate * 0.7, t + 0.5);
-        o.connect(og);
-        og.connect(lp);
-        env(og, t, p.thump, 0.012, p.tau * 0.8);
-        n.buffer = noise;
-        n.playbackRate.value = pick.rate;
-        nf.type = 'lowpass';
-        nf.frequency.value = p.noiseHz * pick.rate;
-        n.connect(nf);
-        nf.connect(ng);
-        ng.connect(lp);
-        env(ng, t, 0.8, 0.006, p.tau);
-        o.start(t);
-        n.start(t, Math.random() * 2);
-        o.stop(t + p.tau * 8);
-        n.stop(t + p.tau * 8);
-        v.srcs.push(o, n);
-        v.end = t + p.tau * 8;
-        if (pick.crackle) {
-          const c = ctx.createBufferSource(),
-            cg = ctx.createGain(),
-            ch = ctx.createBiquadFilter();
-          c.buffer = crackles[(key >>> 4) % crackles.length]!;
-          c.playbackRate.value = pick.rate;
-          ch.type = 'highpass';
-          ch.frequency.value = 900;
-          c.connect(ch);
-          ch.connect(cg);
-          cg.connect(lp);
-          cg.gain.setValueAtTime(0, t);
-          cg.gain.linearRampToValueAtTime(0.55, t + 0.5);
-          cg.gain.linearRampToValueAtTime(0, t + p.crackleLen);
-          c.start(t + 0.25);
-          c.stop(t + 0.25 + p.crackleLen);
-          v.srcs.push(c);
-          v.end = Math.max(v.end, t + 0.25 + p.crackleLen);
-        }
-        // whistle: rises up to the burst; skipped when the burst is so close there is no room to ramp (never starts before now)
-        const t0 = Math.max(ctx.currentTime, t - 1.8);
-        if (p.whistle > 0 && t - t0 > 0.3) {
-          const w = ctx.createOscillator(),
-            wb = ctx.createBiquadFilter(),
-            wg = ctx.createGain();
-          w.type = 'sawtooth';
-          w.frequency.setValueAtTime(700, t0);
-          w.frequency.exponentialRampToValueAtTime(2400, t);
-          wb.type = 'bandpass';
-          wb.frequency.value = 1800;
-          wb.Q.value = 3;
-          w.connect(wb);
-          wb.connect(wg);
-          wg.connect(lp);
-          wg.gain.setValueAtTime(0, t0);
-          wg.gain.linearRampToValueAtTime(p.whistle, t - 0.1);
-          wg.gain.linearRampToValueAtTime(0, t);
-          w.start(t0);
-          w.stop(t);
-          v.srcs.push(w);
-        }
-      }
+        v.end = Math.max(v.end, at + buf.duration / rate + 0.1);
+      };
+      for (let i = 0; i < pick.n; i++) play(shellBuf, t + shells[i]!.dt, shells[i]!.rate, shells[i]!.gain);
+      if (pick.crackle) play(crackleBuf, t + pick.crackleAt, pick.crackleRate, MIX.crackleLevel);
     },
     dispose() {
       for (const v of voices) kill(v);

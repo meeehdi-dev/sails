@@ -5,7 +5,16 @@ import { cityOf } from '../world/city.ts';
 import { decorate } from '../world/decor.ts';
 import { islandsInCell } from '../world/gen.ts';
 import { ROCKET_S, burstsBetween, festiveLayout, newBurst, type Burst, type Layout } from '../world/festivelayout.ts';
-import { FIREWORK_RANGE, PROFILES, burstCutoff, burstDelay, burstGain, burstPick } from './fireworkmix.ts';
+import {
+  FIREWORK_RANGE,
+  MAX_SHELLS,
+  MIX,
+  burstCutoff,
+  burstDelay,
+  burstGain,
+  burstPick,
+  newShell,
+} from './fireworkmix.ts';
 
 function townLayout(): { lay: Layout; x: number; z: number } {
   for (let c = -30; c < 30; c++)
@@ -55,12 +64,41 @@ test('burst schedule matches the shader: rocket bursts ROCKET_S into its loop', 
 });
 
 test('burst sound: delay, falloff and filtering follow distance', () => {
-  const p = PROFILES.E;
   assert.ok(Math.abs(burstDelay(343) - 1) < 1e-9);
-  assert.ok(burstGain(p, 300) > burstGain(p, 800) && burstGain(p, 800) > burstGain(p, 1400));
-  assert.equal(burstGain(p, FIREWORK_RANGE), 0);
-  assert.ok(burstCutoff(p, 300) > burstCutoff(p, 1400));
-  assert.ok(burstCutoff(p, 1e6) >= 350);
-  const k = burstPick(p, 123456789, 6);
-  assert.ok(k.variant >= 0 && k.variant < 6 && k.rate >= 0.92 && k.rate <= 1.08);
+  assert.ok(burstGain(300) > burstGain(800) && burstGain(800) > burstGain(1400));
+  assert.equal(burstGain(FIREWORK_RANGE), 0);
+  assert.ok(burstCutoff(300) > burstCutoff(1400));
+  assert.ok(burstCutoff(1e6) >= 350);
+});
+
+test('burst cluster: deterministic, bounded, crackle chance as configured', () => {
+  const a = Array.from({ length: MAX_SHELLS }, newShell),
+    b = Array.from({ length: MAX_SHELLS }, newShell);
+  let multi = 0,
+    crackles = 0;
+  const N = 4000;
+  for (let key = 1; key <= N; key++) {
+    const k = Math.imul(key, 2654435761) >>> 0,
+      pa = burstPick(k, a),
+      pb = burstPick(k, b);
+    assert.deepEqual(pa, pb);
+    assert.deepEqual(a.slice(0, pa.n), b.slice(0, pb.n));
+    assert.ok(pa.n >= 1 && pa.n <= MAX_SHELLS);
+    assert.equal(a[0]!.dt, 0);
+    for (let i = 0; i < pa.n; i++) {
+      const s = a[i]!;
+      assert.ok(s.rate >= MIX.rateMin && s.rate <= MIX.rateMax && s.gain > 0 && s.gain <= 1);
+      if (i > 0) assert.ok(s.dt > a[i - 1]!.dt - 1e-9 && s.dt <= MIX.spanMax + 1e-9);
+    }
+    if (pa.n > 1) {
+      multi++;
+      assert.ok(a[pa.n - 1]!.dt >= MIX.spanMin - 1e-9);
+    }
+    if (pa.crackle) {
+      crackles++;
+      assert.ok(pa.crackleAt > a[pa.n - 1]!.dt);
+    }
+  }
+  assert.ok(Math.abs(multi / N - (1 - MIX.singleChance)) < 0.04);
+  assert.ok(Math.abs(crackles / N - MIX.crackleChance) < 0.04);
 });

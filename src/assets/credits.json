@@ -409,19 +409,6 @@
   },
   {
     "kind": "sound",
-    "id": "fireworks/434225",
-    "category": "fireworks",
-    "title": "Distant Fireworks 1",
-    "author": "ted",
-    "license": "CC0 1.0",
-    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "sourceUrl": "https://freesound.org/people/ted/sounds/434225/",
-    "nc": false,
-    "modified": "trimmed, mono, loudness-normalized, converted to AAC (.m4a)",
-    "files": ["audio/sfx/fireworks.m4a"]
-  },
-  {
-    "kind": "sound",
     "id": "drip/154905",
     "category": "drip",
     "title": "Drip 5",
@@ -458,6 +445,19 @@
     "nc": false,
     "modified": "45 s mono crossfaded loop, loudness-normalized, converted to AAC (.m4a)",
     "files": ["audio/amb/birds-2.m4a"]
+  },
+  {
+    "kind": "sound",
+    "id": "fireworks/750682",
+    "category": "fireworks",
+    "title": "Firework Crackle",
+    "author": "LukaCafuka",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceUrl": "https://freesound.org/people/LukaCafuka/sounds/750682/",
+    "nc": false,
+    "modified": "trimmed, mono, loudness-normalized, converted to AAC (.m4a)",
+    "files": ["audio/sfx/firework-crackle.m4a"]
   },
   {
     "kind": "sound",
@@ -645,6 +645,19 @@
     "nc": false,
     "modified": "trimmed, mono, loudness-normalized, converted to AAC (.m4a)",
     "files": ["audio/sfx/seagull.m4a"]
+  },
+  {
+    "kind": "sound",
+    "id": "fireworks/394174",
+    "category": "fireworks",
+    "title": "Single Firework.wav",
+    "author": "morganpurkis",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceUrl": "https://freesound.org/people/morganpurkis/sounds/394174/",
+    "nc": false,
+    "modified": "trimmed, mono, loudness-normalized, converted to AAC (.m4a)",
+    "files": ["audio/sfx/firework-shell.m4a"]
   },
   {
     "kind": "sound",

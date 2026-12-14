@@ -9,7 +9,7 @@ import type { AudioEngine } from './engine.ts';
 import type { FestiveNear } from '../render/festive.ts';
 import { HUSH_RANGE, bonfireGain, chatterGain, cityMusicGain } from './mix.ts';
 import { createFireworkPlayer, type FireworkPlayer } from './fireworks.ts';
-import { FIREWORK_PROFILE, PROFILES, burstDelay, burstDistance } from './fireworkmix.ts';
+import { burstDelay, burstDistance } from './fireworkmix.ts';
 import { newBurst, type Burst } from '../world/festivelayout.ts';
 
 /** Bursts are handed to the player this many seconds before they flash (the 10 Hz tick needs a margin). */
@@ -139,9 +139,11 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
   const fwBursts: Burst[] = Array.from({ length: 32 }, newBurst);
   let fw: FireworkPlayer | null = null,
     fwLoading = false,
+    fwRetry = 0, // s until the next load attempt after a failure
+    fwBackoff = 5,
     fwEnd = -1, // schedule is consumed up to here (world s); -1 = not started
     fwSec = -1,
-    fwRec: AudioBuffer | null = null,
+    fwBufs: [AudioBuffer, AudioBuffer] | null = null, // shell, crackle
     fwSource: FireworkSchedule | null = null,
     fest: FestiveNear | null = null,
     shelf: BiquadFilterNode | null = null,
@@ -235,14 +237,18 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
     // ---- fireworks: one boom per visual burst (the shared schedule), arriving distance / 343 m/s after the flash
     if (fwSource && fwSec >= 0) {
       if (!fw) {
-        const profile = PROFILES[FIREWORK_PROFILE];
-        if (profile.source === 'synth' || fwRec) fw = createFireworkPlayer(ctx, gr.ambience, fwRec, FIREWORK_PROFILE);
-        else if (!fwLoading) {
+        if (fwBufs) fw = createFireworkPlayer(ctx, gr.ambience, fwBufs[0], fwBufs[1]);
+        else if (!fwLoading && (fwRetry -= dt) <= 0) {
           fwLoading = true;
-          audio
-            .loadBuffer(catalog.audio['fireworks']!.url)
-            .then((x) => void (fwRec = x))
-            .catch(() => {})
+          Promise.all([
+            audio.loadBuffer(catalog.audio['firework-shell']!.url),
+            audio.loadBuffer(catalog.audio['firework-crackle']!.url),
+          ])
+            .then((x) => void (fwBufs = x))
+            .catch(() => {
+              fwRetry = fwBackoff;
+              fwBackoff = Math.min(60, fwBackoff * 2);
+            })
             .finally(() => void (fwLoading = false));
         }
       }

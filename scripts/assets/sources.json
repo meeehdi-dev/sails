@@ -180,7 +180,8 @@
     "cork_pop/335358": { "name": "cork-pop", "kind": "oneshot" },
     "stamp/362624": { "name": "stamp", "kind": "oneshot" },
     "page_turn/442858": { "name": "page-turn", "kind": "oneshot" },
-    "fireworks/434225": { "name": "fireworks", "kind": "oneshot" },
+    "fireworks/394174": { "name": "firework-shell", "kind": "oneshot" },
+    "fireworks/750682": { "name": "firework-crackle", "kind": "oneshot" },
     "bonfire/563766": { "name": "bonfire", "kind": "spatial" }
   }
 }
