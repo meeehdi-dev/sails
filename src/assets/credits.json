@@ -752,6 +752,19 @@
   },
   {
     "kind": "sound",
+    "id": "collision/610008",
+    "category": "collision",
+    "title": "Wooden Log Hit 8",
+    "author": "deadrobotmusic",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceUrl": "https://freesound.org/people/deadrobotmusic/sounds/610008/",
+    "nc": false,
+    "modified": "trimmed, mono, loudness-normalized, converted to AAC (.m4a)",
+    "files": ["audio/sfx/thud.m4a"]
+  },
+  {
+    "kind": "sound",
     "id": "sail_flap/613857",
     "category": "sail_flap",
     "title": "Yacht Rigging.wav",
@@ -827,6 +840,19 @@
     "nc": false,
     "modified": "60 s stereo crossfaded loop, loudness-normalized, converted to AAC (.m4a)",
     "files": ["audio/amb/rain-glass.m4a"]
+  },
+  {
+    "kind": "sound",
+    "id": "collision/381617",
+    "category": "collision",
+    "title": "snd_ImpactSmallWood01.wav",
+    "author": "dorian.mastin",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceUrl": "https://freesound.org/people/dorian.mastin/sounds/381617/",
+    "nc": false,
+    "modified": "trimmed, mono, loudness-normalized, converted to AAC (.m4a)",
+    "files": ["audio/sfx/knock.m4a"]
   },
   {
     "kind": "sound",

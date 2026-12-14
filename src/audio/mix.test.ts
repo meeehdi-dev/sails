@@ -24,6 +24,10 @@ import {
   QUIET_EVERY,
   QUIET_LEN,
   type TriggerInput,
+  thudGain,
+  knockGain,
+  THUD_MAX_GAIN,
+  KNOCK_MAX_GAIN,
 } from './mix.ts';
 
 test('crossfade is equal power', () => {
@@ -258,4 +262,15 @@ test('sailNear: 1 beside the boat, 0 far away', () => {
   assert.equal(sailNear(0), 1);
   assert.equal(sailNear(50), 0);
   assert.ok(sailNear(7) > 0 && sailNear(7) < 1);
+});
+
+test('thud and knock gain: silent when soft, rising, capped', () => {
+  assert.equal(thudGain(0), 0);
+  assert.equal(thudGain(0.8), 0);
+  assert.equal(thudGain(NaN), 0);
+  assert.ok(thudGain(2) > 0 && thudGain(2) < thudGain(3));
+  assert.equal(thudGain(4), THUD_MAX_GAIN);
+  assert.equal(thudGain(20), THUD_MAX_GAIN);
+  assert.equal(knockGain(10), KNOCK_MAX_GAIN);
+  assert.ok(knockGain(2) < thudGain(2));
 });

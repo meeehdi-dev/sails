@@ -80,7 +80,7 @@ export function stepBoat(
   dt: number,
   height: HeightFn,
   islands?: readonly Circle[],
-): void {
+): number {
   const t = s.t;
   s.throttle = clamp(s.throttle + input.throttle * 0.5 * dt, REVERSE, 1);
   s.steer += (input.steer + 0.04 * Math.sin(t * 0.2) - s.steer) * (1 - Math.exp(-dt * 3));
@@ -101,7 +101,8 @@ export function stepBoat(
   s.yaw += s.yawRate * dt;
   s.x -= Math.sin(s.yaw) * s.speed * dt;
   s.z -= Math.cos(s.yaw) * s.speed * dt;
-  if (islands) for (let i = 0; i < islands.length; i++) collide(s, islands[i]!, dt);
+  let impact = 0;
+  if (islands) for (let i = 0; i < islands.length; i++) impact = Math.max(impact, collide(s, islands[i]!, dt));
 
   // Sail trims to the wind and billows with lateral wind.
   s.sailPhi += (clamp(Math.atan2(lx, lz) * 0.6, -1.1, 1.1) * k - s.sailPhi) * (1 - Math.exp(-dt * 1.2));
@@ -128,15 +129,16 @@ export function stepBoat(
   s.roll += s.rollV * dt;
   s.t += dt;
   s.worldSec += dt;
+  return impact; // m/s into the shore this step (0 when clear)
 }
 
 /** Push the hull out of a circle and drop the inward velocity, so the boat slides along the shore. */
-function collide(s: BoatState, c: Circle, dt: number): void {
+function collide(s: BoatState, c: Circle, dt: number): number {
   const dx = s.x - c.x,
     dz = s.z - c.z,
     min = c.r + HULL_R,
     d2 = dx * dx + dz * dz;
-  if (d2 >= min * min) return;
+  if (d2 >= min * min) return 0;
   const d = Math.sqrt(d2),
     nx = d > 1e-6 ? dx / d : 1,
     nz = d > 1e-6 ? dz / d : 0;
@@ -145,7 +147,8 @@ function collide(s: BoatState, c: Circle, dt: number): void {
   const fx = -Math.sin(s.yaw),
     fz = -Math.cos(s.yaw),
     into = fx * nx + fz * nz; // heading . outward normal
-  if (into >= 0) return;
+  if (into >= 0) return 0;
+  const impact = Math.max(0, -into * s.speed); // inward speed before the bleed
   // Slide: turn the heading toward the shore tangent and bleed speed in proportion to how head-on the hit is.
   const sgn = fx * -nz + fz * nx >= 0 ? 1 : -1,
     tx = -nz * sgn,
@@ -153,4 +156,5 @@ function collide(s: BoatState, c: Circle, dt: number): void {
   const diff = Math.atan2(-tx, -tz) - s.yaw;
   s.yaw += Math.atan2(Math.sin(diff), Math.cos(diff)) * Math.min(1, 4 * dt);
   s.speed *= 1 + into * 0.9 * dt;
+  return impact;
 }

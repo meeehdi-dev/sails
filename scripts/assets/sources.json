@@ -182,6 +182,8 @@
     "page_turn/442858": { "name": "page-turn", "kind": "oneshot" },
     "fireworks/394174": { "name": "firework-shell", "kind": "oneshot" },
     "fireworks/750682": { "name": "firework-crackle", "kind": "oneshot" },
+    "collision/610008": { "name": "thud", "kind": "oneshot" },
+    "collision/381617": { "name": "knock", "kind": "oneshot" },
     "bonfire/563766": { "name": "bonfire", "kind": "spatial" }
   }
 }

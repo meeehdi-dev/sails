@@ -303,3 +303,14 @@ export const thunderDelay = (az: number): number => 4 + 7 * (0.5 + 0.5 * Math.si
 
 /** 1 with the camera next to the boat (the sail), smoothly 0 from 12 m away. */
 export const sailNear = (dist: number): number => 1 - smooth(3, 12, dist);
+
+// --- collisions ----------------------------------------------------------------------------------------
+/** Impact speed (m/s) where a bump starts to sound .. where it is loudest. */
+export const BUMP_MIN = 0.8,
+  BUMP_MAX = 4,
+  THUD_MAX_GAIN = 2.5, // the thud recording sits ~10 dB under the one-shot target
+  KNOCK_MAX_GAIN = 1.5;
+/** Land/dock thud gain by impact speed: 0 below BUMP_MIN, smoothly up to THUD_MAX_GAIN at BUMP_MAX. */
+export const thudGain = (v: number): number => THUD_MAX_GAIN * smooth(BUMP_MIN, BUMP_MAX, v);
+/** Boat-to-boat knock gain by closing speed (same curve, a lower peak). */
+export const knockGain = (v: number): number => KNOCK_MAX_GAIN * smooth(BUMP_MIN, BUMP_MAX, v);

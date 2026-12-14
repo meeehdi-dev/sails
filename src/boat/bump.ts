@@ -14,9 +14,9 @@ export const HULL_HALF = 1.1,
 const PUSH = 8, // 1/s: share of the overlap removed per second
   DRAG = 1.5; // 1/s: speed lost per second while pressing in, scaled by how head-on it is
 
-/** One fixed step: push `s` out of every hull in `others` (first `n` entries). Returns true when anything touched. */
-export function bumpBoats(s: BoatState, others: readonly Hull[], n: number, dt: number): boolean {
-  let hit = false;
+/** One fixed step: push `s` out of every hull in `others` (first `n` entries). Returns the largest inward closing speed (m/s, 0 when nothing touched or not closing). */
+export function bumpBoats(s: BoatState, others: readonly Hull[], n: number, dt: number): number {
+  let impact = 0;
   const min = HULL_R + OTHER_R,
     k = Math.min(1, PUSH * dt);
   for (let i = 0; i < n; i++) {
@@ -33,7 +33,6 @@ export function bumpBoats(s: BoatState, others: readonly Hull[], n: number, dt: 
       dz = s.z - (o.z - az + ez * t),
       d2 = dx * dx + dz * dz;
     if (d2 >= min * min) continue;
-    hit = true;
     const d = Math.sqrt(d2),
       // dead centre: shove sideways of the other boat so the result is still deterministic
       nx = d > 1e-6 ? dx / d : Math.cos(o.yaw),
@@ -41,7 +40,10 @@ export function bumpBoats(s: BoatState, others: readonly Hull[], n: number, dt: 
     s.x += nx * (min - d) * k;
     s.z += nz * (min - d) * k;
     const into = -Math.sin(s.yaw) * nx * Math.sign(s.speed) + -Math.cos(s.yaw) * nz * Math.sign(s.speed); // heading . normal, in the travel direction
-    if (into < 0) s.speed *= 1 + into * DRAG * dt;
+    if (into < 0) {
+      impact = Math.max(impact, -into * Math.abs(s.speed));
+      s.speed *= 1 + into * DRAG * dt;
+    }
   }
-  return hit;
+  return impact;
 }

@@ -7,6 +7,7 @@ import { createWeatherAudio } from './audio/weather.ts';
 import { createAudio } from './audio/engine.ts';
 import { createMusicDirector, type MusicCommand, type MusicTrack } from './audio/music.ts';
 import { makeAudioState } from './audio/state.ts';
+import { knockGain, thudGain } from './audio/mix.ts';
 import { createBoat as createBoatModel } from './boat/model.ts';
 import { createDropDetector } from './boat/drop.ts';
 import { MAX_SPEED, createBoat, stepBoat } from './boat/physics.ts';
@@ -299,6 +300,28 @@ function startMusic(): void {
   musicNext = 1;
   runMusic(music.start(musicT, clock.hour));
 }
+let thudBuf: AudioBuffer | null = null,
+  knockBuf: AudioBuffer | null = null;
+let bumpLoading = false;
+const loadBumpSounds = (): void => {
+  if (bumpLoading || (thudBuf && knockBuf)) return;
+  bumpLoading = true;
+  const load = (name: string, set: (b: AudioBuffer) => void): Promise<void> =>
+    audio
+      .loadBuffer(catalog.audio[name]!.url)
+      .then(set)
+      .catch(() => {});
+  void Promise.all([
+    thudBuf ? null : load('thud', (b) => void (thudBuf = b)),
+    knockBuf ? null : load('knock', (b) => void (knockBuf = b)),
+  ]).finally(() => void (bumpLoading = false));
+};
+// Collision sounds: only on contact onset, and not again within BUMP_GAP s.
+const BUMP_GAP = 0.5;
+let landHit = false,
+  boatHit = false,
+  landAt = -1,
+  boatAt = -1;
 const unlock = (): void => {
   void audio
     .unlock()
@@ -306,6 +329,7 @@ const unlock = (): void => {
       ambience.start();
       weatherAudio.start();
       startMusic();
+      loadBumpSounds();
       if (audio.graph()?.ctx.state === 'running') removeGestures();
     })
     .catch(() => {});
@@ -893,10 +917,14 @@ function frame(now: number): void {
   const hx = boat.x,
     hz = boat.z,
     hy = boat.yaw;
+  let landV = 0,
+    boatV = 0,
+    steps = 0;
   for (let i = 0; i < MAX_STEPS && acc >= STEP; i++, acc -= STEP) {
-    stepBoat(boat, ctl, STEP, waveHeight, islands.circles);
+    steps++;
+    landV = Math.max(landV, stepBoat(boat, ctl, STEP, waveHeight, islands.circles));
     // soft bump with other players' boats; also mid-glide, so docking never sails through one (a parked boat can't be touched: stepMoor releases first)
-    bumpBoats(boat, remotes.hulls, remotes.hullCount, STEP);
+    boatV = Math.max(boatV, bumpBoats(boat, remotes.hulls, remotes.hullCount, STEP));
     stepMoor(
       moor,
       boat,
@@ -908,6 +936,24 @@ function frame(now: number): void {
       remotes.hulls,
       remotes.hullCount,
     ); // glide into / hold a docked berth
+  }
+  if (steps > 0) {
+    if (playing && landV > 0 && !landHit && thudBuf && T - landAt >= BUMP_GAP) {
+      const gain = thudGain(landV);
+      if (gain > 0) {
+        landAt = T;
+        audio.playOneShot(thudBuf, { gain, rate: 0.95 + Math.random() * 0.1 });
+      }
+    }
+    if (playing && boatV > 0 && !boatHit && knockBuf && T - boatAt >= BUMP_GAP) {
+      const gain = knockGain(boatV);
+      if (gain > 0) {
+        boatAt = T;
+        audio.playOneShot(knockBuf, { gain, rate: 0.95 + Math.random() * 0.1 });
+      }
+    }
+    landHit = landV > 0;
+    boatHit = boatV > 0;
   }
   if (title) {
     boat.x = hx;

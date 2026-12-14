@@ -123,3 +123,18 @@ test('calm: cruises at 7.5 m/s with the sail centred and slack', () => {
     windWeather.cap = 1;
   }
 });
+
+test('island impact speed: head-on ≈ speed, grazing is much less, no contact is 0', () => {
+  const isl = [{ x: 0, z: 0, r: 10 }];
+  const run = (x: number, z: number, yaw: number): number => {
+    const b = createBoat(x, z, yaw);
+    b.throttle = 0.5;
+    b.speed = 5;
+    return stepBoat(b, { throttle: 0, steer: 0 }, 1 / 60, () => 0, isl);
+  };
+  const head = run(0, 10 + HULL_R + 0.02, 0); // heading -z straight at the shore
+  assert.ok(head > 4.5 && head < 5.5, `head-on ${head}`);
+  const graze = run(10 + HULL_R - 0.01, 0, 0.17); // in contact, heading -z angled slightly inward
+  assert.ok(graze > 0 && graze < head * 0.2, `graze ${graze}`);
+  assert.equal(run(0, 100, 0), 0);
+});
