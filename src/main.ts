@@ -850,7 +850,6 @@ function festivalTick(dt: number): void {
     },
   );
 }
-let heldThrottle: number | null = null;
 let last = performance.now(),
   acc = 0,
   T = 0;
@@ -892,14 +891,7 @@ function frame(now: number): void {
 
   // input → fixed-step sim (world coordinates)
   input.poll();
-  // paused: throttle idles so the boat coasts to a stop; the set throttle comes back on resume. title: bobs in place
-  if (live && !playing) {
-    heldThrottle ??= boat.throttle;
-    boat.throttle = 0;
-  } else if (heldThrottle !== null) {
-    boat.throttle = heldThrottle;
-    heldThrottle = null;
-  }
+  // paused: the boat keeps sailing at its set throttle (controls idle, so it holds course). title: bobs in place
   acc += dt;
   const ctl = playing ? input : IDLE;
   const hx = boat.x,
@@ -993,7 +985,8 @@ function frame(now: number): void {
   }
 
   chartingT += dt;
-  if (live && playing && chartingT >= CHARTING_DT) {
+  // also while paused: the boat sails on and still charts what it passes
+  if (live && chartingT >= CHARTING_DT) {
     chartingT = 0;
     for (const c of charting.update(
       boat.x,
