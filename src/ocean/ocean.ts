@@ -37,6 +37,7 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
   const oceanC = new Vector2(),
     boatC = new Vector2();
   const uUnder = { value: 1 };
+  const uSSRq = { value: new Vector2(20, 1.2) }; // reflection ray steps, step growth (same reach ~60 m)
   const uCalmN = { value: 0 };
   let segments = SEGMENTS,
     step = SIZE / segments;
@@ -57,6 +58,7 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
         tDepth: { value: underRT.depthTexture },
         uNF: { value: new Vector2(NEAR, FAR) },
         uUnder,
+        uSSRq,
       },
       vertexShader: WATER_V,
       fragmentShader: WATER_F,
@@ -84,6 +86,7 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
     wake,
     setQuality(q) {
       uUnder.value = q === 'low' ? 0 : 1;
+      uSSRq.value.set(q === 'high' ? 20 : 10, q === 'high' ? 1.2 : 1.55);
       const n = q === 'low' ? SEGMENTS / 2 : SEGMENTS;
       if (n === segments) return;
       mesh.geometry.dispose();

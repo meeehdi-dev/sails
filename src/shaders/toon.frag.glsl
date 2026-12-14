@@ -22,7 +22,7 @@ void main(){
 #endif
   vec3 col=base*lit+uEmissive;
   // wet sheen: upward faces (decks, sand) above the sea darken a little and mirror the sky in toon bands, plus a sun/moon glint band.
-  // y < 40 covers the islands (~28 m) and keeps it off the clouds (60+ m) (same material).
+  // y < 40 covers the islands (~28 m); the clouds have their own material now (cloud.frag.glsl, y >= 40), so this is only a safety margin.
   if(uWet>0.01 && n.y>0.7 && vW.y>0.05 && vW.y<40.0){
     vec3 V=normalize(cameraPosition-vW), R=reflect(-V,n);
     float fr=pow(1.0-max(dot(n,V),0.0),3.0), k=uWet*smoothstep(0.7,0.9,n.y);

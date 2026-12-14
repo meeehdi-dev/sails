@@ -11,8 +11,8 @@ import {
   type Scene,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { flat, toonMat } from '../render/toon.ts';
-import { SKY_F, SKY_V } from '../shaders/index.ts';
+import { flat } from '../render/toon.ts';
+import { CLOUD_F, SKY_F, SKY_V, TOON_V } from '../shaders/index.ts';
 import { G } from '../uniforms.ts';
 import { hash3, noise3 } from '../world/rng.ts';
 import { type Wind } from '../world/wind.ts';
@@ -41,7 +41,7 @@ function grey(v: Vec3, g: number, k: number): void {
 }
 
 const CLOUD_TILE = 2000,
-  CLOUD_COUNT = 40;
+  CLOUD_COUNT = 84;
 /** Cloud drift speed (m/s) at full wind strength. */
 const CLOUD_SPEED = 3.5;
 const wrap = (v: number, n: number): number => ((v % n) + n) % n;
@@ -108,17 +108,34 @@ export function createSky(scene: Scene): Sky {
   scene.add(sunLight, moonLight);
 
   // Clouds live in world space on a CLOUD_TILE square that wraps around the boat, drifting with the wind.
-  const cloudMat = toonMat(0xffffff, { fogMul: 0.3 });
+  const cloudMat = new ShaderMaterial({
+    uniforms: { ...G, uGrey: { value: 0 } },
+    vertexShader: TOON_V, // plain world position + normal; the toon vertex shader is all the clouds need
+    fragmentShader: CLOUD_F,
+  });
   const clouds = new Group();
   scene.add(clouds);
-  const shapes = Array.from({ length: 12 }, (_, i) => cloudGeometry(i));
-  const cloudBase: { x: number; z: number; s: number }[] = [];
+  const shapes = Array.from({ length: 18 }, (_, i) => cloudGeometry(i));
+  const cloudBase: { x: number; z: number; s: number; sy: number }[] = [];
   for (let i = 0; i < CLOUD_COUNT; i++) {
-    const s = 0.8 + rand(i, 101) * 0.9,
-      m = new Mesh(shapes[i % shapes.length], cloudMat);
-    m.position.y = 60 + rand(i, 102) * 50;
+    // Mix: ~60% regular cumulus, ~20% high, wide, flat layers, ~20% small low puffs (all above the toon wet-sheen cutoff of y 40).
+    const kind = i % 5,
+      m = new Mesh(shapes[(i * 7) % shapes.length], cloudMat);
+    let s = 0.8 + rand(i, 101) * 0.9,
+      sy = s,
+      y = 60 + rand(i, 102) * 50;
+    if (kind === 3) {
+      s = 1.6 + rand(i, 101) * 0.9;
+      sy = s * 0.3;
+      y = 125 + rand(i, 102) * 40;
+    } else if (kind === 4) {
+      s = 0.45 + rand(i, 101) * 0.35;
+      sy = s;
+      y = 46 + rand(i, 102) * 16;
+    }
+    m.position.y = y;
     m.rotation.y = rand(i, 103) * Math.PI;
-    cloudBase.push({ x: rand(i, 104) * CLOUD_TILE, z: rand(i, 105) * CLOUD_TILE, s });
+    cloudBase.push({ x: rand(i, 104) * CLOUD_TILE, z: rand(i, 105) * CLOUD_TILE, s, sy });
     clouds.add(m);
   }
 
@@ -144,7 +161,7 @@ export function createSky(scene: Scene): Sky {
           edge = 1 - smoothstep(Math.max(Math.abs(dx), Math.abs(dz)), h * 0.75, h); // shrink to 0 at the wrap seam
         m.position.x = boatX - ox + dx;
         m.position.z = boatZ - oz + dz;
-        m.scale.setScalar(b.s * edge);
+        m.scale.set(b.s * edge, b.sy * edge, b.s * edge);
         m.visible = edge > 0;
       }
     },
@@ -172,6 +189,8 @@ export function createSky(scene: Scene): Sky {
         skyParams.fogDens * (1 + 0.6 * weather.mist + 0.25 * precip + 0.15 * weather.fog),
         Math.max(skyParams.fogDens, FOG_MAX),
       );
+      cloudMat.uniforms['uGrey']!.value = weather.grey;
+      G.uGodWeather.value = (1 - weather.grey) * (1 + 0.5 * weather.mist);
       G.uSparkle.value = skyParams.sparkle * (1 - weather.grey);
       G.uMoonPhase.value = moonPhase;
       G.uSunDir.value.set(env.sunDir[0], env.sunDir[1], env.sunDir[2]);

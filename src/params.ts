@@ -10,6 +10,8 @@ import { parseSeed } from './world/rng.ts';
 /** Every field is null when the URL doesn't give it. */
 export interface Params {
   debug: boolean;
+  /** ?post=0: the whole post stack and godrays off (before/after screenshots). */
+  post: boolean;
   /** ?debug&announce=<n>: n demo announcements at once (screenshots). */
   announce: number;
   /** Skip the title screen and start sailing (dev / screenshots). */
@@ -85,6 +87,7 @@ export function parseParams(search: string): Params {
   };
   return {
     debug: q.has('debug'),
+    post: q.get('post') !== '0',
     announce: q.has('debug') ? Math.max(0, Math.floor(num('announce') ?? 0)) : 0,
     autostart: q.has('autostart'),
     hour: num('hour'),

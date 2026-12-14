@@ -29,6 +29,8 @@ export interface SharedUniforms {
   uCrest: U<number>;
   uFacets: U<number>;
   uRefr: U<number>;
+  /** 0..2 screen-space water reflections (0 = off; renderer sets it, 0 on low quality / in the cabin). */
+  uSSR: U<number>;
   /** 0..1 precipitation (rain + half drizzle): streaks, water ripples. */
   uRain: U<number>;
   /** 0..1 wet surfaces (deck sheen). */
@@ -38,6 +40,8 @@ export interface SharedUniforms {
   uFlashAz: U<number>;
   /** 0..1 aurora strength (sky.frag). */
   uAurora: U<number>;
+  /** 0..1.5 weather scale of the godrays (grey kills them, mist boosts). */
+  uGodWeather: U<number>;
   /** Directional shadow (see render/renderer.ts): depth map of the casters seen from the shadow light. */
   uShadowMap: U<Texture | null>;
   /** local (world) -> shadow clip space. */
@@ -84,11 +88,13 @@ export const G: SharedUniforms = {
   uCrest: { value: 1 },
   uFacets: { value: 0.6 },
   uRefr: { value: 0.5 },
+  uSSR: { value: 0 },
   uRain: { value: 0 },
   uWet: { value: 0 },
   uFlash: { value: 0 },
   uFlashAz: { value: 0 },
   uAurora: { value: 0 },
+  uGodWeather: { value: 1 },
   uShadowMap: { value: null },
   uShadowMatrix: { value: new Matrix4() },
   uShadowDir: { value: new Vector3(0, 1, 0) },

@@ -189,7 +189,11 @@ worldClock(Date.now() + clockOffsetMs, world);
 const weather = makeWeather();
 const CLEAR = makeWeather(); // ?debug&aurora ignores the weather
 const clock = { hour: world.hour, moon: world.moon, auto: true };
-const ui = createDebugUI(params.debug, clock, input, r);
+if (!params.post) {
+  r.godrays = 0;
+  r.fx = { haze: 0, bloom: 0, grade: 0, vignette: 0, grain: 0, flare: 0, reflect: 0 };
+}
+const ui = createDebugUI(params.debug, clock, input, r, params);
 const audio = createAudio();
 const audioState = makeAudioState();
 const cityAudio = createCityAudio(audio);

@@ -1,5 +1,5 @@
 uniform vec4 uWake[32]; uniform vec2 uOceanC,uBoatC,uRes,uNF,uNoiseOff; uniform sampler2D tUnder,tDepth;  // uNoiseOff: origin mod 16384 (see noise.glsl)
-uniform float uUnder; uniform float uTransp,uScatter,uSparkle,uCrest,uFacets,uRefr;
+uniform mat4 projectionMatrix; uniform vec2 uSSRq; uniform float uSSR; uniform float uUnder; uniform float uTransp,uScatter,uSparkle,uCrest,uFacets,uRefr;
 varying vec3 vW; varying vec2 vB; varying float vH; varying float vJ; varying vec3 vNs; varying float vCalm;
 const vec3 DEEP=vec3(0.05,0.24,0.42), SHAL=vec3(0.16,0.62,0.68), CLEAR=vec3(0.42,0.88,0.80), FOAM=vec3(0.95,0.98,1.0), TEAL=vec3(0.55,0.92,0.88);
 float eyeZ(float d){ float z=d*2.0-1.0; return 2.0*uNF.x*uNF.y/((uNF.y+uNF.x)-z*(uNF.y-uNF.x)); }
@@ -75,6 +75,44 @@ void main(){
   vec3 skyc=mix(uFogColor,uZenith,step(0.12,ry)*0.5+step(0.45,ry)*0.5);
   float fr=pow(1.0-max(dot(N,V),0.0),3.0);
   col=mix(col,skyc*0.9,(step(0.1,fr)+step(0.28,fr)+step(0.55,fr))/3.0*0.55);
+  // ---- screen-space reflection of the scene (boat, islands, clouds...) over the sky tint; a miss keeps the tint ----
+  float ssrW=(step(0.03,fr)+step(0.12,fr)+step(0.3,fr))/3.0*0.8*min(uSSR,1.5);
+  if(uSSR>0.0 && uUnder>0.5 && ssrW>0.0){
+    vec3 Nr=normalize(mix(vec3(0.0,1.0,0.0),N,0.5)+vec3(pn.x,0.0,pn.y)*0.18);     // flattened normal + ripple wobble: a coherent mirror
+    vec3 Rv=normalize(mat3(viewMatrix)*reflect(-V,Nr)), p0=(viewMatrix*vec4(vW,1.0)).xyz;
+    if(Rv.z<-0.02){
+      const float MAXD=60.0;
+      float jit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
+      float t=0.4*(0.6+0.8*jit), tp=0.0, st=0.4, hitT=-1.0;
+      vec2 huv=vec2(0.0); float hd=0.0;
+      for(int i=0;i<24;i++){
+        if(float(i)>=uSSRq.x) break;
+        vec3 p=p0+Rv*t; if(p.z>-uNF.x) break;
+        vec4 cl=projectionMatrix*vec4(p,1.0); vec2 u2=cl.xy/cl.w*0.5+0.5;
+        if(u2.x<0.0||u2.x>1.0||u2.y<0.0||u2.y>1.0) break;
+        float diff=-p.z-eyeZ(texture2D(tDepth,u2).r);
+        if(diff>0.0&&diff<max(0.5,0.08*-p.z)){
+          float lo=tp, hi=t;                                                       // binary refinement between the last miss and this hit
+          for(int k=0;k<4;k++){
+            float mid=0.5*(lo+hi); vec3 pm=p0+Rv*mid; vec4 cm=projectionMatrix*vec4(pm,1.0); vec2 um=cm.xy/cm.w*0.5+0.5;
+            if(-pm.z-eyeZ(texture2D(tDepth,um).r)>0.0) hi=mid; else lo=mid;
+          }
+          vec3 ph=p0+Rv*hi; vec4 ch=projectionMatrix*vec4(ph,1.0); huv=ch.xy/ch.w*0.5+0.5;
+          hd=-ph.z-eyeZ(texture2D(tDepth,huv).r); hitT=hi; break;
+        }
+        tp=t; st*=uSSRq.y; t+=st;
+        if(t>MAXD) break;
+      }
+      if(hitT>0.0){
+        float conf=smoothstep(0.0,0.08,min(min(huv.x,1.0-huv.x),min(huv.y,1.0-huv.y)))     // screen edge
+                  *(1.0-smoothstep(0.45,1.0,hitT/MAXD))                                    // ray length
+                  *(1.0-smoothstep(0.4,1.0,abs(hd)/max(0.5,0.08*hitT)));                   // hit confidence
+        conf=(step(0.15,conf)+step(0.5,conf)+step(0.8,conf))/3.0;                          // cel bands
+        vec3 hc=texture2D(tUnder,huv).rgb*mix(vec3(1.0),alb*1.6,0.2);
+        col=mix(col,hc,conf*ssrW);
+      }
+    }
+  }
 
   col*=1.0-0.25*(1.0-shW);                                                       // shadowed water reads as a darker patch
 

@@ -1,7 +1,8 @@
 // Minimal DOM panel, only built with ?debug (the control hints belong to the shell).
 import { waveParams } from '../ocean/waves.ts';
 import { skyParams } from '../sky/sky.ts';
-import { type Weather } from '../sky/weather.ts';
+import { WEATHER_STATES, type Weather, type WeatherState } from '../sky/weather.ts';
+import type { PostFx } from '../render/renderer.ts';
 import { G } from '../uniforms.ts';
 
 export interface DebugState {
@@ -25,7 +26,9 @@ export function createDebugUI(
   enabled: boolean,
   state: DebugState,
   lamp: { lampOn: boolean },
-  shadow: { shadows: boolean },
+  shadow: { shadows: boolean; godrays: number; fx: PostFx },
+  /** The ?weather override (null = the seeded schedule); main reads it every frame, so changing it switches live (no fade). */
+  forced: { weather: WeatherState | null },
 ): DebugUI {
   const style = document.createElement('style');
   style.textContent = CSS;
@@ -111,6 +114,55 @@ export function createDebugUI(
   check('Shadows', shadow.shadows, (v) => {
     shadow.shadows = v;
   });
+  slider('Godrays', 0, 2, 0.05, 1, (v) => {
+    shadow.godrays = v;
+  });
+  const fxSep = document.createElement('div');
+  fxSep.className = 'row';
+  fxSep.textContent = '— Post —';
+  ui.appendChild(fxSep);
+  const fxNames: Record<keyof PostFx, string> = {
+    haze: 'Haze',
+    bloom: 'Bloom',
+    grade: 'Grade',
+    vignette: 'Vignette',
+    grain: 'Grain',
+    flare: 'Lens flare',
+    reflect: 'Reflections',
+  };
+  for (const k of Object.keys(fxNames) as (keyof PostFx)[])
+    slider(fxNames[k], 0, 2, 0.05, shadow.fx[k], (v) => {
+      shadow.fx[k] = v;
+    });
+  const wxRow = document.createElement('div');
+  wxRow.className = 'row';
+  wxRow.style.flexWrap = 'wrap';
+  const wxBtns = new Map<WeatherState | null, HTMLButtonElement>();
+  for (const st of [null, ...WEATHER_STATES]) {
+    const b = document.createElement('button');
+    b.textContent = st ?? 'auto';
+    b.addEventListener('click', () => {
+      forced.weather = st;
+      b.blur();
+    });
+    wxBtns.set(st, b);
+    wxRow.appendChild(b);
+  }
+  ui.appendChild(wxRow);
+  const copy = document.createElement('button');
+  copy.textContent = 'Copy values';
+  copy.addEventListener('click', () => {
+    const json = JSON.stringify({ godrays: shadow.godrays, ...shadow.fx });
+    const fallback = (): void => void prompt('Copy these values:', json);
+    if (!navigator.clipboard) fallback();
+    else
+      navigator.clipboard.writeText(json).then(() => {
+        copy.textContent = 'Copied!';
+        setTimeout(() => (copy.textContent = 'Copy values'), 1200);
+      }, fallback);
+    copy.blur();
+  });
+  row('Post values', copy);
   slider(
     'Waves',
     0.2,
@@ -172,6 +224,7 @@ export function createDebugUI(
         acc = 0;
         n = 0;
       }
+      for (const [st, b] of wxBtns) b.style.outline = st === forced.weather ? '2px solid #ffd27a' : '';
       lampBox.checked = lamp.lampOn;
       follow.checked = state.auto;
       time.value = String(state.hour);
