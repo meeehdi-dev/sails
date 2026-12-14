@@ -37,7 +37,8 @@ export function createPrompt(o: PromptOptions): Prompt {
   live.setAttribute('aria-live', 'polite');
   const btn = el('button', 'pr-btn');
   btn.type = 'button';
-  const key = el('kbd', 'pr-key', 'E');
+  const key = el('kbd', 'pr-key');
+  key.append(el('span', 'pr-kb', 'E'), el('span', 'pr-pad', 'A')); // CSS shows one, by body[data-device]
   key.setAttribute('aria-hidden', 'true');
   const text = el('span', 'pr-text');
   btn.append(key, text);

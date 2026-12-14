@@ -59,7 +59,9 @@ export type ServerMsg =
   | { t: 'snap'; players: PlayerSnap[] }
   | { t: 'gesture'; from: string; kind: GestureKind }
   | { t: 'join'; id: string; name: string }
-  | { t: 'leave'; id: string };
+  | { t: 'leave'; id: string }
+  /** Someone was first to find an island (`notify`: worth a pop-up; the map updates either way). */
+  | { t: 'found'; id: string; by: string; at: number; notify: boolean };
 
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const wrapPi = (a: number): number => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
@@ -103,6 +105,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
 // ---- Server responses and server messages, as the client reads them ----
 
 const ID_MAX = 64;
+const ISLAND_ID_RE = /^-?\d{1,9},-?\d{1,9},\d{1,3}$/;
 const obj = (v: unknown): Record<string, unknown> | null =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const id = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length <= ID_MAX ? v : null);
@@ -171,6 +174,10 @@ export function parseServerMsg(raw: unknown): ServerMsg | null {
   if (o.t === 'join' && id(o.id)) {
     const n = validateName(o.name);
     if (n.ok) return { t: 'join', id: o.id as string, name: n.name };
+  }
+  if (o.t === 'found' && typeof o.id === 'string' && ISLAND_ID_RE.test(o.id) && num(o.at) && o.at >= 0) {
+    const n = validateName(o.by);
+    if (n.ok) return { t: 'found', id: o.id, by: n.name, at: o.at, notify: o.notify === true };
   }
   if (o.t === 'leave' && id(o.id)) return { t: 'leave', id: o.id as string };
   return null;

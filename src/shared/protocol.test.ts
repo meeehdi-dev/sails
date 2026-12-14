@@ -30,3 +30,11 @@ test('server messages: snap drops bad players, names are re-validated', () => {
     kind: 'flash',
   });
 });
+
+test('found: validated island id and name, notify only when true', () => {
+  const f = { t: 'found', id: '3,-7,2', by: 'Ada', at: 5, notify: true };
+  assert.deepEqual(parseServerMsg(JSON.stringify(f)), f);
+  assert.equal((parseServerMsg(JSON.stringify({ ...f, notify: 'yes' })) as { notify: boolean }).notify, false);
+  for (const bad of [{ id: 'x' }, { by: '<b>' }, { at: -1 }, { at: 'z' }])
+    assert.equal(parseServerMsg(JSON.stringify({ ...f, ...bad })), null);
+});

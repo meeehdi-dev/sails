@@ -40,6 +40,16 @@ Every city island with a dock has one cairn (`:id` is the island id, URL-encoded
 - **409 meanings:** `Not twice in a row` (you placed the last stone: the client drops its stone and says so) or `Id taken` (the stone id belongs to someone else or another cairn: dropped silently). 422: bad id or unknown cairn (dropped silently).
 - **Atomicity:** the "last stone" check and the insert are two statements, safe because the server is a single process and `node:sqlite` calls are synchronous (no `await` between them). Running several processes needs a transaction or a conditional insert first.
 
+## Map record: visits, discoveries, live announcements
+
+Strictly online: the server is the only record of discoveries, charts and stamps; the client keeps what it is told in memory and stores nothing (offline shows and records nothing; nothing is queued).
+
+- `POST /v1/visits {kind, key}` (token): `kind` is `visit` (a city, key = island id), `pass` (a plain island), `sight` (a city with a lighthouse), `secret` (hidden spot, key = `cx,cz`) or `festival` (key = `theme:cityId`, only while that theme celebrates). The key is checked against the shared generator (422 otherwise). `secret` and `festival` also need a fresh position within 1.5 km (403). Returns `{isNew, stamp, first, you}`; `stamp` is `{kind, key, at, hour, moon}` with the **server's** time and world-clock hour/moon (the stamp, kept once per player and place). `visit` and `pass` claim the island's first discovery (`first` = who found it first; `sight` claims nothing). Rate limit: burst 20 then 0.5/s with a nearby position, burst 10 then 1/20 s without one.
+- `GET /v1/visits` (token): `{visits}`, the player's own record, oldest first (stamps and chart marks derive from it).
+- `GET /v1/charts?cells=cx:cz,...` or `?recent=1` (newest 400 discoveries anywhere): everyone's first discoveries `{id, name, at (day), you}`. Names of cities are generated from the seed on the client; players never name islands.
+- WebSocket `{t:'found', id, by, at, notify}` goes to every other connected player on a **first** discovery (map update always). `notify` (pop-up "Ada discovered Mossbottom") is true only for cities, at most 3 per discoverer then 1/min, and 4 per server then 1 per 5 s; the rest update the map quietly. Clients also refetch charts around the boat every 2 min.
+- Migration V1 (user_version 18) adds `visits`. `POST /v1/discoveries` is gone (410). The prod DB is wiped on deploy, so there is no import of old data.
+
 ## Removed routes
 
 `/v1/lanterns`, `/v1/bottles`, `/v1/sky`, `/v1/fish` and `/v1/catches` answer a final 410 (old clients drop their queued entries). Their tables (`lanterns`, `sky_finds`, `bottles`, `catches`, `fish_stats`) are dropped by migration D1 (user_version 17), so deploy it only after the S0 release that stopped using them is live.

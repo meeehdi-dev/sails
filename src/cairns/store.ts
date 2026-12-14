@@ -1,10 +1,11 @@
 // Own stones per cairn in localStorage (global key, sanitized, capped) and the merge with the server's stack (S26 feeds `remote`).
-import { MAX_DATE } from '../discovered.ts';
 import { parseCairnRes, STONE_ID_RE, type WireStone } from '../shared/cairns.ts';
 import { validateName } from '../shared/names.ts';
 import { readGlobal, writeGlobal } from '../store.ts';
 import type { Stone } from './stack.ts';
 
+/** Largest valid JS Date, ms: anything above can't be formatted. */
+const MAX_DATE = 8.64e15;
 export const CAIRNS_KEY = 'sails:cairns';
 /** Own stones kept per cairn, and cairns kept. */
 export const OWN_CAP = 2000,

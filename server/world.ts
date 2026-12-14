@@ -57,6 +57,7 @@ export function attachWs(server: HttpServer, ctx: Ctx, opts: Partial<WsOptions> 
   const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_BYTES });
   const perIp = new Map<string, number>();
   const alive = new WeakSet<WebSocket>();
+  const ids = new WeakMap<WebSocket, string>();
   const presence = new Presence(ctx.positions, ctx.now);
   const snaps = setInterval(() => presence.tick(), o.snapMs);
   snaps.unref();
@@ -72,6 +73,12 @@ export function attachWs(server: HttpServer, ctx: Ctx, opts: Partial<WsOptions> 
     }
   }, o.heartbeatMs);
   beat.unref();
+  ctx.broadcast = (m, exceptId) => {
+    const text = JSON.stringify(m);
+    for (const ws of wss.clients)
+      if (ws.readyState === ws.OPEN && ids.has(ws) && ids.get(ws) !== exceptId && ws.bufferedAmount <= o.maxBuffered)
+        ws.send(text);
+  };
   wss.on('close', () => {
     clearInterval(beat);
     clearInterval(snaps);
@@ -117,6 +124,7 @@ export function attachWs(server: HttpServer, ctx: Ctx, opts: Partial<WsOptions> 
             return ws.close(4401, 'unauthorized');
           }
           playerId = p.id;
+          ids.set(ws, p.id);
           me = presence.add(p.id, p.name, (msg) => {
             if ((msg.t === 'snap' || msg.t === 'gesture') && ws.bufferedAmount > o.maxBuffered) return;
             send(msg);

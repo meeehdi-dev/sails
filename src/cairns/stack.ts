@@ -2,7 +2,8 @@
 // heightfield of everything below it: each stone sinks onto the highest support under its footprint, so it never floats and
 // never overlaps an older stone. A stone is only ever placed once, so adding one never moves the others, and the whole
 // stack is O(n) (about 50 grid cells per stone). The pile widens with the cube root of the count (a cone, base ~ 0.3 m at
-// one stone, never wider than CAIRN_R: past ~300 stones the pile only grows taller) and a stone that would stand too steep rolls outward.
+// one stone, never wider than CAIRN_R, so it fits on a dock: past ~100 stones the pile only grows taller). Each new stone is placed on top: on the apex
+// while it fits under the cone envelope, else on the upper flank (a stone that would stand too steep rolls outward).
 import { hash3, mulberry32, seedFromString } from '../world/rng.ts';
 
 // Only + - * / and sqrt (all exactly rounded by IEEE 754) are used below: no Math.sin/cos/pow/cbrt, whose last bits differ between
@@ -66,7 +67,7 @@ export function stoneLabel(s: Stone): string {
 }
 
 /** The widest a pile ever gets (m from the axis): sites keep this much clear. */
-export const CAIRN_R = 3.9;
+export const CAIRN_R = 2.0;
 export const CELL = 0.05,
   HALF = 8,
   GRID = Math.round((2 * HALF) / CELL),
@@ -74,10 +75,12 @@ export const CELL = 0.05,
   BINS = Math.floor(HALF / BIN),
   SHAPES = 3;
 const SALT = 0xca17,
-  SLOPE = 1.5, // height a stone is worth trading for a metre nearer the axis: the pile's flank steepness
+  ENV_S = 0.15, // the cone's flank steepness (m of height per m from the axis)
+  ENV_H = 1.0, // height of the pile's cone at the axis per cbrt(stone count)
+  OVER = 25, // penalty per metre a stone would stand above the cone
   HOLE = 5,
-  TRIES = 10, // seeded landing candidates per stone
-  RMAX = 3.5; // centres stay within this reach: a bigger pile grows taller, not wider
+  TRIES = 16, // seeded landing candidates per stone
+  RMAX = 1.6; // centres stay within this reach: a bigger pile grows taller, not wider
 
 /** Stones in cairn-local coordinates (x, z across the ground, y up from it): centre, half extents (m), yaw/tilt (rad). */
 export interface Stack {
@@ -198,8 +201,11 @@ function place(s: Stack, i: number): void {
   sincos(r6, SC);
   const cy = SC.c,
     sy = SC.s,
-    reach = Math.min(RMAX, 0.25 + 0.4 * cbrt(i));
-  // the stone lands where the pile is lowest and nearest the axis: best of a few seeded candidates (an angle of repose)
+    reach = Math.min(RMAX, 0.25 + 0.25 * cbrt(i));
+  // The stone lands on the crown: the highest spot (within a small disc round the axis) under a cone whose height budget grows with
+  // the stone count. While the pile is under budget that is the very top; once over it, the new stone settles on the crown's rim,
+  // just under the top, so the pile widens as it grows (a steeper spot would roll outward).
+  const cone = ENV_H * cbrt(i + 1);
   let px = 0,
     pz = 0,
     y = 0,
@@ -212,7 +218,8 @@ function place(s: Stack, i: number): void {
         cx = SC.c * d,
         cz = SC.s * d,
         cyy = rest(s, cx, cz, hx, hy, hz, cy, sy),
-        score = cyy + SLOPE * d + HOLE * (cyy - hy - under(s, cx, cz)); // a gap below the centre is a bridge: avoid
+        over = Math.max(0, cyy + hy - (cone - ENV_S * d)), // above the cone: too steep
+        score = -cyy + OVER * over + HOLE * (cyy - hy - under(s, cx, cz)); // a gap below the centre is a bridge: avoid
       if (score < best) {
         best = score;
         px = cx;

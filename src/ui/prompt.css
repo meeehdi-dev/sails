@@ -67,6 +67,13 @@
     system-ui,
     sans-serif;
 }
+.pr-pad,
+body[data-device='pad'] .pr-kb {
+  display: none;
+}
+body[data-device='pad'] .pr-pad {
+  display: inline;
+}
 .pr-btn:active .pr-key {
   border-bottom-width: 1.5px;
   transform: translateY(1px);

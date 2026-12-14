@@ -91,3 +91,23 @@
     transition: none;
   }
 }
+/* Focus: the world round the pile is blurred and dimmed, with a clear hole where the camera has put the cairn. */
+.cn-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  background: rgba(14, 26, 43, 0.28);
+  backdrop-filter: blur(7px);
+  mask-image: radial-gradient(ellipse 30vmin 36vmin at 50% 46%, transparent 45%, #000 100%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.cn-veil.on {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cn-veil {
+    transition: none;
+  }
+}

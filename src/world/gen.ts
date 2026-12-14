@@ -15,10 +15,11 @@ export const SAND = SHORE;
 const WOBBLE = 1.12;
 const ISLAND_CHANCE = 0.4,
   CLUSTER_CHANCE = 0.15;
-/** Main islands with a base r >= CITY_MIN_R become cities with this chance (own RNG stream), and grow by CITY_SCALE. */
+/** Main islands with a base r >= CITY_MIN_R become cities with this chance (own RNG stream), and grow by a per-city scale in [CITY_SCALE_MIN, CITY_SCALE_MAX]: hamlets to large towns. The max keeps the old widest city (r 33), so the spacing guarantees hold. */
 const CITY_MIN_R = 14,
   CITY_CHANCE = 0.48,
-  CITY_SCALE = 1.5,
+  CITY_SCALE_MIN = 1.25,
+  CITY_SCALE_MAX = 1.5,
   CITY_SALT = 0xc17e;
 
 export interface IslandData {
@@ -56,8 +57,10 @@ export function islandsInCell(cx: number, cz: number, seed: number, spawn: Point
     extra = 1 + Math.floor(rng() * 2);
   if (!has) return [];
   // separate stream (not `rng`): the draws above and below stay identical for non-city islands
-  const city = baseR >= CITY_MIN_R && mulberry32(hash3(hash3(cx, cz, CITY_SALT), seed | 0, CITY_SALT))() < CITY_CHANCE;
-  const r = city ? baseR * CITY_SCALE : baseR,
+  const cityRng = mulberry32(hash3(hash3(cx, cz, CITY_SALT), seed | 0, CITY_SALT));
+  const city = baseR >= CITY_MIN_R && cityRng() < CITY_CHANCE;
+  const scale = CITY_SCALE_MIN + cityRng() * (CITY_SCALE_MAX - CITY_SCALE_MIN);
+  const r = city ? baseR * scale : baseR,
     h = Math.round(Math.max(5, r * hk));
   if (city) {
     px = Math.min(CELL - CITY_MARGIN, Math.max(CITY_MARGIN, px));

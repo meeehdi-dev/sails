@@ -20,6 +20,9 @@
   <p class="sub">Five sound proposals. Each button plays a 5-shell sequence heard from that distance (sound lags the flash by distance / 343 m/s, like in the game). Use headphones. To pick: set <code>FIREWORK_PROFILE</code> in <code>src/audio/fireworkmix.ts</code>.</p>
   <canvas id="c" width="1920" height="440"></canvas>
   <div id="list"></div>
+  <h1 style="margin-top:28px">Recordings</h1>
+  <p class="sub">Real CC0 firework recordings (asset-picker candidates, category <code>fireworks</code>). Each plays the first 14 s through the same distance processing as profile E (lag, level, low-pass, echo, reverb). Needs http from the repo root.</p>
+  <div id="recs"></div>
 </main>
 <script>
 // Run from the repo root: python3 -m http.server 8071   then open http://localhost:8071/demo/fireworks-lab/
@@ -117,4 +120,33 @@ for (const [id, p] of Object.entries(P)) {
   for (const [label, dist] of DISTS) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => play(id, dist); d.append(b); }
   list.append(d);
 }
+
+// Recordings: candidates from the asset picker manifest, through profile E's distance chain.
+const REC_DIR = '../asset-picker/candidates/', REC_MAX = 14, recBuf = {};
+async function playRec(r, dist) {
+  if (!ctx) { ctx = new AudioContext(); noise = noiseBuf(3); crackles = [crackleBuf(2.4), crackleBuf(2.4), crackleBuf(2.4)]; }
+  await ctx.resume();
+  try { recBuf[r.id] ??= await ctx.decodeAudioData(await (await fetch(REC_DIR + r.file)).arrayBuffer()); }
+  catch { alert('Could not load ' + r.file + ' (run over http from the repo root)'); return; }
+  const p = P.E, lp = ctx.createBiquadFilter(), g = ctx.createGain(), s = ctx.createBufferSource(), fade = ctx.createGain();
+  lp.type = 'lowpass'; lp.frequency.value = cutoff(p, dist); g.gain.value = gainAt(p, dist) / p.level * 0.5;
+  s.buffer = recBuf[r.id]; s.connect(fade); fade.connect(lp); lp.connect(g); g.connect(busFor('E'));
+  const t = ctx.currentTime + 0.1 + dist / 343, len = Math.min(REC_MAX, s.buffer.duration);
+  fade.gain.setValueAtTime(1, t + len - 1); fade.gain.linearRampToValueAtTime(0, t + len);
+  s.start(t, 0, len);
+  flashes.push({ t: performance.now() / 1000 + 0.1, x: 0.2 + Math.random() * 0.6, y: 0.2 + Math.random() * 0.3, hue: Math.random() * 360 });
+}
+fetch(REC_DIR + 'audio/sfx/manifest.json').then((x) => x.json()).then((m) => {
+  const box = document.getElementById('recs');
+  for (const r of m.filter((e) => e.category === 'fireworks')) {
+    const d = document.createElement('div'); d.className = 'card';
+    const a = document.createElement('a'); a.href = r.sourceUrl; a.target = '_blank'; a.rel = 'noopener'; a.style.color = '#9fb8ff'; a.textContent = r.title;
+    const h = document.createElement('h2'); h.append(a);
+    const note = document.createElement('div'); note.className = 'note';
+    note.textContent = `${r.author} · ${r.license} · ${Math.round(r.durationSec)} s · ${r.id}`;
+    d.append(h, note);
+    for (const [label, dist] of DISTS) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => playRec(r, dist); d.append(b); }
+    box.append(d);
+  }
+}).catch(() => { document.getElementById('recs').textContent = 'Could not load the manifest (serve from the repo root over http).'; });
 </script>

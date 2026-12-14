@@ -60,6 +60,8 @@ export interface Params {
   almanac: boolean;
   /** ?debug&festival=<themeId>: the world clock jumps to 23:00 on that theme's festival night (never saved). */
   festival: ThemeId | null;
+  /** ?debug&aurora: the aurora is shown at full strength at night, whatever the schedule and weather (screenshots). */
+  aurora: boolean;
   /** ?debug&beam=toward|away: every lighthouse beam is held pointing at / away from the boat (screenshots). */
   beam: 'toward' | 'away' | null;
   /** ?city=<themeId>: force every city island to this theme (debug). */
@@ -110,6 +112,7 @@ export function parseParams(search: string): Params {
     plantFocus: q.has('debug') && q.has('plantfocus'),
     almanac: q.has('debug') && q.has('almanac'),
     festival: q.has('debug') ? (THEME_IDS.find((v) => v === q.get('festival')) ?? null) : null,
+    aurora: q.has('debug') && q.has('aurora'),
     beam: q.has('debug') ? (q.get('beam') === 'toward' ? 'toward' : q.get('beam') === 'away' ? 'away' : null) : null,
     // a forced festival also forces the city theme, so the town you sail up to is the one celebrating
     city:

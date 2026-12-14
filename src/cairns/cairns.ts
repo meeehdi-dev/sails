@@ -32,20 +32,8 @@ import type { ThemeId } from '../world/themes.ts';
 import { WORLD_SEED } from '../world/state.ts';
 import { cairnSite, type CairnSite } from './site.ts';
 import { BIN, BINS, SHAPES, canPlace, createStack, growStack, stoneLabel, type Stack, type Stone } from './stack.ts';
-import {
-  FALLBACK_NAME,
-  FOUNDING,
-  newStoneId,
-  loadCache,
-  loadOwn,
-  mergeStones,
-  saveCache,
-  saveOwn,
-  type RemoteCache,
-  type OwnStone,
-  type OwnStones,
-  type RemoteStone,
-} from './store.ts';
+import { FALLBACK_NAME, FOUNDING, newStoneId, type OwnStone, type RemoteStone } from './store.ts';
+import { createSync } from './sync.ts';
 import './cairns.css';
 
 export const CAIRN_PROMPT = 'cairn';
@@ -220,11 +208,8 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
   const farMat = toonMat(0x8c8e92);
 
   // --- state -----------------------------------------------------------------------------------------------------
-  let own: OwnStones | null = null;
-  let remoteMap: RemoteCache | null = null;
-  /** The last server stack per cairn (persisted when we persist: acknowledged stones stay visible offline). */
-  const remote = (): RemoteCache =>
-    (remoteMap ??= deps.persist() && deps.getSeed() === WORLD_SEED ? loadCache() : new Map());
+  // own + acknowledged + server stones per cairn, reconciled in sync.ts (the pile is always a merge of them)
+  const sync = createSync(() => deps.persist() && deps.getSeed() === WORLD_SEED);
   let epoch = 0;
   let id = '',
     site: CairnSite | null = null,
@@ -248,14 +233,6 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
       out.push({ id: `demo${i}`, by: NAMES[(i * 7) % NAMES.length]!, at: now - (n - i) * 17 * 3600e3, mine: false });
     return out;
   };
-  const ownOf = (cid: string): OwnStone[] => (own ??= loadOwn()).get(cid) ?? [];
-  function dropOwn(cid: string, sid: string): void {
-    own = own ?? loadOwn();
-    const l = (own.get(cid) ?? []).filter((o) => o.id !== sid);
-    if (l.length) own.set(cid, l);
-    else own.delete(cid);
-    if (deps.persist()) saveOwn(own);
-  }
   const compose = (i: number, lift: number): void => {
     _e.set(stack.pitch[i]!, -stack.yaw[i]!, stack.roll[i]!, 'YXZ');
     _m.compose(
@@ -349,12 +326,12 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
 
   /** (Re)build the stack for the active cairn from its stone list. */
   function load(): void {
-    const own_ = seedOk && deps.demo === null ? ownOf(id) : [];
-    stones = deps.demo !== null ? demoStones(deps.demo) : mergeStones(own_, remote().get(id) ?? []);
+    stones = deps.demo !== null ? demoStones(deps.demo) : sync.stones(id);
     stack = createStack(id);
     growStack(stack, stones.length);
     for (const l of layers) if (l) l.stone.count = l.ink.count = 0;
     fill(0);
+    drop = -1; // a rebuilt pile shows every stone at rest
     sel = hover = -1;
     labelFor = -1;
   }
@@ -412,16 +389,12 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
   function place(): void {
     if (!site || !canPlace(stones)) return;
     const o: OwnStone = { id: newStoneId(), at: Date.now(), by: deps.name() ?? FALLBACK_NAME };
-    if (deps.demo === null && seedOk) {
-      // always kept in memory (load() rebuilds the pile from it); written to storage only when the stone will be posted
-      own ??= loadOwn();
-      own.set(id, [...(own.get(id) ?? []), o]);
-      if (deps.persist()) saveOwn(own);
-    }
+    if (deps.demo === null && seedOk) sync.add(id, o); // kept in memory (load() rebuilds the pile from it); saved only when it will be posted
     append({ id: o.id, by: o.by, at: o.at, mine: true });
     deps.onPlace(id, o.id);
     drop = 0;
     dropped = false;
+    if (focus) setSel(-1); // the camera follows the new top
     announce(`Stone added to the cairn. ${stones.length} stones.`);
   }
   let dropped = false;
@@ -451,7 +424,9 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
     count,
     btn('↑', 'Newer stone', () => step(1)),
   );
-  document.body.append(label, live, bar);
+  const veil = el('div', 'cn-veil'); // blurs the world round the pile while focused
+  veil.setAttribute('aria-hidden', 'true');
+  document.body.append(veil, label, live, bar);
   let labelOn = false,
     labelFor = -1;
   const announce = (t: string): void => void (live.textContent = t);
@@ -478,14 +453,16 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
     bar.hidden = false;
     bar.getBoundingClientRect();
     bar.classList.add('on');
+    veil.classList.add('on');
     announce(
-      `Cairn, ${stones.length} stones. The camera climbs from the bottom stone to the top. Up and down arrows walk the stones; Escape goes back.`,
+      `Cairn, ${stones.length} stones. Press E to add a stone, up and down arrows walk the stones, Escape goes back.`,
     );
   }
   function exit(): void {
     if (!focus) return;
     focus = false;
     bar.classList.remove('on');
+    veil.classList.remove('on');
     setSel(-1);
   }
   function setSel(i: number): void {
@@ -574,6 +551,9 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
       } else if (e.code === 'ArrowDown' || e.code === 'PageDown') {
         e.preventDefault();
         step(-1);
+      } else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault(); // a pad's A button taps Enter while the camera is on the cairn
+        place();
       } else if (e.code === 'Home' || e.code === 'End') {
         e.preventDefault();
         if (sweep() >= 1) setSel(e.code === 'Home' ? 0 : stack.n - 1);
@@ -590,31 +570,26 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
     get focused() {
       return focus;
     },
-    use: place,
+    use() {
+      if (!focus) enter();
+      else place();
+    },
     get epoch() {
       return epoch;
     },
     ack(cid, sid) {
       epoch++;
-      const l = ownOf(cid).find((o) => o.id === sid);
-      if (!l) return;
-      dropOwn(cid, sid);
-      const r = remote().get(cid) ?? [];
-      if (!r.some((x) => x.id === sid)) remote().set(cid, [...r, { id: sid, by: l.by, at: l.at, mine: true }]);
-      if (deps.persist()) saveCache(remote());
-      if (cid === id) load();
+      sync.ack(cid, sid);
+      // the stone is already on the pile: nothing to rebuild (the next server list only confirms its place)
     },
     reject(cid, sid, twice) {
       epoch++;
-      if (!ownOf(cid).some((o) => o.id === sid)) return;
-      dropOwn(cid, sid);
+      if (!sync.reject(cid, sid)) return;
       if (cid === id) load();
       if (twice) deps.notice('The cairn already carries your last stone. Let someone else add one.');
     },
     setRemote(cid, list) {
-      remote().delete(cid); // re-insert last: the cache keeps the most recent cairns
-      remote().set(cid, list);
-      if (deps.persist()) saveCache(remote());
+      sync.setRemote(cid, list);
       if (cid === id) load();
     },
     update(dt, boat, ox, oz, playing, city, camera) {
@@ -659,19 +634,24 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
         if (drop > DROP_S + 0.2) drop = -1;
       }
 
-      // dock prompt: tied up at the dock, and the last stone wasn't yours
+      // dock prompt: on the dock, nearly stopped. E looks at the cairn; in focus E adds a stone (when the last one isn't yours)
       const tip = vis && city ? dockTip(city.id, deps.getSeed(), deps.force) : null,
         can =
           playing &&
           tip !== null &&
           stones.length > 0 &&
-          canPlace(stones) &&
           Math.hypot(boat.x - tip.x, boat.z - tip.z) <= DOCK_RANGE &&
           Math.abs(boat.speed) <= DOCK_SPEED &&
-          deps.slotFree() &&
-          !focus;
+          deps.slotFree();
       if (can) {
-        deps.showPrompt(CAIRN_PROMPT, 'Add a stone to the cairn');
+        deps.showPrompt(
+          CAIRN_PROMPT,
+          !focus
+            ? 'Look at the cairn'
+            : canPlace(stones)
+              ? 'Add a stone · Esc back'
+              : 'Wait for another sailor · Esc back',
+        );
         prompted = true;
       } else if (prompted) {
         deps.hidePrompt(CAIRN_PROMPT);
@@ -730,6 +710,7 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
           i = near_ ? pick(camera) : -1;
         if (focus) {
           if (i >= 0 && sweep() >= 1) setSel(i);
+          else if (i < 0) exit(); // a click outside the pile leaves
         } else if (i >= 0) enter();
       }
       hover = h;
@@ -769,6 +750,7 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
       label.remove();
       live.remove();
       bar.remove();
+      veil.remove();
     },
   };
   function setLabel(on: boolean): void {

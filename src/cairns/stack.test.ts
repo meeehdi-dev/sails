@@ -80,8 +80,8 @@ test('never interpenetrating, never floating (400 stones)', () => {
 
 test('a tall stack widens and tapers: wide base, bounded flank slope', () => {
   const s = solved('tall', 2000);
-  assert.ok(s.radius > 2.5 && s.radius <= CAIRN_R, `${s.radius}`);
-  assert.ok(s.height > 2, `${s.height} ${s.radius}`);
+  assert.ok(s.radius > 1.8 && s.radius <= CAIRN_R, `${s.radius}`);
+  assert.ok(s.height > 4, `${s.height} ${s.radius}`);
   assert.ok(solved('tall', 5000).radius <= CAIRN_R, 'huge piles grow taller, not wider');
   assert.ok(s.profile[0]! >= s.profile[8]!, 'higher at the axis than at 4 m');
 });
@@ -103,5 +103,20 @@ test('golden: the first 200 stones are bit-identical on every engine (no sin/cos
   const s = solved('golden', 200),
     h = createHash('sha256');
   for (const a of [s.x, s.y, s.z, s.hx, s.hy, s.hz, s.yaw]) h.update(new Uint8Array(a.buffer, 0, 200 * 4));
-  assert.equal(h.digest('hex').slice(0, 16), '32ef26d84dd7a4cb');
+  assert.equal(h.digest('hex').slice(0, 16), 'eb8621b19b85d860');
+});
+
+test('the newest stone lands on top of the pile (within a stone of the highest point), mostly the very top', () => {
+  for (const id of ['1,2,0', '5,5,1', 'a']) {
+    const s = createStack(id);
+    let near = 0,
+      total = 0;
+    for (let n = 2; n <= 400; n++) {
+      growStack(s, n);
+      const i = n - 1;
+      total++;
+      if (s.height - (s.y[i]! + s.hy[i]!) < 0.45) near++;
+    }
+    assert.ok(near / total > 0.8, `${id}: ${near}/${total} stones landed near the top`);
+  }
 });

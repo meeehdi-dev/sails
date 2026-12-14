@@ -253,21 +253,41 @@
   margin: 0 auto 0 0;
 }
 
-/* In-game hints: quiet, bottom left, fade after a few seconds. */
+/* In-game hints: one small quiet line along the bottom edge, right of the mute button, under the minimap and speed readout.
+   Hidden while an overlay with its own hints is open (map, stampbook, plant view, cairn bar). */
 .sh-hints {
   position: absolute;
-  left: clamp(16px, 3vw, 40px);
-  bottom: calc(clamp(14px, 3vh, 32px) + 220px + 12px); /* above the 220px minimap (map.css) */
+  left: 46px;
+  right: 12px;
+  bottom: 0;
   margin: 0;
-  font-size: 14px;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  line-height: 18px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  overflow: hidden;
   color: var(--foam);
-  text-shadow: 0 1px 8px rgba(14, 26, 43, 0.9);
+  text-shadow: 0 1px 6px rgba(14, 26, 43, 0.95);
+  pointer-events: none;
   opacity: 0;
-  transition: opacity 1.6s ease;
+  transition: opacity 0.7s ease;
 }
 .sh-hints.on {
-  opacity: 0.85;
+  opacity: 0.5;
+}
+.sh-hints kbd {
+  font: inherit;
+  margin: 0 0.35em 0 1.1em;
+  padding: 0 0.4em;
+  border: 1px solid rgba(233, 241, 243, 0.45);
+  border-radius: 4px;
+  color: var(--lamp);
+}
+.sh-hints kbd:first-child {
+  margin-left: 0;
+}
+body:has(.mp.open, .sb:not([hidden]), .pf:not([hidden]), .cn-bar:not([hidden])) .sh-hints {
+  opacity: 0;
 }
 /* Announcements: a top-centre stack of painted-sign lines. Each fades in below the last; leaving collapses its row so the rest slide up. */
 .sh-banner {
@@ -693,4 +713,12 @@ body:has(.mp.open) .sh-mute {
 .sh-net[data-s='offline'] {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--mist);
+}
+
+/* Short screens: the hint line would run into the speed readout beside the minimap, so it hides; touch-only devices have no keys to hint. */
+@media (max-height: 520px), (hover: none) and (pointer: coarse) {
+  .sh-hints,
+  .sh-hints.on {
+    display: none;
+  }
 }

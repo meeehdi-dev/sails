@@ -1,4 +1,4 @@
-uniform vec3 uZenith,uFogColor,uSunDir,uMoonDir; uniform float uStars,uTime,uMoonPhase,uFlash,uFlashAz; varying vec3 vDir;
+uniform vec3 uZenith,uFogColor,uSunDir,uMoonDir; uniform float uStars,uTime,uMoonPhase,uFlash,uFlashAz,uAurora; varying vec3 vDir;
 float h3(vec3 p){ p=fract(p*0.3183099+vec3(0.1,0.2,0.3)); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 void main(){
   vec3 d=normalize(vDir); float y=d.y;
@@ -30,6 +30,25 @@ void main(){
   if(uFlash>0.0){
     float da=abs(mod(atan(d.x,d.z)-uFlashAz+3.14159265,6.2831853)-3.14159265);
     c+=vec3(0.7,0.8,1.0)*uFlash*exp(-da*da*2.5)*exp(-max(y,0.0)*8.0)*smoothstep(-0.05,0.0,y);
+  }
+  // aurora: slow curtains low in the northern sky (north = -z). Phases use whole multiples of 2pi/3600 so the uTime wrap never jumps.
+  if(uAurora>0.0&&y>0.0){
+    float az=atan(d.x,-d.z), t1=uTime*0.043633, t2=uTime*0.069813, t3=uTime*0.122173;
+    float span=1.0-smoothstep(0.9,1.5,abs(az));
+    vec3 a=vec3(0.0);
+    for(int i=0;i<2;i++){
+      float k=float(i);
+      float base=0.1+0.05*k+0.07*sin(az*(2.6+k)+t1*(1.0+k))+0.04*sin(az*6.0-t2+k*2.0);
+      float h=y-base;
+      float fall=smoothstep(0.0,0.05,h)*exp(-h*(4.5-k));
+      float rays=0.55+0.45*sin(az*(34.0+9.0*k)+2.0*sin(az*8.0+t3+k*3.0)+t2*(1.0+k));
+      float I=fall*rays*(0.8-0.3*k);
+      I=0.6*smoothstep(0.08,0.3,I)+0.4*smoothstep(0.3,0.6,I); // soft steps: cel-friendly
+      vec3 col=mix(vec3(0.1,0.85,0.6),vec3(0.35,1.0,0.45),smoothstep(0.0,0.15,h));
+      col=mix(col,vec3(0.6,0.35,0.9),smoothstep(0.18,0.5,h));
+      a+=col*I;
+    }
+    c+=a*span*uAurora*smoothstep(0.0,0.06,y)*0.6;
   }
   gl_FragColor=vec4(c,1.0);
 }

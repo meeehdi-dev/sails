@@ -74,13 +74,38 @@ export interface Shell {
   pickBoat(i: number): void;
   /** Top-centre banner, only while playing (dropped otherwise); stacks below the ones already showing, identical repeats are dropped. Kicker null = name only. */
   announce(kicker: string | null, name: string, sub?: string): void;
+  /** Which device was used last: the control hints (and the E key cap) switch between keyboard and controller glyphs. */
+  setDevice(d: 'keyboard' | 'pad'): void;
   /** The HUD's online dot. */
   setNetStatus(s: 'offline' | 'connecting' | 'online'): void;
   destroy(): void;
 }
 
-const HINT_TEXT = 'W/S throttle · A/D steer · drag to look · scroll to zoom · L lamp · M mute · Tab map · Esc pause';
-const HINT_MS = 8000;
+type Hint = readonly [glyph: string, label: string];
+const HINTS: Record<'keyboard' | 'pad', readonly Hint[]> = {
+  keyboard: [
+    ['W S', 'throttle'],
+    ['A D', 'steer'],
+    ['drag', 'look'],
+    ['scroll', 'zoom'],
+    ['L', 'lamp'],
+    ['M', 'mute'],
+    ['Tab', 'map'],
+    ['Esc', 'pause'],
+  ],
+  pad: [
+    ['L stick', 'sail'],
+    ['R stick', 'look'],
+    ['A', 'use'],
+    ['X', 'lamp'],
+    ['Y', 'map'],
+    ['Start', 'pause'],
+  ],
+};
+const PICK_HINT = {
+  keyboard: '← → to look · Enter to choose · Esc to go back',
+  pad: 'LB RB to look · A to choose · B to go back',
+};
 
 const KIND_TITLES: readonly [Credit['kind'], string][] = [
   ['music', 'Music'],
@@ -180,7 +205,6 @@ export function createShell(opts: ShellOptions): Shell {
   let settings = sanitizeSettings(opts.initialSettings);
   let state: ShellState = 'loading';
   let ready = false; // false until the title shows: the porthole keeps the cabin's own label
-  let hintTimer: ReturnType<typeof setTimeout> | undefined;
   let hasSave = opts.hasSave;
   let playerName = opts.initialName;
 
@@ -375,6 +399,7 @@ export function createShell(opts: ShellOptions): Shell {
   hintsBox.checked = settings.showHints;
   hintsBox.addEventListener('change', () => {
     settings.showHints = hintsBox.checked;
+    hints.classList.toggle('on', state === 'playing' && settings.showHints);
     emit();
   });
   hintsField.append(hintsLabel, hintsBox);
@@ -422,7 +447,7 @@ export function createShell(opts: ShellOptions): Shell {
   const pNext = button('›', 'sh-arrow', () => step(1));
   pPrev.setAttribute('aria-label', 'Previous boat');
   pNext.setAttribute('aria-label', 'Next boat');
-  const pHint = el('p', 'sh-help', '← → to look · Enter to choose · Esc to go back');
+  const pHint = el('p', 'sh-help', PICK_HINT.keyboard);
   const pChoose = button('Choose this boat', 'main', () => chooseBoat(), 'sail');
   const pBack = button('Back', 'quiet', () => closeBoats(), 'back');
   const pRow = el('div', 'sh-pick-row');
@@ -529,8 +554,15 @@ export function createShell(opts: ShellOptions): Shell {
   }
 
   // hints + banner
-  const hints = el('p', 'sh-hints', HINT_TEXT);
+  const hints = el('p', 'sh-hints');
   hints.setAttribute('aria-hidden', 'true');
+  function setDevice(d: 'keyboard' | 'pad'): void {
+    document.body.dataset['device'] = d;
+    hints.textContent = '';
+    for (const [g, l] of HINTS[d]) hints.append(el('kbd', undefined, g), `${l} `);
+    pHint.textContent = PICK_HINT[d];
+  }
+  setDevice('keyboard');
   const banner = el('div', 'sh-banner');
   banner.setAttribute('role', 'status');
   banner.setAttribute('aria-live', 'polite'); // each item added is read once
@@ -603,6 +635,7 @@ export function createShell(opts: ShellOptions): Shell {
     renderTitle();
     if (next !== 'playing') hideBanner();
     muteHud.classList.toggle('on', next === 'playing' || next === 'title' || next === 'paused');
+    hints.classList.toggle('on', next === 'playing' && settings.showHints);
     loading.classList.toggle('on', next === 'loading');
     nameLayer.classList.toggle('on', next === 'name');
     pause.classList.toggle('on', next === 'paused' || next === 'title');
@@ -625,23 +658,14 @@ export function createShell(opts: ShellOptions): Shell {
     if (focusOverride ?? focus) requestAnimationFrame(() => (focusOverride ?? focus)!.focus({ preventScroll: true }));
     else (document.activeElement as HTMLElement | null)?.blur();
   }
-  function showHints(): void {
-    clearTimeout(hintTimer);
-    if (!settings.showHints) return;
-    hints.classList.add('on');
-    hintTimer = setTimeout(() => hints.classList.remove('on'), HINT_MS);
-  }
   function start(): void {
     if (state !== 'title') return;
     opts.onStart();
     hasSave = true;
     go('playing');
-    showHints();
   }
   function doPause(): void {
     if (state !== 'playing') return;
-    clearTimeout(hintTimer);
-    hints.classList.remove('on');
     opts.onPause();
     go('paused');
   }
@@ -738,11 +762,11 @@ export function createShell(opts: ShellOptions): Shell {
       return state === 'loading' ? false : titled();
     },
     announce,
+    setDevice,
     setNetStatus,
     destroy() {
       removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', onVis);
-      clearTimeout(hintTimer);
       hideBanner();
       root.remove();
     },

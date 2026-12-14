@@ -14,6 +14,16 @@ export interface Discovery {
   at: number;
 }
 
+/** One thing a player did on the map: `kind` is visit | pass | sight | secret | festival (see src/shared/discoveries.ts). */
+export interface VisitRow {
+  kind: string;
+  key: string;
+  at: number;
+  /** World-clock hour (0..24) and moon (0..1) at `at`, computed by the server. */
+  hour: number;
+  moon: number;
+}
+
 export interface CairnStoneRow {
   seq: number;
   cairnId: string;
@@ -26,8 +36,15 @@ export interface Db {
   createPlayer(p: Player, tokenHash: string, now: number): void;
   playerByToken(tokenHash: string): Player | null;
   setName(id: string, name: string, now: number): void;
-  /** First claim wins; later claims for the same island change nothing. */
-  claimDiscovery(islandId: string, playerId: string, at: number): void;
+  /** First claim wins; later claims for the same island change nothing. True when this claim was the first. */
+  claimDiscovery(islandId: string, playerId: string, at: number): boolean;
+  /** Every first discovery, newest first (capped). */
+  discoveriesRecent(limit: number): Discovery[];
+  /** Records once per (player, kind, key); true when new. */
+  addVisit(playerId: string, v: VisitRow): boolean;
+  visitOf(playerId: string, kind: string, key: string): VisitRow | null;
+  /** The player's own record, oldest first: every visit, secret and festival (stamps), plus the newest `cap` passes and `cap` sightings. */
+  visitsOf(playerId: string, cap: number): VisitRow[];
   discoveryOf(islandId: string): Discovery | null;
   /** Charted islands in these cells (`cx,cz,*` ids), with the first discoverer's current name. */
   discoveriesIn(cells: readonly (readonly [number, number])[]): Discovery[];
@@ -131,6 +148,18 @@ const MIGRATIONS: string[] = [
     SELECT id, name, token_hash, created_at, updated_at FROM players;
   DROP TABLE players;
   ALTER TABLE players_new RENAME TO players`,
+  // V1: per-player map record (visited cities, passed islands, sighted lights, hidden spots, festival stamps).
+  `CREATE TABLE visits (
+    player_id TEXT NOT NULL REFERENCES players(id),
+    kind TEXT NOT NULL,
+    key TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    hour REAL NOT NULL,
+    moon REAL NOT NULL,
+    PRIMARY KEY (player_id, kind, key)
+  ) STRICT`,
+  // V2: the recent-discoveries chart reads newest first.
+  'CREATE INDEX discoveries_at ON discoveries (at)',
 ];
 
 function schemaVersion(db: DatabaseSync): number {
@@ -170,11 +199,26 @@ export function openDb(path: string): Db {
   const byToken = db.prepare('SELECT id, name FROM players WHERE token_hash = ?');
   const rename = db.prepare('UPDATE players SET name = ?, updated_at = ? WHERE id = ?');
   const claim = db.prepare('INSERT OR IGNORE INTO discoveries (island_id, player_id, at) VALUES (?, ?, ?)');
+  const addV = db.prepare(
+    'INSERT OR IGNORE INTO visits (player_id, kind, key, at, hour, moon) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  const VCOLS = 'SELECT kind, key, at, hour, moon, rowid AS r FROM visits WHERE player_id = ?';
+  const visitsQ = db.prepare(
+    `SELECT kind, key, at, hour, moon FROM (
+       ${VCOLS} AND kind NOT IN ('pass', 'sight')
+       UNION ALL SELECT * FROM (${VCOLS} AND kind = 'pass' ORDER BY at DESC, rowid DESC LIMIT ?)
+       UNION ALL SELECT * FROM (${VCOLS} AND kind = 'sight' ORDER BY at DESC, rowid DESC LIMIT ?)
+     ) ORDER BY at, r`,
+  );
+  const visitQ = db.prepare(
+    'SELECT kind, key, at, hour, moon FROM visits WHERE player_id = ? AND kind = ? AND key = ?',
+  );
   const SELECT_D =
     'SELECT d.island_id AS id, d.player_id AS playerId, p.name AS name, d.at AS at FROM discoveries d JOIN players p ON p.id = d.player_id';
   const one = db.prepare(`${SELECT_D} WHERE d.island_id = ?`);
   // ids are `cx,cz,n`: every id of a cell lies in [`cx,cz,`, `cx,cz-`) because '-' follows ','
   const inCell = db.prepare(`${SELECT_D} WHERE d.island_id >= ? AND d.island_id < ?`);
+  const recent = db.prepare(`${SELECT_D} ORDER BY d.at DESC LIMIT ?`);
   const CSEL = 'SELECT c.seq, c.cairn_id AS cairnId, c.stone_id AS stoneId, c.player_id AS playerId, c.at';
   const cById = db.prepare(`${CSEL} FROM cairn_stones c WHERE c.stone_id = ?`);
   const cLast = db.prepare(`${CSEL} FROM cairn_stones c WHERE c.cairn_id = ? ORDER BY c.seq DESC LIMIT 1`);
@@ -195,7 +239,11 @@ export function openDb(path: string): Db {
       const r = cInsert.run(c, s, p, at);
       return Number(r.changes) > 0 ? Number(r.lastInsertRowid) : null;
     },
-    claimDiscovery: (i, p, at) => void claim.run(i, p, at),
+    claimDiscovery: (i, p, at) => Number(claim.run(i, p, at).changes) > 0,
+    discoveriesRecent: (limit) => recent.all(limit) as unknown as Discovery[],
+    addVisit: (p, v) => Number(addV.run(p, v.kind, v.key, v.at, v.hour, v.moon).changes) > 0,
+    visitOf: (p, k, key) => (visitQ.get(p, k, key) as unknown as VisitRow | undefined) ?? null,
+    visitsOf: (p, cap) => visitsQ.all(p, p, cap, p, cap) as unknown as VisitRow[],
     discoveryOf: (i) => (one.get(i) as unknown as Discovery | undefined) ?? null,
     discoveriesIn: (cells) =>
       cells.flatMap(([cx, cz]) => inCell.all(`${cx},${cz},`, `${cx},${cz}-`) as unknown as Discovery[]),

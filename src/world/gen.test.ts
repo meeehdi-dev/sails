@@ -36,7 +36,7 @@ test('about 35-45% of cells have an island; values are in range', () => {
     if (l.length) with1++;
     for (const i of l) {
       const m = i.city ? CITY_MARGIN : EDGE_MARGIN;
-      if (i.city) assert.ok(i.r >= 21 && i.r <= 33 && l[0] === i);
+      if (i.city) assert.ok(i.r >= 17 && i.r <= 33 && l[0] === i);
       else assert.ok(i.r >= 5 && i.r <= 22 && i.h > 3);
       assert.ok(i.id.startsWith(`${cx},${cz},`));
       assert.ok(i.x >= cx * CELL + m && i.x <= (cx + 1) * CELL - m);

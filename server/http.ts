@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
-import { findIsland, parseCells } from '../src/shared/discoveries.ts';
+import { MAX_MARKS, parseCells } from '../src/shared/discoveries.ts';
+import type { ServerMsg } from '../src/shared/protocol.ts';
 import { cairnOf, placeStone } from './cairns.ts';
 import { validateName } from '../src/shared/names.ts';
-import { WORLD_SEED } from '../src/world/state.ts';
 import { bearer, newToken, sha256 } from './auth.ts';
 import type { Db, Player } from './db.ts';
 import { RateLimiter } from './ratelimit.ts';
+import { isVisitKind, stampOf, targetOf } from './visits.ts';
 
 export type LogFn = (level: 'info' | 'warn' | 'error', msg: string, extra?: Record<string, unknown>) => void;
 
@@ -31,10 +32,13 @@ export interface Ctx {
   tokenLimit: RateLimiter;
   /** Registration, per client IP (strict: this mints credentials). */
   signupLimit: RateLimiter;
-  /** Discovery claims with a recent nearby position, per token. */
+  /** Map records (visits, passes, sightings...), per player. */
   discoveryLimit: RateLimiter;
-  /** Claims without one (offline queue, no socket yet): existence check only, so stricter. */
-  discoveryLimitStrict: RateLimiter;
+  /** First-discovery pop-ups: per discoverer, and for the whole server (aggregation: a flood stays quiet). */
+  announceLimit: RateLimiter;
+  announceGlobal: RateLimiter;
+  /** Sends a message to every connected player except `exceptId`; the WebSocket server (attachWs) replaces the no-op. */
+  broadcast: (m: ServerMsg, exceptId: string) => void;
   /** Cairn stones, per player. */
   cairnLimit: RateLimiter;
   /** Last known boat position per player id; the WebSocket session (S24) fills it. */
@@ -51,10 +55,12 @@ export interface PlayerPos {
 
 /** A position older than this does not vouch for a claim. */
 export const POS_FRESH_MS = 60_000;
-/** A claim this close (m) to the island's centre, from a fresh position, is plausible. */
+/** A record this close (m) to the place, from a fresh position, is plausible; a light is seen from farther. */
 export const PLAUSIBLE_M = 1500;
+const SIGHT_PLAUSIBLE_M = 2100;
 /** Charts show the day of a discovery, not the minute (privacy). */
 const DAY_MS = 86_400_000;
+const RECENT_CHARTS = 400;
 
 export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = Date.now): Ctx {
   return {
@@ -66,7 +72,9 @@ export function makeCtx(db: Db, config: Config, log: LogFn, now: () => number = 
     tokenLimit: new RateLimiter({ capacity: 30, perSec: 1 }),
     signupLimit: new RateLimiter({ capacity: 5, perSec: 1 / 30 }),
     discoveryLimit: new RateLimiter({ capacity: 20, perSec: 0.5 }),
-    discoveryLimitStrict: new RateLimiter({ capacity: 10, perSec: 1 / 20 }),
+    announceLimit: new RateLimiter({ capacity: 3, perSec: 1 / 60 }),
+    announceGlobal: new RateLimiter({ capacity: 4, perSec: 1 / 5 }),
+    broadcast: () => {},
     cairnLimit: new RateLimiter({ capacity: 5, perSec: 1 / 20 }),
     positions: new Map(),
     clientIp(req) {
@@ -176,27 +184,49 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     ctx.db.setName(p.id, name, now);
     return { status: 200, body: { id: p.id, name } };
   }
-  if (path === '/v1/discoveries' && method === 'POST') {
+  if (path === '/v1/visits' && method === 'POST') {
     const p = authed(ctx, req);
-    const island = findIsland((await readJson(req, ctx.config.maxBodyBytes)).islandId, WORLD_SEED);
-    if (!island) throw new HttpError(422, 'Unknown island');
+    const body = await readJson(req, ctx.config.maxBodyBytes);
+    if (!isVisitKind(body.kind)) throw new HttpError(422, 'Bad kind');
+    const kind = body.kind;
+    const t = targetOf(kind, body.key, now);
+    if (!t) throw new HttpError(422, 'Unknown place');
+    const key = body.key as string;
     const pos = ctx.positions.get(p.id);
     const near =
       pos !== undefined &&
       now - pos.at <= POS_FRESH_MS &&
-      Math.hypot(pos.x - island.x, pos.z - island.z) <= PLAUSIBLE_M;
-    limit(near ? ctx.discoveryLimit : ctx.discoveryLimitStrict, p.id, now);
-    ctx.db.claimDiscovery(island.id, p.id, now);
-    const d = ctx.db.discoveryOf(island.id)!;
-    return { status: 200, body: { first: { name: d.name, at: d.at }, you: d.playerId === p.id } };
+      Math.hypot(pos.x - t.x, pos.z - t.z) <= (kind === 'sight' ? SIGHT_PLAUSIBLE_M : PLAUSIBLE_M);
+    if (!near) throw new HttpError(403, 'Too far'); // every record needs a fresh position near the place (the client retries)
+    limit(ctx.discoveryLimit, p.id, now);
+    const isNew = ctx.db.addVisit(p.id, { kind, key, ...stampOf(now) });
+    const stamp = ctx.db.visitOf(p.id, kind, key)!;
+    let first = null;
+    if (t.claims) {
+      if (ctx.db.claimDiscovery(key, p.id, now)) {
+        // only a city's first finder is pushed (rate limited); everything else reaches other maps with their periodic fetch
+        if (kind === 'visit' && ctx.announceLimit.take(p.id, now) === 0 && ctx.announceGlobal.take('all', now) === 0)
+          ctx.broadcast({ t: 'found', id: key, by: p.name, at: Math.floor(now / DAY_MS) * DAY_MS, notify: true }, p.id);
+      }
+      const d = ctx.db.discoveryOf(key)!;
+      first = { name: d.name, at: d.at };
+      return { status: 200, body: { isNew, stamp, first, you: d.playerId === p.id } };
+    }
+    return { status: 200, body: { isNew, stamp, first, you: false } };
+  }
+  if (path === '/v1/visits' && method === 'GET') {
+    const p = authed(ctx, req);
+    return { status: 200, body: { visits: ctx.db.visitsOf(p.id, MAX_MARKS) } };
   }
   if (path === '/v1/charts' && method === 'GET') {
     const me = req.headers.authorization ? authed(ctx, req) : null;
-    const cells = parseCells(new URL(req.url ?? '', 'http://x').searchParams.get('cells'));
+    const q = new URL(req.url ?? '', 'http://x').searchParams;
+    const cells = q.get('recent') === '1' ? [] : parseCells(q.get('cells'));
     if (!cells) throw new HttpError(422, 'Bad cells');
-    const islands = ctx.db
-      .discoveriesIn(cells)
-      .map((d) => ({ id: d.id, name: d.name, at: Math.floor(d.at / DAY_MS) * DAY_MS, you: d.playerId === me?.id }));
+    // `recent=1`: the newest discoveries anywhere (a client's first look at the shared map); otherwise by cells
+    const islands = (cells.length === 0 ? ctx.db.discoveriesRecent(RECENT_CHARTS) : ctx.db.discoveriesIn(cells)).map(
+      (d) => ({ id: d.id, name: d.name, at: Math.floor(d.at / DAY_MS) * DAY_MS, you: d.playerId === me?.id }),
+    );
     return { status: 200, body: { islands } };
   }
   const cairn = /^\/v1\/cairns\/([^/]+)(\/stones)?$/.exec(path);
@@ -223,7 +253,7 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
   // The removed recovery route answers 404 (as an unknown code did) so old cached clients drop their code and register again.
   if (path === '/v1/players/recover') throw new HttpError(404, 'Not found');
   // Removed features: 410 is final for the client's outbox (405/404 would retry forever), so old queued entries drop.
-  if (/^\/v1\/(lanterns|bottles|sky|fish|catches)(\/|$)/.test(path)) throw new HttpError(410, 'Gone');
+  if (/^\/v1\/(lanterns|bottles|sky|fish|catches|discoveries)(\/|$)/.test(path)) throw new HttpError(410, 'Gone');
   throw new HttpError(
     path.startsWith('/v1/') ? 405 : 404,
     path.startsWith('/v1/') ? 'Method not allowed' : 'Not found',

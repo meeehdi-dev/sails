@@ -41,10 +41,6 @@ export interface FirstInfo {
   name: string;
   at: number;
 }
-export interface DiscoveryRes {
-  first: FirstInfo;
-  you: boolean;
-}
 export interface ChartedIsland extends FirstInfo {
   id: string;
   you: boolean;
@@ -60,13 +56,6 @@ function firstOf(v: unknown): FirstInfo | null {
   return o && n.ok && at(o.at) ? { name: n.name, at: o.at } : null;
 }
 
-/** `POST /v1/discoveries`. */
-export function parseDiscoveryRes(v: unknown): DiscoveryRes | null {
-  const o = obj(v);
-  const first = firstOf(o?.first);
-  return o && first && typeof o.you === 'boolean' ? { first, you: o.you } : null;
-}
-
 /** `GET /v1/charts`: junk entries are skipped, the list is capped. */
 export function parseChartsRes(v: unknown): ChartedIsland[] {
   const list = obj(v)?.islands;
@@ -79,4 +68,62 @@ export function parseChartsRes(v: unknown): ChartedIsland[] {
       out.push({ id: o.id, you: o.you, ...f });
   }
   return out;
+}
+
+/** What a player records on the map. visit: a city's shore; pass: a plain island; sight: a city's light; secret: a hidden spot (cell id); festival: `theme:cityId`. */
+export const VISIT_KINDS = ['visit', 'pass', 'sight', 'secret', 'festival'] as const;
+export type VisitKind = (typeof VISIT_KINDS)[number];
+
+/** One record as the server keeps it; `hour` (0..24) and `moon` (0..1) are the world clock at `at`. */
+export interface VisitRow {
+  kind: VisitKind;
+  key: string;
+  at: number;
+  hour: number;
+  moon: number;
+}
+/** Most passes (and most sightings) the server returns; stamps (visits, secrets, festivals) are never cut. */
+export const MAX_MARKS = 3000;
+const MAX_VISITS = 12_000;
+
+const KEY_MAX = 80;
+function rowOf(v: unknown): VisitRow | null {
+  const o = obj(v);
+  if (!o || !VISIT_KINDS.includes(o.kind as VisitKind) || typeof o.key !== 'string') return null;
+  if (o.key.length === 0 || o.key.length > KEY_MAX || !at(o.at)) return null;
+  const hour = o.hour,
+    moon = o.moon;
+  if (typeof hour !== 'number' || !(hour >= 0 && hour <= 24) || typeof moon !== 'number' || !(moon >= 0 && moon <= 1))
+    return null;
+  return { kind: o.kind as VisitKind, key: o.key, at: o.at, hour, moon };
+}
+
+/** `GET /v1/visits`: junk skipped, capped. */
+export function parseVisitsRes(v: unknown): VisitRow[] {
+  const list = obj(v)?.visits;
+  if (!Array.isArray(list)) return [];
+  const out: VisitRow[] = [];
+  for (const e of list.slice(0, MAX_VISITS) as unknown[]) {
+    const r = rowOf(e);
+    if (r) out.push(r);
+  }
+  return out;
+}
+
+export interface VisitRes {
+  /** False when the server already had this record. */
+  isNew: boolean;
+  stamp: VisitRow;
+  /** Visits and passes only: who found the island first. */
+  first: FirstInfo | null;
+  you: boolean;
+}
+
+/** `POST /v1/visits`. */
+export function parseVisitRes(v: unknown): VisitRes | null {
+  const o = obj(v);
+  const stamp = rowOf(o?.stamp);
+  if (!o || !stamp || typeof o.isNew !== 'boolean' || typeof o.you !== 'boolean') return null;
+  const first = o.first === null ? null : firstOf(o.first);
+  return o.first !== null && !first ? null : { isNew: o.isNew, stamp, first, you: o.you };
 }

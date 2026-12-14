@@ -159,3 +159,112 @@ body:has(.mp.open) .sh-hints {
 body:has(.mp.open) .sh-cabin .sh-col {
   visibility: hidden;
 }
+
+/* Compass: a fixed north-up rose with the boat's heading needle, and the live position, at the lower right of the full map. */
+.mp-compass {
+  position: absolute;
+  right: clamp(16px, 3vw, 40px);
+  bottom: clamp(14px, 3vh, 32px);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--foam);
+  text-shadow: 0 1px 8px rgba(14, 26, 43, 0.9);
+}
+.mp.open .mp-compass {
+  display: flex;
+}
+.mp-compass svg {
+  width: 112px;
+  height: 112px;
+  overflow: visible;
+  filter: drop-shadow(0 1px 6px rgba(14, 26, 43, 0.8));
+}
+.mc-ring {
+  fill: rgba(14, 26, 43, 0.55);
+  stroke: var(--foam);
+  stroke-width: 1.4;
+}
+.mc-thin {
+  fill: none;
+  stroke-width: 0.6;
+  opacity: 0.5;
+}
+.mc-ticks {
+  stroke: var(--foam);
+  stroke-width: 0.9;
+  opacity: 0.6;
+}
+.mc-rose {
+  fill: none;
+  stroke: var(--foam);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  opacity: 0.75;
+}
+.mc-half {
+  fill: var(--foam);
+  stroke: none;
+  opacity: 0.28;
+}
+.mc-n {
+  fill: var(--lamp);
+  font:
+    500 11px Jost,
+    'Avenir Next',
+    sans-serif;
+  text-anchor: middle;
+  text-shadow: none;
+  paint-order: stroke;
+  stroke: rgba(14, 26, 43, 0.9);
+  stroke-width: 3px;
+}
+.mc-needle {
+  fill: var(--lamp);
+  stroke: var(--ink);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  transform-origin: 0 0;
+  transition: transform 0.25s ease-out;
+}
+.mc-hub {
+  fill: var(--ink);
+  stroke: var(--foam);
+  stroke-width: 1;
+}
+.mc-read {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mist);
+}
+.mc-hdg {
+  font-size: 20px;
+  color: var(--foam);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mc-needle {
+    transition: none;
+  }
+}
+
+/* Offline note: a quiet line under the close button, only on the full map. */
+.mp-note {
+  position: absolute;
+  top: calc(clamp(14px, 3vh, 32px) + 48px);
+  right: clamp(16px, 3vw, 40px);
+  display: none;
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: var(--mist);
+  text-shadow: 0 1px 8px rgba(14, 26, 43, 0.9);
+}
+.mp.open .mp-note:not([hidden]) {
+  display: block;
+}

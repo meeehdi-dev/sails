@@ -60,6 +60,8 @@ export interface SailsMap {
   /** True while the full map is open or opening. */
   readonly isOpen: boolean;
   update(playing: boolean, x: number, z: number, yaw: number, speedMs: number): void;
+  /** Offline (or not yet loaded): the full map says so instead of silently showing nothing. */
+  setOffline(offline: boolean): void;
 }
 
 const R = 110; // minimap radius, px (220px circle)
@@ -104,7 +106,30 @@ export function createMap(): SailsMap {
   const legend = document.createElement('ul');
   legend.className = 'mp-legend';
   legend.setAttribute('aria-label', 'Map legend');
-  root.append(canvas, hit, speedEl, closeBtn, legend);
+  // Compass (full map only): the map is north-up, so the rose is fixed and the lamp-coloured needle turns with the boat's heading.
+  const compass = document.createElement('div');
+  compass.className = 'mp-compass';
+  compass.setAttribute('role', 'img');
+  compass.innerHTML = `<svg viewBox="-60 -60 120 120" aria-hidden="true">
+    <circle r="52" class="mc-ring"/><circle r="44" class="mc-ring mc-thin"/>
+    <path class="mc-ticks" d="${Array.from({ length: 32 }, (_, i) => {
+      const a = (i * Math.PI) / 16,
+        r0 = i % 4 === 0 ? 44 : 47;
+      return `M${(Math.sin(a) * r0).toFixed(1)} ${(-Math.cos(a) * r0).toFixed(1)}L${(Math.sin(a) * 52).toFixed(1)} ${(-Math.cos(a) * 52).toFixed(1)}`;
+    }).join('')}"/>
+    <path class="mc-rose" d="M0-40L6-6L40 0L6 6L0 40L-6 6L-40 0L-6-6Z"/>
+    <path class="mc-rose mc-half" d="M0-40L6-6L0 0ZM40 0L6 6L0 0ZM0 40L-6 6L0 0ZM-40 0L-6-6L0 0Z"/>
+    <text x="0" y="-47.5" class="mc-n">N</text>
+    <g class="mc-needle"><path d="M0-34L4.5 4L0 0L-4.5 4Z"/></g>
+    <circle r="2.4" class="mc-hub"/></svg><p class="mc-read"><span class="mc-hdg"></span><span class="mc-pos"></span></p>`;
+  const needle = compass.querySelector<SVGGElement>('.mc-needle')!;
+  const hdgText = compass.querySelector('.mc-hdg')!;
+  const posText = compass.querySelector('.mc-pos')!;
+  const note = document.createElement('p');
+  note.className = 'mp-note';
+  note.hidden = true;
+  note.textContent = "Offline \u2014 the chart can't be updated";
+  root.append(canvas, hit, speedEl, closeBtn, legend, compass, note);
   document.body.appendChild(root);
   const ctx = canvas.getContext('2d')!;
 
@@ -492,6 +517,9 @@ export function createMap(): SailsMap {
   buildLegend();
 
   return {
+    setOffline(offline) {
+      note.hidden = !offline;
+    },
     setMarks(layer, list) {
       marks[layer] = list;
       buildLegend();
@@ -547,6 +575,19 @@ export function createMap(): SailsMap {
       boatX = x;
       boatZ = z;
 
+      if (progress > 0) {
+        const deg = ((Math.round((-yaw * 180) / Math.PI) % 360) + 360) % 360; // bearing: forward is (-sin yaw, -cos yaw), north is -z
+        const text = `${String(deg).padStart(3, '0')}°`;
+        if (hdgText.textContent !== text) {
+          hdgText.textContent = text;
+          needle.style.transform = `rotate(${deg}deg)`;
+        }
+        const ew = Math.round(x),
+          ns = Math.round(-z); // north is -z
+        const pos = `${Math.abs(ns)} m ${ns >= 0 ? 'N' : 'S'} · ${Math.abs(ew)} m ${ew >= 0 ? 'E' : 'W'}`;
+        if (posText.textContent !== pos) posText.textContent = pos;
+        compass.setAttribute('aria-label', `Heading ${text}, ${pos}`);
+      }
       const kn = Math.round(speedMs * 19.4); // tenths of a knot (speed × 1.94, as in debug.ts)
       if (kn !== lastSpeed) {
         lastSpeed = kn;

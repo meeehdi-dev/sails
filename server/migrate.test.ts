@@ -47,7 +47,7 @@ describe('D1 migration', () => {
     );
     for (const gone of ['lanterns', 'sky_finds', 'bottles', 'catches', 'fish_stats', 'players_new'])
       assert.ok(!names.includes(gone), gone);
-    assert.equal((chk.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 17);
+    assert.equal((chk.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 19);
     assert.equal(chk.prepare('PRAGMA foreign_key_check').all().length, 0);
     // the previous container's insert (with recovery_hash) still works during a rolling deploy
     chk.exec(

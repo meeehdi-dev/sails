@@ -1,9 +1,10 @@
-// PURE random start: a point near the spawn in open water, so every new player starts somewhere different.
+// PURE random start: a point near the spawn in open water, so every new player starts somewhere different but close to the others.
 import { SPAWN_CLEAR, islandsNear, type IslandData } from './gen.ts';
 import { secretsNear, secretSolids } from './secrets.ts';
 import { WORLD_SPAWN, WORLD_SEED, type Point } from './state.ts';
 
-export const START_RANGE = 8000;
+/** New players start within ~1.5 km of the shared spawn, so they meet; still random, always in open water. */
+export const START_RANGE = 1500;
 const scratch: IslandData[] = [];
 
 /** `rng` gives floats in [0, 1). Falls back to the spawn (always clear) if no open water turns up. */

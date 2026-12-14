@@ -1,11 +1,9 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { MOOR_LAT, moorSpot, type MoorSpot } from '../boat/moor.ts';
 import { islandsInCell } from '../world/gen.ts';
-import { cityOf } from '../world/city.ts';
-import { LANDMARK_R, MOUND_FOOT } from '../world/city.ts';
-import { decorate, inDock } from '../world/decor.ts';
-import { lighthouseOf } from '../world/lighthouse.ts';
+import { DOCK_HALF_W, DOCK_LEN, decorate, inDock } from '../world/decor.ts';
 import { dockTip } from '../world/dock.ts';
 import { cairnSite, CLEAR } from './site.ts';
 
@@ -14,35 +12,27 @@ const cities = (seed: number, n: number) =>
     .flat()
     .filter((i) => i.city);
 
-test('a cairn site beside the dock root, clear of buildings, lighthouse and dock; deterministic', () => {
-  let found = 0;
+test('the cairn stands on the dock planks near the shore end, off the tip and the boat berth; deterministic', () => {
   const all = cities(3, 40);
   assert.ok(all.length > 10);
+  const spot: MoorSpot = { x: 0, z: 0, yaw: 0 };
   for (const i of all) {
-    const s = cairnSite(i.id, 3, null);
-    assert.deepEqual(s, cairnSite(i.id, 3, null));
-    if (!s) continue;
-    found++;
-    const city = cityOf(i, 3)!,
-      d = decorate(i, 3),
+    const s = cairnSite(i.id, 3, null)!,
+      d = decorate(i, 3).dock!,
       tip = dockTip(i.id, 3, null)!;
-    assert.ok(Math.hypot(s.x - tip.x, s.z - tip.z) < 45, 'near the dock');
-    assert.ok(s.y > 0.05, 'on dry sand');
-    for (const b of city.buildings)
-      assert.ok(Math.hypot(b.x - s.x, b.z - s.z) >= Math.hypot(b.w, b.d) / 2 + CLEAR - 1e-6);
-    const lh = lighthouseOf(i, 3, d);
-    if (lh) assert.ok(Math.hypot(lh.x - s.x, lh.z - s.z) > lh.radius + CLEAR);
-    assert.ok(!inDock(d.dock, s.x, s.z, CLEAR), 'off the dock');
-    assert.ok(
-      Math.hypot(s.x - city.landmark.x, s.z - city.landmark.z) > LANDMARK_R + CLEAR - 1e-6,
-      'clear of the landmark',
-    );
-    assert.ok(Math.hypot(s.x - i.x, s.z - i.z) > MOUND_FOOT + CLEAR - 1e-6, 'clear of the mound');
-    if (d.cliff)
-      assert.ok(Math.hypot(d.cliff.x - s.x, d.cliff.z - s.z) > 9 * d.cliff.scale + CLEAR - 1e-6, 'clear of the cliff');
-    for (const p of d.palms) assert.ok(Math.hypot(p.x - s.x, p.z - s.z) >= CLEAR);
+    assert.deepEqual(s, cairnSite(i.id, 3, null));
+    assert.ok(inDock(d, s.x, s.z), 'on the dock');
+    // the whole pile fits on the planks
+    for (let a = 0; a < 8; a++)
+      assert.ok(inDock(d, s.x + Math.cos(a) * CLEAR, s.z + Math.sin(a) * CLEAR, 1e-6), 'the pile stays on the planks');
+    assert.ok(Math.hypot(s.x - tip.x, s.z - tip.z) > DOCK_LEN / 2, 'in the shore half, clear of the tip');
+    // clear of the mooring spot on either side of the dock
+    for (const side of [1, -1]) {
+      moorSpot(d, d.x + Math.cos(d.yaw) * side, d.z - Math.sin(d.yaw) * side, d.yaw, spot);
+      assert.ok(Math.hypot(s.x - spot.x, s.z - spot.z) > CLEAR + 1.5, 'clear of the berth');
+    }
+    assert.ok(MOOR_LAT > DOCK_HALF_W);
   }
-  assert.ok(found >= all.length * 0.8, `${found}/${all.length} cities have a cairn`);
 });
 
 test('no site for a plain island or an unknown id', () => {

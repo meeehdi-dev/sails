@@ -37,7 +37,7 @@ test('layout: on land, capped, no overlaps, clear of landmark, dock and palms', 
   for (const i of cities(3, 40)) {
     const c = cityOf(i, 3)!,
       d = decorate(i, 3);
-    assert.ok(c.buildings.length > 10 && c.buildings.length <= MAX_BUILDINGS, `${c.buildings.length}`);
+    assert.ok(c.buildings.length >= 6 && c.buildings.length <= MAX_BUILDINGS, `${c.buildings.length}`);
     c.buildings.forEach((b, k) => {
       assert.ok(Math.hypot(b.x - i.x, b.z - i.z) <= 0.85 * SHORE * i.r && b.y > 0);
       assert.ok(Math.hypot(b.x - i.x, b.z - i.z) > c.landmark.radius);

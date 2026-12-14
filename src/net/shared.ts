@@ -1,43 +1,32 @@
-// The shared map over the wire: queued discovery claims (outbox) and chart fetches. Offline just means nothing happens.
+// The shared map over the wire: visit posts and chart fetches. Strictly online: offline just means nothing happens (no queue).
 import { CELL } from '../world/gen.ts';
 import {
   cellsParam,
   parseChartsRes,
-  parseDiscoveryRes,
+  parseVisitRes,
+  parseVisitsRes,
   type CellRef,
   type ChartedIsland,
-  type DiscoveryRes,
+  type VisitKind,
+  type VisitRes,
+  type VisitRow,
 } from '../shared/discoveries.ts';
 import type { Online } from './online.ts';
-import type { Outbox } from './outbox.ts';
-
-export const DISCOVERY_KIND = 'discovery';
-
-/** Claim an island: replayed in order once online. The server decides who was first. */
-export const claimIsland = (outbox: Outbox, islandId: string): void =>
-  outbox.enqueue(DISCOVERY_KIND, islandId, { islandId });
 
 /** Unknown token, server too old or in trouble, rate limited: try later; anything else is a refusal for good. */
 export const transient = (status: number): boolean =>
   status === 0 || status === 401 || status === 404 || status === 405 || status === 429 || status >= 500;
 
-export function handleClaims(
-  outbox: Outbox,
-  online: Pick<Online, 'api'>,
-  onResult: (islandId: string, r: DiscoveryRes) => void,
-): void {
-  outbox.setHandler(DISCOVERY_KIND, async (payload) => {
-    const islandId = (payload as { islandId?: unknown } | null)?.islandId;
-    if (typeof islandId !== 'string') return 'drop';
-    const r = await online.api('POST', '/v1/discoveries', { islandId });
-    if (!r) return 'retry';
-    if (r.ok) {
-      const res = parseDiscoveryRes(r.data);
-      if (res) onResult(islandId, res);
-      return 'ok';
-    }
-    return transient(r.status) ? 'retry' : 'drop';
-  });
+/** Records a map event (city visit, island passed, light sighted, hidden spot, festival) on the server. Null while offline or refused. */
+export async function postVisit(online: Pick<Online, 'api'>, kind: VisitKind, key: string): Promise<VisitRes | null> {
+  const r = await online.api('POST', '/v1/visits', { kind, key });
+  return r?.ok ? parseVisitRes(r.data) : null;
+}
+
+/** The player's own record. Null while offline. */
+export async function fetchVisits(online: Pick<Online, 'api'>): Promise<VisitRow[] | null> {
+  const r = await online.api('GET', '/v1/visits');
+  return r?.ok ? parseVisitsRes(r.data) : null;
 }
 
 /** The cells within `radius` of a world position, nearest square only (at most (2r+1)^2). */
@@ -54,5 +43,11 @@ export async function fetchCharts(
   cells: readonly CellRef[],
 ): Promise<ChartedIsland[] | null> {
   const r = await online.api('GET', `/v1/charts?cells=${cellsParam(cells)}`);
+  return r?.ok ? parseChartsRes(r.data) : null;
+}
+
+/** The newest discoveries anywhere (the first look at the shared map). */
+export async function fetchRecentCharts(online: Pick<Online, 'api'>): Promise<ChartedIsland[] | null> {
+  const r = await online.api('GET', '/v1/charts?recent=1');
   return r?.ok ? parseChartsRes(r.data) : null;
 }
