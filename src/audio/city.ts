@@ -141,6 +141,7 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
     fwLoading = false,
     fwRetry = 0, // s until the next load attempt after a failure
     fwBackoff = 5,
+    fwWarned = false,
     fwEnd = -1, // schedule is consumed up to here (world s); -1 = not started
     fwSec = -1,
     fwBufs: [AudioBuffer, AudioBuffer] | null = null, // shell, crackle
@@ -245,7 +246,9 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
             audio.loadBuffer(catalog.audio['firework-crackle']!.url),
           ])
             .then((x) => void (fwBufs = x))
-            .catch(() => {
+            .catch((err) => {
+              if (!fwWarned) console.warn('fireworks: sample load failed', err);
+              fwWarned = true;
               fwRetry = fwBackoff;
               fwBackoff = Math.min(60, fwBackoff * 2);
             })

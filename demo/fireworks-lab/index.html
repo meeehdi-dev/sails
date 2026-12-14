@@ -67,7 +67,7 @@
 <script>
 // Run from the repo root: python3 -m http.server 8071   then open http://localhost:8071/demo/fireworks-lab/
 // MIX mirrors src/audio/fireworkmix.ts (keep in sync when tweaking). The game uses only fireworks/394174 + fireworks/750682.
-const MIX = { level: 0.4, cutoffNear: 6000, cutoffScale: 700, echoDelay: 0.46, echoFb: 0.06, echoWet: 0.12, echoCutoff: 2200, reverbSec: 2, reverbWet: 0.22, singleChance: 0.55, maxShells: 5, spanMin: 0.1, spanMax: 0.8, rateMin: 0.85, rateMax: 1.15, gainMin: 0.55, crackleChance: 0.4, crackleAfter: [0.25, 0.6], crackleLevel: 0.5 };
+const MIX = { level: 0.4, shellGain: 4, cutoffNear: 6000, cutoffScale: 700, echoDelay: 0.46, echoFb: 0.06, echoWet: 0.12, echoCutoff: 2200, reverbSec: 2, reverbWet: 0.22, singleChance: 0.55, maxShells: 5, spanMin: 0.1, spanMax: 0.8, rateMin: 0.85, rateMax: 1.15, gainMin: 0.55, crackleChance: 0.4, crackleAfter: [0.25, 0.6], crackleLevel: 0.5 };
 const RANGE = 1900;
 const DISTS = [['Near 300 m', 300], ['Mid 800 m', 800], ['Far 1.4 km', 1400]];
 let ctx = null, shellBuf = null, crackBuf = null;
@@ -79,17 +79,18 @@ function pick(key) {
   let s = key >>> 0;
   const r = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const m = MIX, n = r() < m.singleChance ? 1 : 2 + Math.min(m.maxShells - 2, Math.floor(r() * (m.maxShells - 1))), span = m.spanMin + r() * (m.spanMax - m.spanMin), shells = [];
-  for (let i = 0; i < n; i++) shells.push({ dt: i === 0 ? 0 : i === n - 1 ? span : Math.min(span, span * (i + (r() - 0.5) * 0.6) / (n - 1)), rate: m.rateMin + r() * (m.rateMax - m.rateMin), gain: (m.gainMin + r() * (1 - m.gainMin)) * (n > 1 ? 0.75 : 1) });
+  for (let i = 0; i < n; i++) shells.push({ dt: i === 0 ? 0 : i === n - 1 ? span : Math.min(span, span * (i + (r() - 0.5) * 0.6) / (n - 1)), rate: m.rateMin + r() * (m.rateMax - m.rateMin), gain: (m.gainMin + r() * (1 - m.gainMin)) * (n > 1 ? 0.75 : 1) * m.shellGain });
   const crackle = r() < m.crackleChance;
   return { shells, crackle, crackleAt: shells[n - 1].dt + m.crackleAfter[0] + r() * (m.crackleAfter[1] - m.crackleAfter[0]), crackleRate: 0.9 + r() * 0.2 };
 }
 let bus_ = null, busNodes = null;
 const busFor = () => (bus_ ??= bus()); // one echo/reverb bus, built once
 function bus() {
-  const p = MIX, input = ctx.createGain(), out = ctx.destination, echo = ctx.createDelay(2), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain();
+  const p = MIX, input = ctx.createGain(), out = ctx.createGain(), echo = ctx.createDelay(2), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain();
   lp.type = 'lowpass'; lp.frequency.value = p.echoCutoff; echo.delayTime.value = p.echoDelay; fb.gain.value = p.echoFb; wet.gain.value = p.echoWet;
   input.connect(out); input.connect(echo); echo.connect(lp); lp.connect(fb); fb.connect(echo); lp.connect(wet); wet.connect(out);
   const v = ctx.createConvolver(), vw = ctx.createGain(); v.buffer = impulse(p.reverbSec); vw.gain.value = p.reverbWet; input.connect(v); v.connect(vw); vw.connect(out);
+  out.gain.value = 0.25; out.connect(ctx.destination); // the game's default master level
   busNodes = { echo, fb, lp, wet, v, vw };
   return input;
 }

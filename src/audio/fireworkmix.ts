@@ -13,6 +13,8 @@ export const FIREWORK_RANGE = 1900;
 export const MIX = {
   /** Peak gain of a burst at 0 m before the distance falloff (gentle: shells overlap). */
   level: 0.4,
+  /** Shell sample gain: the recording is ~-33.6 LUFS vs the crackle's -21.2 (≈+12 dB at 4). */
+  shellGain: 4,
   /** Distance low-pass: cutoff (Hz) at 0 m and the distance (m) over which it falls by e. */
   cutoffNear: 6000,
   cutoffScale: 700,

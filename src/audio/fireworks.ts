@@ -157,7 +157,8 @@ export function createFireworkPlayer(
         v.srcs.push(s);
         v.end = Math.max(v.end, at + buf.duration / rate + 0.1);
       };
-      for (let i = 0; i < pick.n; i++) play(shellBuf, t + shells[i]!.dt, shells[i]!.rate, shells[i]!.gain);
+      for (let i = 0; i < pick.n; i++)
+        play(shellBuf, t + shells[i]!.dt, shells[i]!.rate, shells[i]!.gain * MIX.shellGain);
       if (pick.crackle) play(crackleBuf, t + pick.crackleAt, pick.crackleRate, MIX.crackleLevel);
     },
     dispose() {
