@@ -506,8 +506,8 @@ export function festiveLayout(island: IslandData, seed: number, city: City, deco
     const rad = R * 0.95;
     put(0, 2.6, 0, 1.4, col(i), KIND.parade, i / rc.parade, 120, rad, 0.1);
   }
-  // --- fireworks over every celebrating island: a rocket and two shells of sparks per burst (a big ball and a smaller inner ring
-  // in a second colour), high above the town, staggered by their own loop length and phase
+  // --- fireworks over every celebrating island: one rocket light per burst, high above the town, staggered by its own loop length
+  // and phase. The burst itself (shape, stars, crackle) is drawn from the burst key by render/festive.ts (see fireworklook.ts).
   const bursts = Math.max(rc.bursts, 4);
   for (let b = 0; b < bursts; b++) {
     const a = rr(0, Math.PI * 2),
@@ -516,37 +516,8 @@ export function festiveLayout(island: IslandData, seed: number, city: City, deco
       z = Math.sin(a) * rad,
       h = rr(150, 230),
       period = DIVS[1 + Math.floor(rng() * 4)]!,
-      phase = rng(),
-      c = col(b),
-      c2 = col(b + 1),
-      sc = rr(0.9, 1.25);
+      phase = rng();
     put(x, h, z, 2.4, [1, 0.9, 0.6], KIND.firework, phase, period, ROCKET_S, 1, 0, 0, 0, h);
-    for (let k = 0; k < 48; k++) {
-      const inner = k >= 30,
-        n = inner ? 18 : 30,
-        i = inner ? k - 30 : k;
-      // an even-ish sphere of directions (Fibonacci), speeds a little varied
-      const u = 1 - (2 * (i + 0.5)) / n,
-        s = Math.sqrt(1 - u * u),
-        ph = i * 2.399963 + (inner ? 1 : 0),
-        sp = (inner ? rr(22, 28) : rr(46, 58)) * sc;
-      put(
-        x,
-        h,
-        z,
-        inner ? 4.2 : 5,
-        inner ? c2 : c,
-        KIND.firework,
-        phase,
-        period,
-        ROCKET_S,
-        0,
-        Math.cos(ph) * s * sp,
-        u * sp,
-        Math.sin(ph) * s * sp,
-        h,
-      );
-    }
   }
   return lay;
 }
@@ -583,7 +554,7 @@ export function burstsBetween(
   const d = lay.data;
   for (let i = 0; i < lay.n && n < out.length; i++) {
     const o = i * STRIDE;
-    if (d[o + 7] !== KIND.firework || d[o + 11]! < 0.5) continue; // sparks and halo are not rockets
+    if (d[o + 7] !== KIND.firework || d[o + 11]! < 0.5) continue; // only rockets make bursts
     const per = d[o + 9]!,
       ph = d[o + 8]!;
     for (let k = Math.ceil((t0 - ROCKET_S) / per + ph); n < out.length; k++) {

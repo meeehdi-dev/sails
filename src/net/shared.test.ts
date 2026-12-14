@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cellsAround, fetchCharts, fetchRecentCharts, fetchVisits, postVisit } from './shared.ts';
+import { cellsAround, fetchCharts, fetchRecentCharts, fetchVisits, postVisit, visitRetryMs } from './shared.ts';
 
 const reply = (r: unknown) => ({ api: async () => r }) as never;
 const ok = (data: unknown) => reply({ ok: true, status: 200, data });
@@ -41,4 +41,11 @@ test('charts fetch and cell window', async () => {
   assert.equal(await fetchRecentCharts(reply(null)), null);
   const l = await fetchCharts(ok({ islands: [{ id: '0,0,0', name: 'Bo', at: 2, you: false }] }), [[0, 0]]);
   assert.equal(l?.[0]?.name, 'Bo');
+});
+
+test('a refused visit post (403: no fresh position yet) keeps retrying for minutes, not seconds', () => {
+  const waits: number[] = [];
+  for (let i = 0; visitRetryMs(i) !== null; i++) waits.push(visitRetryMs(i)!);
+  assert.equal(visitRetryMs(0), 4000);
+  assert.ok(waits.reduce((a, b) => a + b, 0) >= 120_000 && waits.every((w) => w <= 30_000));
 });

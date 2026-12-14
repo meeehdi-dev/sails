@@ -22,8 +22,8 @@ import type { Weather } from './weather.ts';
 
 const POOL: Record<Quality, number> = { low: 120, medium: 280, high: 480 };
 const MAX = POOL.high;
-const BOX = new Vector3(28, 16, 28); // m around the camera; 9 m/s * 3600 s is a whole number of box heights, so the uTime wrap doesn't jump
-const FALL = 9; // m/s: gentle (real rain is faster)
+const BOX = new Vector3(28, 16, 28); // m around the camera; 12 m/s * 3600 s is a whole number of box heights, so the uTime wrap doesn't jump
+const FALL = 12; // m/s: brisk, readable streaks (a time-varying speed would make streaks jump). 12 m/s * 3600 s = whole box heights (16 m)
 
 const VERT = /* glsl */ `
 uniform float uTime, uLen, uW;
@@ -85,7 +85,7 @@ export function createRain(scene: Scene): Rain {
       uBox: { value: BOX },
       uCam: { value: cam },
       uSlant: { value: new Vector2() },
-      uLen: { value: 1.6 },
+      uLen: { value: 2.6 },
       uW: { value: 0.0045 },
     },
     vertexShader: VERT,

@@ -40,6 +40,9 @@ export const PALM_MIN_D = SHORE * 0.5,
 export const CLIFF_H = 15;
 export const DOCK_LEN = 10,
   DOCK_HALF_W = 2.2;
+/** Collision bumps along the dock's axis (m from its centre, toward the tip) and their radius: a row of circles that hugs the planks (the GLB is ±2.12 m wide), so a hull circle touching one rides alongside the deck. */
+export const DOCK_BUMP_AT = [-4.5, -2.7, -0.9, 0.9, 2.7, 4.5] as const,
+  DOCK_BUMP_R = 2.15;
 const SALT = 0xdec0;
 
 /** Is (x, z) inside the dock footprint (grown by `pad`)? */

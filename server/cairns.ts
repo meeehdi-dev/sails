@@ -19,18 +19,18 @@ export function placeStone(
   cairnId: string,
   body: Record<string, unknown>,
   now: number,
-): { ok: true; seq: number } | Fail {
+): { ok: true; seq: number; isNew: boolean } | Fail {
   const id = body.id;
   if (typeof id !== 'string' || !STONE_ID_RE.test(id)) return { ok: false, status: 422, error: 'Bad stone id' };
   if (!known(cairnId)) return { ok: false, status: 422, error: 'Unknown cairn' };
   const prior = db.cairnStoneById(id);
   if (prior)
     return prior.playerId === playerId && prior.cairnId === cairnId
-      ? { ok: true, seq: prior.seq }
+      ? { ok: true, seq: prior.seq, isNew: false }
       : { ok: false, status: 409, error: 'Id taken' };
   if (db.cairnLast(cairnId)?.playerId === playerId) return { ok: false, status: 409, error: TWICE_ERROR };
   const seq = db.insertCairnStone(cairnId, id, playerId, now);
-  return seq === null ? { ok: false, status: 409, error: 'Id taken' } : { ok: true, seq };
+  return seq === null ? { ok: false, status: 409, error: 'Id taken' } : { ok: true, seq, isNew: true };
 }
 
 /** The count and the newest CAIRN_DETAIL_MAX stones (day-rounded times, current names). */

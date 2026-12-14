@@ -2,6 +2,7 @@
 // Everything arriving from the other side goes through a sanitizer; nothing here throws.
 
 import { DEFAULT_BOAT, isBoatId } from '../boat/catalog.ts';
+import { STONE_ID_RE } from './cairns.ts';
 import { validateName } from './names.ts';
 
 /** Auth tokens are 32 random bytes as base64url (43 chars). */
@@ -61,7 +62,9 @@ export type ServerMsg =
   | { t: 'join'; id: string; name: string }
   | { t: 'leave'; id: string }
   /** Someone was first to find an island (`notify`: worth a pop-up; the map updates either way). */
-  | { t: 'found'; id: string; by: string; at: number; notify: boolean };
+  | { t: 'found'; id: string; by: string; at: number; notify: boolean }
+  /** Someone added a stone to a cairn near you (`at` rounded to the day, like the GET). */
+  | { t: 'stone'; cairn: string; id: string; by: string; at: number };
 
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const wrapPi = (a: number): number => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
@@ -184,6 +187,19 @@ export function parseServerMsg(raw: unknown): ServerMsg | null {
   if (o.t === 'found' && typeof o.id === 'string' && ISLAND_ID_RE.test(o.id) && num(o.at) && o.at >= 0) {
     const n = validateName(o.by);
     if (n.ok) return { t: 'found', id: o.id, by: n.name, at: o.at, notify: o.notify === true };
+  }
+  if (
+    o.t === 'stone' &&
+    typeof o.cairn === 'string' &&
+    ISLAND_ID_RE.test(o.cairn) &&
+    typeof o.id === 'string' &&
+    STONE_ID_RE.test(o.id) &&
+    num(o.at) &&
+    o.at >= 0 &&
+    o.at <= 8.64e15
+  ) {
+    const n = validateName(o.by);
+    if (n.ok) return { t: 'stone', cairn: o.cairn, id: o.id, by: n.name, at: o.at };
   }
   if (o.t === 'leave' && id(o.id)) return { t: 'leave', id: o.id as string };
   return null;

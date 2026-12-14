@@ -17,6 +17,10 @@ import type { Online } from './online.ts';
 export const transient = (status: number): boolean =>
   status === 0 || status === 401 || status === 404 || status === 405 || status === 429 || status >= 500;
 
+/** Wait (ms) before retry number `tries` (0-based) of a refused visit post (403 = no fresh position yet, or the socket is still authenticating); null = give up (~4 min in all). */
+export const visitRetryMs = (tries: number): number | null =>
+  tries < 10 ? Math.min(30_000, 4000 * (tries + 1)) : null;
+
 /** Records a map event (city visit, island passed, light sighted, hidden spot, festival) on the server. Null while offline or refused. */
 export async function postVisit(online: Pick<Online, 'api'>, kind: VisitKind, key: string): Promise<VisitRes | null> {
   const r = await online.api('POST', '/v1/visits', { kind, key });

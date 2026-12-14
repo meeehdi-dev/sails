@@ -3,7 +3,7 @@ float h3(vec3 p){ p=fract(p*0.3183099+vec3(0.1,0.2,0.3)); p*=17.0; return fract(
 void main(){
   vec3 d=normalize(vDir); float y=d.y;
   vec3 c=mix(uFogColor,uZenith,pow(clamp(y,0.0,1.0),0.5));
-  float up=smoothstep(-0.04,0.0,y);
+  float up=smoothstep(0.0,0.006,y); // sun/moon end at the true horizon: below it the sea (fogged to the horizon colour, plane edge ~1 deg down) must not glow through island silhouettes
   // stars (cells of a cube grid, round dots, twinkling)
   vec3 q=d*140.0; float r=h3(floor(q));
   float st=step(0.98,r)*step(length(fract(q)-0.5),0.38)*smoothstep(0.02,0.25,y);

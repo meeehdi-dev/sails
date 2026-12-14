@@ -10,6 +10,7 @@ import { makeAudioState } from './audio/state.ts';
 import { createBoat as createBoatModel } from './boat/model.ts';
 import { createDropDetector } from './boat/drop.ts';
 import { MAX_SPEED, createBoat, stepBoat } from './boat/physics.ts';
+import { bumpBoats } from './boat/bump.ts';
 import { createMoor, stepMoor } from './boat/moor.ts';
 import { dockOf } from './world/dock.ts';
 import { createBowSpray } from './boat/spray.ts';
@@ -29,7 +30,7 @@ import {
   wavePhase,
 } from './ocean/waves.ts';
 import { auroraAt, auroraShown } from './sky/aurora.ts';
-import { makeWeather, weatherAt, weatherFor } from './sky/weather.ts';
+import { makeWeather, timeOfDay, weatherAt, weatherFor } from './sky/weather.ts';
 import { parseParams } from './params.ts';
 import { createBeacons, lightFogFor } from './render/beacons.ts';
 import { createRenderer } from './render/renderer.ts';
@@ -46,7 +47,7 @@ import { createDebugUI } from './ui/debug.ts';
 import { createDiscovery, REARM_DIST } from './world/discovery.ts';
 import { createMap, type MapMark } from './ui/map.ts';
 import { createCharting, islandById } from './world/charting.ts';
-import { SHORE } from './world/shore.ts';
+import { GROUND, SHORE } from './world/shore.ts';
 import { loadProfile, saveProfile } from './profile.ts';
 import { createOnline } from './net/online.ts';
 import { EPOCH_KEY, clearWipedState, epochAction, hasOldState, readEpoch, writeEpoch } from './net/epoch.ts';
@@ -55,7 +56,8 @@ import { HUD_R, createRemotes } from './players/remote.ts';
 import { serverConfig } from './net/client.ts';
 import { createClockFeed, loadOffset } from './net/clocksync.ts';
 import { outbox } from './net/outbox.ts';
-import { cellsAround, fetchCharts, fetchRecentCharts, fetchVisits, postVisit } from './net/shared.ts';
+import { createPending } from './net/pendingvisits.ts';
+import { cellsAround, fetchCharts, fetchRecentCharts, fetchVisits, postVisit, visitRetryMs } from './net/shared.ts';
 import {
   applyVisit,
   chartsOf,
@@ -172,7 +174,8 @@ const festivals: ThemeId[] = []; // themes celebrating now (reused)
 const secrets = createSecrets(r.scene, origin, seed, params.city);
 const model = createBoatModel(r.scene);
 const boat = createBoat(start.x, start.z, start.yaw);
-const moor = createMoor();
+const moor = createMoor(),
+  moorIsland = { x: 0, z: 0, r: 0 };
 const wake = createWake();
 const drop = createDropDetector(),
   bowSpray = createBowSpray(r.scene);
@@ -352,6 +355,14 @@ let visitsLoaded = false;
 let visitsLoading = false;
 let visitsNextTry = 0;
 const sent = new Set<string>(); // `${kind}:${key}` posted this session (or being posted)
+interface PendingVisit {
+  kind: VisitKind;
+  key: string;
+  apply: (res: VisitRes) => void;
+  fanfare: ((res: VisitRes) => void) | undefined;
+}
+// Events the server has not confirmed. A reconnect clears the record (clearVisits) but not this list; only a seed change does.
+const pendingVisits = createPending<PendingVisit>();
 const dateText = (at: number): string =>
   new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const clearVisits = (): void => {
@@ -426,9 +437,9 @@ function loadVisits(): void {
     if (list) mergeCharted(shared, list);
     visitsLoaded = true;
     applyCharts();
+    for (const p of pendingVisits.list()) record(p.kind, p.key, p.apply, p.fanfare); // posted before a drop: send again
   });
 }
-const RETRIES = 3;
 /** Posts one map event. `apply` (marks, icons, first finder) runs on every successful reply; `fanfare` (announcements, "new" stamp) only when the server had not recorded it before. A failed post is retried a few times. */
 function record(
   kind: VisitKind,
@@ -438,14 +449,18 @@ function record(
   tries = 0,
 ): void {
   const id = `${kind}:${key}`;
-  if (!trackOn() || !visitsLoaded || sent.has(id)) return;
+  if (!trackOn()) return;
+  pendingVisits.add(id, { kind, key, apply, fanfare });
+  if (!visitsLoaded || sent.has(id)) return; // not loaded yet: loadVisits posts it
   sent.add(id);
   void postVisit(online, kind, key).then((res) => {
     if (!res) {
       sent.delete(id);
-      if (tries < RETRIES) window.setTimeout(() => record(kind, key, apply, fanfare, tries + 1), 6000 * (tries + 1));
+      const wait = visitRetryMs(tries);
+      if (wait !== null) window.setTimeout(() => record(kind, key, apply, fanfare, tries + 1), wait);
       return;
     }
+    pendingVisits.done(id);
     if (res.first) {
       const entry = { id: key, you: res.you, ...res.first };
       if (mergeCharted(shared, [entry]).length) refreshSharedMarks();
@@ -688,7 +703,9 @@ const remotes = createRemotes({
 });
 online.subscribe((m) => {
   if (m.t === 'found') onFound(m);
-  else if (seed === WORLD_SEED) remotes.handle(m, performance.now());
+  else if (m.t === 'stone') {
+    if (cairnsOn()) cairns.addRemote(m.cairn, { id: m.id, at: m.at, by: m.by, mine: false }); // live push; the periodic fetch is the fallback
+  } else if (seed === WORLD_SEED) remotes.handle(m, performance.now());
 });
 const gestureHud = createGestureHud({
   enabled: () => input.enabled,
@@ -865,7 +882,7 @@ function frame(now: number): void {
     clock.moon = world.moon;
   }
   // Weather: a pure function of world time (?weather overrides). Caps only lower wind and waves, for the CPU and the GPU alike.
-  if (params.weather) weatherFor(params.weather, weather);
+  if (params.weather) timeOfDay(world.worldSec, weatherFor(params.weather, weather));
   else weatherAt(world.worldSec, seed, weather);
   windWeather.cap = weather.windCap;
   waveParams.cap = weather.waveCap;
@@ -890,7 +907,21 @@ function frame(now: number): void {
     hy = boat.yaw;
   for (let i = 0; i < MAX_STEPS && acc >= STEP; i++, acc -= STEP) {
     stepBoat(boat, ctl, STEP, waveHeight, islands.circles);
-    stepMoor(moor, boat, cairnNear ? dockOf(nearCairn.id, seed, params.city) : null, ctl.throttle, STEP, ctl.steer); // dock magnetism
+    bumpBoats(boat, remotes.hulls, remotes.hullCount, STEP); // soft bump with other players' boats
+    if (cairnNear) {
+      moorIsland.x = nearCairn.x;
+      moorIsland.z = nearCairn.z;
+      moorIsland.r = (nearCairn.radius / SHORE) * GROUND; // the island's collision circle (see islands.ts)
+    }
+    stepMoor(
+      moor,
+      boat,
+      cairnNear ? dockOf(nearCairn.id, seed, params.city) : null,
+      ctl.throttle,
+      STEP,
+      ctl.steer,
+      moorIsland,
+    ); // dock magnetism
   }
   if (title) {
     boat.x = hx;
@@ -907,6 +938,7 @@ function frame(now: number): void {
   if (live) {
     if (discoverySeed !== seed) {
       discoverySeed = seed;
+      pendingVisits.clear();
       clearVisits();
       if (params.chartsDemo) {
         charts = demoCharts(seed, boat.x, boat.z);
@@ -979,7 +1011,13 @@ function frame(now: number): void {
           addChartMark(sighted ? 'ghost' : 'silhouette', c.id);
       };
       if (params.chartsDemo) mark();
-      else if (visitsLoaded) record(sighted ? 'sight' : 'pass', c.id, mark); // offline: nothing is recorded
+      else
+        record(
+          sighted ? 'sight' : 'pass',
+          c.id,
+          mark,
+          sighted ? undefined : () => stampbook.markNew(`isle:${seed}:${c.id}`),
+        ); // offline: nothing is recorded
     }
     refreshSharedCharts();
     for (const q of secretsNear(boat.x, boat.z, VISIT_R, seed, nearSecrets, params.city)) foundSecret(q);

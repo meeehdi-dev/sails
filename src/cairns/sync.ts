@@ -25,6 +25,8 @@ export interface CairnSync {
   reject(cid: string, sid: string): boolean;
   /** A fresh server list (replaces the cached one). A list that predates one of our acked stones does not erase it. */
   setRemote(cid: string, list: readonly RemoteStone[]): void;
+  /** Someone else's stone pushed live: appended to the cached server list (a no-op when the list is unknown or has it). True when added. */
+  addRemote(cid: string, s: RemoteStone): boolean;
 }
 
 export function createSync(persist: () => boolean, storage?: Storage | null): CairnSync {
@@ -69,6 +71,13 @@ export function createSync(persist: () => boolean, storage?: Storage | null): Ca
         l.filter((x) => x.id !== sid),
       );
       if (persist()) saveOwn(ownMap(), storage);
+      return true;
+    },
+    addRemote(cid, s) {
+      const r = remote().get(cid);
+      if (!r || r.some((x) => x.id === s.id)) return false; // without a base list we cannot know the order: the next fetch brings it
+      remote().set(cid, [...r, s]);
+      if (persist()) saveCache(remote(), storage);
       return true;
     },
     setRemote(cid, list) {

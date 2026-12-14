@@ -18,8 +18,8 @@ export const MIX = {
   cutoffScale: 700,
   /** Feedback echo: delay (s), feedback (0..0.7), wet gain, low-pass cutoff (Hz) of the repeats. */
   echoDelay: 0.46,
-  echoFb: 0.18,
-  echoWet: 0.2,
+  echoFb: 0.06,
+  echoWet: 0.12,
   echoCutoff: 2200,
   /** Reverb tail (convolver): length (s) and wet gain. */
   reverbSec: 2,

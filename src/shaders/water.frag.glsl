@@ -19,10 +19,11 @@ float ripples(vec2 p,float px){
   for(int L=0;L<2;L++){
     float cell=L==0?1.3:2.1;
     vec2 g=p/cell, c=floor(g)+float(L)*23.0, f=fract(g);
-    float on=step(hash(c),uRain*0.3);
+    float on=smoothstep(0.0,0.06,uRain*0.3-hash(c));
     float t=fract(uTime*0.55+hash(c+3.1));
     float d=length(f-(0.3+0.4*h22(c+7.7)))*cell, r=t*0.3*cell, w=max(0.02,px)*(1.0-0.4*t);
-    s=max(s,on*step(t,0.8)*max(step(abs(d-r),w),step(abs(d-r*0.55),w*0.8)*step(0.2,t)));
+    float env=smoothstep(0.0,0.12,t)*(1.0-smoothstep(0.35,0.95,t)); // fade in, then out over most of the life: no pop
+    s=max(s,on*env*max(step(abs(d-r),w),step(abs(d-r*0.55),w*0.8)*smoothstep(0.2,0.4,t)));
   }
   return s;
 }

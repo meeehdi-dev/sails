@@ -4,7 +4,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { WS_MAX_BYTES, isToken, parseClientMsg, type ServerMsg } from '../src/shared/protocol.ts';
 import { worldClock, type WorldClock } from '../src/world/clock.ts';
 import { sha256 } from './auth.ts';
-import { pathOf, type Ctx } from './http.ts';
+import { POS_FRESH_MS, pathOf, type Ctx } from './http.ts';
 import { Presence, type Entry } from './presence.ts';
 import { RateLimiter } from './ratelimit.ts';
 
@@ -73,11 +73,19 @@ export function attachWs(server: HttpServer, ctx: Ctx, opts: Partial<WsOptions> 
     }
   }, o.heartbeatMs);
   beat.unref();
-  ctx.broadcast = (m, exceptId) => {
-    const text = JSON.stringify(m);
-    for (const ws of wss.clients)
-      if (ws.readyState === ws.OPEN && ids.has(ws) && ids.get(ws) !== exceptId && ws.bufferedAmount <= o.maxBuffered)
-        ws.send(text);
+  ctx.broadcast = (m, exceptId, near) => {
+    const text = JSON.stringify(m),
+      now = ctx.now();
+    for (const ws of wss.clients) {
+      const id = ids.get(ws);
+      if (ws.readyState !== ws.OPEN || id === undefined || id === exceptId || ws.bufferedAmount > o.maxBuffered)
+        continue;
+      if (near) {
+        const p = ctx.positions.get(id);
+        if (!p || now - p.at > POS_FRESH_MS || Math.hypot(p.x - near.x, p.z - near.z) > near.r) continue;
+      }
+      ws.send(text);
+    }
   };
   wss.on('close', () => {
     clearInterval(beat);

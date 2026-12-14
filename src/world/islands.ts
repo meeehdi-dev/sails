@@ -17,7 +17,7 @@ import { createInstanced, loadModel, type InstancedSet, type LoadedModel } from 
 import { LAMP_LAYER, SHADOW_LAYER, addOutlined, flat, markShadow, toonMat } from '../render/toon.ts';
 import type { Quality } from '../settings.ts';
 import { LANDMARK_R, MOUND_FOOT, cityOf } from './city.ts';
-import { DOCK_LEN, decorate, type Decor } from './decor.ts';
+import { DOCK_BUMP_AT, DOCK_BUMP_R, decorate, type Decor } from './decor.ts';
 import { MOUND_H, createTownKit, type Town } from './town.ts';
 import type { ThemeId } from './themes.ts';
 import {
@@ -238,12 +238,12 @@ export function createIslands(
       if (!dk) continue;
       const dx = Math.sin(dk.yaw),
         dz = Math.cos(dk.yaw);
-      for (const t of [-0.1, 0.45]) {
-        // mid-dock and tip: gentle bumps
+      for (const along of DOCK_BUMP_AT) {
+        // a row of circles along the planks
         const c = circles[n] ?? (circles[n] = { x: 0, z: 0, r: 0 });
-        c.x = dk.x + dx * DOCK_LEN * t;
-        c.z = dk.z + dz * DOCK_LEN * t;
-        c.r = 2.6;
+        c.x = dk.x + dx * along;
+        c.z = dk.z + dz * along;
+        c.r = DOCK_BUMP_R;
         n++;
       }
     }

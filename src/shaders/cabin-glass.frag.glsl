@@ -19,7 +19,8 @@ vec3 drops(vec2 p,float sc,float seed,float wet,float t,float maxR,float slideP)
   float rad=size*smoothstep(0.0,0.12,a)*(1.0-smoothstep(0.86,1.0,a))*(0.65+0.35*smoothstep(0.0,0.6,a));
   float slide=step(1.0-slideP,r7);
   float ys=0.5+0.3*r5, hx=0.22+0.56*rx;
-  float u=slide*clamp((a-(0.3+0.2*r6))/0.55,0.0,1.0);
+  float u=clamp((a-(0.3+0.2*r6))/0.2,0.0,1.0);                                  // quick run (~1-2.5 s)
+  u=slide*mix(u,0.5*smoothstep(0.0,0.3,u)+0.5*smoothstep(0.62,0.92,u),step(0.5,r8)); // half of them stall mid-way, then go on
   float yc=ys-(ys-0.25)*(0.6+0.4*r8)*u*u*(3.0-2.0*u);
   rad*=1.0-0.4*u; // a runner loses water to its trail
   float xh=hx+0.03*sin(yc*9.0+r6*6.0)*slide;

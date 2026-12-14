@@ -57,3 +57,15 @@ test('reject takes the stone off, and only ours', () => {
   assert.ok(!sy.reject('c', mine.id));
   assert.equal(sy.stones('c').length, 1);
 });
+
+test('a pushed stone from another player is appended to the known list once; unknown cairns wait for the fetch', () => {
+  const sy = createSync(() => true, mem());
+  const s = { id: 'live00001', at: 5, by: 'Ada', mine: false };
+  assert.equal(sy.addRemote('c', s), false, 'no base list: the next fetch brings it');
+  sy.setRemote('c', expandCairn(1, [W('srv00001')]));
+  assert.equal(sy.addRemote('c', s), true);
+  assert.equal(sy.addRemote('c', s), false, 'a repeat is ignored');
+  assert.deepEqual(ids(sy.stones('c')), [null, 'srv00001', 'live00001']);
+  sy.setRemote('c', expandCairn(2, [W('srv00001'), W('live00001', 'Ada')])); // the periodic fetch confirms, no duplicate
+  assert.deepEqual(ids(sy.stones('c')), [null, 'srv00001', 'live00001']);
+});

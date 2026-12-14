@@ -111,6 +111,8 @@ export interface Cairns {
   reject(cairnId: string, stoneId: string, twice: boolean): void;
   /** S26: the server's stack for a cairn (replaces the previous one). */
   setRemote(cairnId: string, stones: readonly RemoteStone[]): void;
+  /** A stone someone else just placed (WebSocket push). True when it was new to the pile. */
+  addRemote(cairnId: string, stone: RemoteStone): boolean;
   dispose(): void;
 }
 
@@ -591,6 +593,12 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
     setRemote(cid, list) {
       sync.setRemote(cid, list);
       if (cid === id) load();
+    },
+    addRemote(cid, s) {
+      if (!sync.addRemote(cid, s)) return false;
+      epoch++; // a fetch already in flight may predate this stone: drop its answer (the next fetch brings the list)
+      if (cid === id) load();
+      return true;
     },
     update(dt, boat, ox, oz, playing, city, camera) {
       const cid = city?.id ?? '';

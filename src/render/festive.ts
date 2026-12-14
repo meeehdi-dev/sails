@@ -23,6 +23,7 @@ import { outlineMat, toonMat } from './toon.ts';
 import { G } from '../uniforms.ts';
 import { cityOf } from '../world/city.ts';
 import { decorate } from '../world/decor.ts';
+import { hash3 } from '../world/rng.ts';
 import { CELL, islandsNear, type IslandData } from '../world/gen.ts';
 import {
   KIND,
@@ -32,12 +33,14 @@ import {
   burstsBetween,
   festiveLayout,
   moverAt,
+  newBurst,
   newLayout,
   type Burst,
   type Layout,
   type MoverPose,
 } from '../world/festivelayout.ts';
 import { FESTIVALS } from '../world/festival.ts';
+import { CRACKLE_S, LOOK_FLOATS, LOOK_LIFE, LOOK_ROWS, burstLook, newLook, packLook } from '../world/fireworklook.ts';
 import { SHORE } from '../world/shore.ts';
 import { WORLD_SPAWN } from '../world/state.ts';
 import { themeOf, type ThemeId } from '../world/themes.ts';
@@ -84,21 +87,12 @@ void main(){
     float a = TAU * l;
     p = vec3(cos(a) * iC.z, iA.y + abs(sin(a * 40.0)) * 0.35, sin(a) * iC.z);
     I = 0.9;
-  } else if (kind < 5.5) {                // firework: rocket (iC.w > 0.5) or a spark of the burst
+  } else if (kind < 5.5) {                // firework: the rocket (iC.w > 0.5)
     float t = l * per, t0 = iC.z;
     if (iC.w > 0.5) {
       float u = t / t0;
       if (u > 1.0) { I = 0.0; } else { p.y = iD.w * (1.0 - (1.0 - u) * (1.0 - u)) ; I = 0.5 + 0.5 * u; size *= 0.5; }
-    } else {
-      float u = t - t0;
-      if (u < 0.0 || u > 4.2) I = 0.0;
-      else {
-        p += iD.xyz * (1.0 - exp(-u * 1.3)) / 1.3; p.y -= 4.0 * u * u; // a ball that blooms, then droops
-        float f = 1.0 - u / 4.2;
-        I = f * (u < 0.2 ? 3.2 : 1.6) * (0.75 + 0.25 * sin(u * 29.0 + ph * 90.0 + iD.x));
-        size *= 0.7 + 0.5 * f;
-      }
-    }
+    } // the stars of the burst are drawn by SPARK_V (from the shared burst schedule)
   } else { halo = 1.0; I = 0.9 + 0.1 * sin(uClock * fr(0.9)); } // halo over the town
   vec3 w = uCenter + p;
   vD = length(w - cameraPosition);
@@ -108,6 +102,113 @@ void main(){
   vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
   // never smaller than ~uPx pixels (half-size): 2 tan(fov/2) = 1.1547 for the 60 degree camera
   float s = halo > 0.5 ? size : max(size, vD * uPx * 1.1547 / uRes.y);
+  if (vI < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  gl_Position = projectionMatrix * viewMatrix * vec4(w + (right * position.x + up * position.y) * s, 1.0);
+}`;
+
+/** Concurrent bursts drawn, stars per burst (all its shells), trail samples per star, crackle sparks per burst. */
+const MAXB = 6,
+  STARS = 260,
+  TRAIL = 6,
+  CRACKLE = 220,
+  PER = STARS * TRAIL + CRACKLE,
+  ROWS = LOOK_ROWS;
+
+// The stars of every burst: one instance per (burst slot, star, trail sample) plus crackle sparks. Everything (shape, flight, fade,
+// trail, crackle pops) is computed here from the burst's uniform rows (world/fireworklook.ts packLook) and its age; the CPU only
+// writes age and position of a handful of bursts per frame.
+const SPARK_V = /* glsl */ `
+uniform vec4 uB[${MAXB * ROWS}]; uniform float uPx;
+attribute vec4 aI;
+varying vec2 vP; varying vec3 vCol; varying float vI, vD, vHalo;
+const float TAU = 6.2831853, TR = ${TRAIL}.0, CR_S = ${CRACKLE_S.toFixed(2)};
+float hash(float p){ p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
+void main(){
+  int b = int(aI.x + 0.5) * ${ROWS};
+  vec4 R0 = uB[b], R1 = uB[b+1], R2 = uB[b+2], R3 = uB[b+3], R4 = uB[b+4], R5 = uB[b+5], R6 = uB[b+6], R7 = uB[b+7], R8 = uB[b+8];
+  float idx = aI.y, age = R0.w, seed = R2.w, I = 0.0, sz = 1.0;
+  vec3 p = R0.xyz, col = R1.xyz;
+  if (R8.x > 0.0) {
+    if (aI.w < 0.5) {
+      // ---- a star of a shell
+      float n = R4.x, sh = mod(idx, n), j = floor(idx / n), M = floor(${STARS}.0 * R8.y / n);
+      float shape = floor(R1.w + 0.5);
+      float dt = sh < 0.5 ? R6.x : sh < 1.5 ? R6.y : sh < 2.5 ? R6.z : sh < 3.5 ? R6.w : R7.x;
+      float hs = hash(seed * 97.0 + sh * 13.0);
+      vec3 off = sh > 0.5 ? (vec3(hash(hs * 91.0), hash(hs * 53.0) * 0.5, hash(hs * 71.0)) - vec3(0.5, 0.25, 0.5)) * 56.0 : vec3(0.0);
+      if (j < M && (aI.z < 0.5 || R5.w > 0.0)) {
+        float hj = hash(j * 7.13 + sh * 131.7 + seed * 1000.0);
+        float u = 1.0 - 2.0 * (j + 0.5) / M, ph = j * 2.399963 + seed * TAU + sh * 1.7, sr = sqrt(max(0.0, 1.0 - u * u));
+        vec3 dir = vec3(cos(ph) * sr, u, sin(ph) * sr);
+        float spd = R3.x * R7.y * (sh > 0.5 ? 0.8 : 1.0) * (0.9 + 0.2 * hj), drag = R3.z, g = R3.y, burn = R3.w, lag = 0.0, br = 1.0;
+        if (R4.z > 0.5 && mod(j, 2.0) < 0.5) col = R2.xyz;
+        if (shape > 6.5) {                                  // double break: every third star is the inner shell
+          if (mod(j, 3.0) < 0.5) { spd *= 0.5; col = R2.xyz; lag = 0.3; }
+          else col = R1.xyz;
+        } else if (shape > 5.5) {                           // strobe: blinking silver stars
+          br = 2.4; sz = 0.8;
+        } else if (shape > 4.5) {                           // crossette: groups of 5 (a parent and its four children)
+          float G = floor(j / 5.0), Mg = max(1.0, floor(M / 5.0)), ug = 1.0 - 2.0 * (G + 0.5) / Mg, sg = sqrt(max(0.0, 1.0 - ug * ug)), pg = G * 2.399963 + seed * TAU + sh * 1.7;
+          dir = vec3(cos(pg) * sg, ug, sin(pg) * sg);
+        } else if (shape > 3.5) {                           // ring: in the plane normal to R5.xyz
+          vec3 nrm = R5.xyz, e1 = normalize(cross(nrm, abs(nrm.y) < 0.9 ? vec3(0, 1, 0) : vec3(1, 0, 0))), e2 = cross(nrm, e1);
+          float th = j / M * TAU + seed * TAU;
+          dir = cos(th) * e1 + sin(th) * e2; g *= 0.4; sz = 1.1;
+        } else if (shape > 2.5) {                           // palm: a few thick arms that rise and curve, a trunk trail below
+          float A = R7.z, T = floor(M * 0.14);
+          if (j < T) { dir = vec3(0.0); spd = 0.0; lag = j * 0.07; g *= 0.7; col = vec3(1.0, 0.72, 0.3); sz = 1.0; }
+          else {
+            float a = mod(j - T, A), m = floor((j - T) / A), el = 0.35 + 0.65 * hash(a * 3.1 + seed * 50.0), az = a / A * TAU + seed * TAU;
+            dir = normalize(vec3(cos(az) * cos(el), sin(el) + 0.25, sin(az) * cos(el))); lag = m * 0.04; sz = 1.5; spd *= 0.95; g *= 1.2; col = R1.xyz;
+          }
+        } else if (shape > 1.5) { sz = 0.9; br = 1.1; }     // willow: golden, hangs and falls
+        float th = age - dt - lag, dtT = R5.w / (TR - 1.0);
+        float tk = th - aI.z * dtT, ts = R8.z;
+        if (tk > 0.0) {
+          float te = tk;
+          vec3 pos = off + dir * (spd * (1.0 - exp(-drag * te)) / drag);
+          float fall = 0.5 * g * te * te;
+          if (shape > 4.5 && shape < 5.5) {
+            vec3 pd = off + dir * (spd * (1.0 - exp(-drag * min(te, ts))) / drag);
+            float c = mod(j, 5.0);
+            if (te < ts) { if (c > 0.5) br = 0.0; pos = pd; }
+            else if (c < 3.5) {
+              vec3 e1 = normalize(cross(dir, vec3(0.31, 0.9, 0.27))), e2 = cross(dir, e1);
+              vec3 cd = c < 0.5 ? e1 : c < 1.5 ? -e1 : c < 2.5 ? e2 : -e2;
+              float q = te - ts;
+              pos = pd + cd * 26.0 * (1.0 - exp(-2.2 * q)) / 2.2 + dir * 5.0 * q;
+              if (th - ts < 0.25) br = 2.2; // the flash of the split
+            } else br = 0.0;
+          }
+          pos.y -= fall;
+          p += pos;
+          float f = max(0.0, 1.0 - th / burn);
+          I = pow(f, R4.w) * br * (th < 0.15 ? 2.6 : 1.5) * (0.8 + 0.2 * sin(th * 27.0 + hj * 90.0));
+          if (shape > 5.5 && shape < 6.5) I *= step(0.5, fract(th * R7.w + hj * 7.0)); // strobe blink
+          if (shape > 2.5 && shape < 3.5 && j < floor(M * 0.14)) I *= 0.8 * smoothstep(0.0, 0.3, th);
+          if (aI.z > 0.5) { float k = aI.z / TR; I *= 0.6 * (1.0 - k) * (1.0 - k); sz *= 1.0 - 0.45 * k; }
+          if (th < 0.0) I = 0.0;
+          col = mix(col, vec3(1.0), 0.5 * exp(-th * 7.0)); // white-hot at the break
+          sz *= 5.0 + 2.0 * f;
+        }
+      }
+    } else if (R4.y >= 0.0 && age > R4.y && age < R4.y + CR_S) {
+      // ---- crackle: tiny white-gold sparks that pop at random places after the break and flicker out
+      float ac = age - R4.y, L = 0.28 + 0.5 * hash(idx * 1.3 + 9.0), c0 = ac / L + hash(idx * 5.1 + 2.0), cyc = floor(c0), pp = c0 - cyc;
+      float cs = idx * 17.0 + cyc * 3.9 + seed * 100.0;
+      vec3 d = normalize(vec3(hash(cs) - 0.5, hash(cs + 1.7) - 0.5, hash(cs + 3.1) - 0.5) + 1e-4);
+      p += d * (14.0 + 34.0 * hash(cs + 5.0)) + vec3(0.0, -6.0 - 3.0 * ac, 0.0);
+      I = step(0.4, hash(cs + 8.0)) * exp(-pp * 7.0) * 3.2 * (1.0 - ac / CR_S);
+      col = mix(vec3(1.0, 0.82, 0.45), vec3(1.0), hash(cs + 11.0));
+      sz = 2.6;
+    }
+  }
+  vI = I * R8.x; vCol = col; vHalo = 0.0; vP = position.xy;
+  vec3 w = p; // positions are already relative to the floating origin
+  vD = length(w - cameraPosition);
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  float s = max(sz, vD * uPx * 1.1547 / uRes.y);
   if (vI < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   gl_Position = projectionMatrix * viewMatrix * vec4(w + (right * position.x + up * position.y) * s, 1.0);
 }`;
@@ -298,6 +399,120 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
     });
   }
 
+  // The stars of the bursts: ONE shared instanced mesh (MAXB bursts x PER sprites), every burst's look in the uBursts uniform rows.
+  const bu = new Float32Array(MAXB * LOOK_FLOATS),
+    keys = new Float64Array(MAXB).fill(-1),
+    used = new Uint8Array(MAXB),
+    looks = newLook(),
+    tmp = Array.from({ length: 16 }, newBurst),
+    sparkGeo = new InstancedBufferGeometry(),
+    ia = new Float32Array(MAXB * PER * 4);
+  for (let b = 0, o = 0; b < MAXB; b++) {
+    for (let i = 0; i < STARS; i++) for (let t = 0; t < TRAIL; t++, o += 4) ia.set([b, i, t, 0], o);
+    for (let i = 0; i < CRACKLE; i++, o += 4) ia.set([b, i, 0, 1], o);
+  }
+  sparkGeo.index = base.index;
+  sparkGeo.setAttribute('position', base.getAttribute('position'));
+  sparkGeo.setAttribute('aI', new InstancedBufferAttribute(ia, 4));
+  sparkGeo.instanceCount = 0;
+  const sparkMat = additive('uniform vec2 uRes;\n' + SPARK_V, FRAG, {
+      uB: { value: bu },
+      uRes: G.uRes,
+      uPx: { value: 2.2 },
+    }),
+    sparks = new Mesh(sparkGeo, sparkMat);
+  sparks.layers.set(MASK_LAYER);
+  sparks.frustumCulled = false;
+  sparks.visible = false;
+  scene.add(sparks);
+  // Place budget: places already held keep them (a live burst never vanishes); free places go to new bursts nearest first.
+  // heldEnd[m] = world second when place m frees up. The audio asks `drawn` so sound and picture agree.
+  const heldEnd = new Float64Array(MAXB).fill(-1),
+    cand = Array.from({ length: 32 }, () => ({ b: newBurst(), a: 0, d: 0 }));
+  let camX = 0,
+    camZ = 0;
+  const dist = (b: Burst): number => Math.hypot(b.x - camX, b.z - camZ);
+  /** A burst's key made unique per town (the layout's keys repeat between towns). */
+  function townKeys(s: Slot, out: Burst[], from: number, to: number): void {
+    for (let i = from; i < to; i++) out[i]!.key = hash3(out[i]!.key, Math.round(s.x), Math.round(s.z));
+  }
+  const held = (key: number): number => {
+    for (let m = 0; m < MAXB; m++) if (keys[m] === key) return m;
+    return -1;
+  };
+  /** Will burst `out[i]` (of the first n) be drawn? Held places always; a new burst needs a free place not taken by a nearer new one. */
+  function drawn(out: Burst[], i: number, n: number): boolean {
+    const b = out[i]!;
+    if (held(b.key) >= 0) return true;
+    let free = 0,
+      nearer = 0;
+    for (let m = 0; m < MAXB; m++) if (heldEnd[m]! <= b.t) free++;
+    const d = dist(b);
+    for (let j = 0; j < n; j++) {
+      const o = out[j]!;
+      if (j === i || held(o.key) >= 0 || Math.abs(o.t - b.t) >= LOOK_LIFE) continue;
+      const dj = dist(o);
+      if (dj < d || (dj === d && j < i)) nearer++;
+    }
+    return nearer < free;
+  }
+  /** Shows the bursts of every drawn town that are alive now (<= MAXB places). */
+  function updateBursts(now: number, ox: number, oz: number): void {
+    used.fill(0);
+    let any = false,
+      nc = 0,
+      top = 0;
+    const put = (q: number, b: Burst, a: number): void => {
+      used[q] = 1;
+      heldEnd[q] = b.t + LOOK_LIFE;
+      any = true;
+      top = Math.max(top, q + 1);
+      const o = q * LOOK_FLOATS;
+      bu[o] = b.x - ox;
+      bu[o + 1] = b.y;
+      bu[o + 2] = b.z - oz;
+      bu[o + 3] = now - b.t;
+      bu[o + 32] = a;
+    };
+    // pass 1: every burst that already holds a place keeps it; the rest become candidates
+    for (const s of slots) {
+      if (s.id === '' || !s.mesh.visible) continue;
+      const a = s.uniforms['uA']!.value as number,
+        n = burstsBetween(s.lay, s.x, s.z, now - LOOK_LIFE, now + 1e-6, tmp);
+      townKeys(s, tmp, 0, n);
+      for (let k = 0; k < n; k++) {
+        const b = tmp[k]!,
+          q = held(b.key);
+        if (q >= 0) put(q, b, a);
+        else if (nc < cand.length) {
+          const c = cand[nc++]!;
+          Object.assign(c.b, b);
+          c.a = a;
+          c.d = dist(b);
+          for (let j = nc - 1; j > 0 && cand[j - 1]!.d > cand[j]!.d; j--)
+            [cand[j - 1], cand[j]] = [cand[j]!, cand[j - 1]!];
+        }
+      }
+    }
+    // free the places of bursts that ended, then pass 2: nearest new bursts take the free places; the farthest are dropped
+    for (let m = 0; m < MAXB; m++)
+      if (!used[m]) {
+        keys[m] = -1;
+        heldEnd[m] = -1;
+        bu[m * LOOK_FLOATS + 32] = 0;
+      }
+    for (let c = 0, q = 0; c < nc; c++) {
+      while (q < MAXB && used[q]) q++;
+      if (q >= MAXB) break;
+      const e = cand[c]!;
+      keys[q] = e.b.key;
+      packLook(burstLook(e.b.key, looks), bu, q * LOOK_FLOATS);
+      put(q, e.b, e.a);
+    }
+    sparkGeo.instanceCount = top * PER;
+    sparks.visible = any;
+  }
+
   const found: IslandData[] = [],
     cands: { island: IslandData; theme: ThemeId }[] = [];
   const near: FestiveNear = { active: false, id: '', theme: 'celtic', sound: null, x: 0, z: 0, dist: 0 };
@@ -414,8 +629,16 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
     near,
     bursts: (t0, t1, out) => {
       let n = 0;
-      for (const s of slots) if (s.id !== '' && s.mesh.visible) n = burstsBetween(s.lay, s.x, s.z, t0, t1, out, n);
-      return n;
+      for (const s of slots)
+        if (s.id !== '' && s.mesh.visible) {
+          const from = n;
+          n = burstsBetween(s.lay, s.x, s.z, t0, t1, out, n);
+          townKeys(s, out, from, n);
+        }
+      // keep only the bursts the renderer draws (same place budget), in place
+      let w = 0;
+      for (let i = 0; i < n; i++) if (drawn(out, i, n)) [out[w++], out[i]] = [out[i]!, out[w]!];
+      return w;
     },
     setSeed(v) {
       seed = v;
@@ -495,6 +718,9 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
         s.uniforms['uClock']!.value = clock;
         s.uniforms['uA']!.value = e * (0.1 + 0.9 * night) * (1 - Math.min(1, Math.max(0, (d - VIS_R + 200) / 200)));
       }
+      camX = x;
+      camZ = z;
+      updateBursts(worldSec, ox, oz);
     },
     dispose() {
       for (const s of slots) {
@@ -504,6 +730,9 @@ export function createFestive(scene: Scene, seed: number, force: ThemeId | null)
         s.geo.dispose();
         (s.mesh.material as ShaderMaterial).dispose();
       }
+      scene.remove(sparks);
+      sparkGeo.dispose();
+      sparkMat.dispose();
       base.dispose();
       beamGeo.dispose();
       wood.dispose();

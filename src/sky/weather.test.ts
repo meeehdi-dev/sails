@@ -9,6 +9,7 @@ import {
   WEATHER_STATES,
   blockSegments,
   makeWeather,
+  timeOfDay,
   weatherAt,
   weatherFor,
   type Weather,
@@ -81,4 +82,35 @@ test('weather: override gives the state exactly', () => {
   assert.equal(weatherFor('mist', w).mist, 1);
   assert.equal(w.state, 'mist');
   assert.equal(weatherFor('clear', w).windCap, 1);
+});
+
+test('weather: sun burns mist off, still in 0..1', () => {
+  const a = makeWeather(),
+    b = makeWeather();
+  // same mist state at 3:00 and 12:00 of the day
+  timeOfDay(3 * 60, weatherFor('mist', a));
+  timeOfDay(12 * 60, weatherFor('mist', b));
+  assert.equal(a.mist, 1);
+  assert.ok(b.mist < 0.2 && b.fog < a.fog);
+  for (let h = 0; h < 24; h += 0.1) {
+    for (const s of WEATHER_STATES) {
+      timeOfDay(h * 60, weatherFor(s, a));
+      for (const v of vec(a)) assert.ok(v >= 0 && v <= 1);
+    }
+  }
+});
+
+test('weather: thunder is rarer in the early morning than in the afternoon', () => {
+  const count = (hour: number): number => {
+    let n = 0;
+    for (let block = 0; block < 600; block++) {
+      const g = blockSegments(WORLD_SEED, block);
+      for (let i = 0; i < g.n; i++) {
+        const h = (((block * BLOCK_S + g.start[i]!) / 1440) % 1) * 24;
+        if (Math.abs(h - hour) < 3 && WEATHER_STATES[g.state[i]!] === 'thunder') n++;
+      }
+    }
+    return n;
+  };
+  assert.ok(count(4) < count(15));
 });

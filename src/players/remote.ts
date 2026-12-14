@@ -1,6 +1,7 @@
 // Other players' boats: a pool of the nearest SHOWN_MAX, interpolated 200 ms behind, sitting on the waves.
 // Name tag and gesture bubbles are DOM labels (textContent only). Boats appear and vanish by rising from / sinking into the sea.
 import { PerspectiveCamera, Vector3, type Scene } from 'three';
+import type { Hull } from '../boat/bump.ts';
 import { createRemoteBoat, type RemoteBoat } from '../boat/model.ts';
 import { createTrack, pushFix, sampleTrack, type Pose, type Track } from '../net/interp.ts';
 import type { GestureKind, ServerMsg } from '../shared/protocol.ts';
@@ -109,6 +110,9 @@ export interface Remotes {
   update(f: Frame): void;
   /** The closest remote boat as of the last update. */
   readonly nearest: Nearest;
+  /** Interpolated hulls of the visible remote boats (first `hullCount` entries) for the local boat's soft collision. */
+  readonly hulls: readonly Hull[];
+  readonly hullCount: number;
   /** Local effect of your own gesture (bubble, flash). */
   selfGesture(kind: GestureKind, nowMs: number): void;
   /** Your lamp override while flashing: 1 on, 0 off, -1 not flashing. */
@@ -125,6 +129,8 @@ export function createRemotes(o: RemotesOpts): Remotes {
   const order: Remote[] = [];
   const nearest: Nearest = { id: '', name: '', dist: Infinity };
   const me = { x: 0, z: 0 };
+  const hulls: Hull[] = [];
+  let hullCount = 0;
   const byDist = (a: Remote, b: Remote): number => a.dist - b.dist;
   let rankAt = 0;
   let selfFlashAt = -1e9,
@@ -208,6 +214,10 @@ export function createRemotes(o: RemotesOpts): Remotes {
 
   return {
     nearest,
+    hulls,
+    get hullCount() {
+      return hullCount;
+    },
     handle(m, nowMs) {
       if (m.t === 'snap') {
         for (const p of m.players) {
@@ -249,6 +259,7 @@ export function createRemotes(o: RemotesOpts): Remotes {
         for (let i = 0; i < order.length; i++) order[i]!.shown = i < SHOWN_MAX && !order[i]!.leaving;
       }
       let best: Remote | null = null;
+      hullCount = 0;
       for (const r of all.values()) {
         if (!r.leaving && f.nowMs - r.seen > GONE_MS) r.leaving = true;
         if (r.leaving || !r.shown) r.fade = Math.max(0, r.fade - f.dt / FADE_S);
@@ -272,6 +283,13 @@ export function createRemotes(o: RemotesOpts): Remotes {
         sampleTrack(r.track, f.nowMs, r.pose);
         const { x, z, yaw } = r.pose;
         r.dist = Math.hypot(x - f.x, z - f.z);
+        if (!r.leaving && r.fade > 0.5) {
+          const h = hulls[hullCount] ?? (hulls[hullCount] = { x: 0, z: 0, yaw: 0 });
+          h.x = x;
+          h.z = z;
+          h.yaw = yaw;
+          hullCount++;
+        }
         if (!r.leaving && (!best || r.dist < best.dist)) best = r;
         // sit on the sea: four hull samples like the player's boat, smoothed
         const c = Math.cos(yaw),

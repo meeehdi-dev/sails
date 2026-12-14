@@ -68,3 +68,9 @@ export function noise3(x: number, y: number, z: number, seed = 0): number {
     w,
   );
 }
+
+/** Smoothstep of x between a and b (0..1). */
+export const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};

@@ -28,7 +28,7 @@ test('the cairn stands on the dock planks near the shore end, off the tip and th
     assert.ok(Math.hypot(s.x - tip.x, s.z - tip.z) > DOCK_LEN / 2, 'in the shore half, clear of the tip');
     // clear of the mooring spot on either side of the dock
     for (const side of [1, -1]) {
-      moorSpot(d, d.x + Math.cos(d.yaw) * side, d.z - Math.sin(d.yaw) * side, d.yaw, spot);
+      moorSpot(d, side, d.yaw, spot);
       assert.ok(Math.hypot(s.x - spot.x, s.z - spot.z) > CLEAR + 1.5, 'clear of the berth');
     }
     assert.ok(MOOR_LAT > DOCK_HALF_W);

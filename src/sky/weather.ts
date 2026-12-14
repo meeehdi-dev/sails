@@ -2,7 +2,8 @@
 // Time is cut into BLOCK_S blocks. Each block runs a seeded Markov chain with 300..900 s dwells and 60 s crossfades.
 // A block starts in a seeded calm state and ends in the NEXT block's calm state, so blocks join without a jump
 // and any time can be evaluated on its own (random access). Caps only ever lower wind and waves (never above clear).
-import { hash3, mulberry32 } from '../world/rng.ts';
+import { DAY_REAL_S } from '../world/clock.ts';
+import { hash3, mulberry32, smooth } from '../world/rng.ts';
 
 export const WEATHER_STATES = ['clear', 'haze', 'mist', 'drizzle', 'rain', 'thunder', 'aftercalm'] as const;
 export type WeatherState = (typeof WEATHER_STATES)[number];
@@ -97,6 +98,18 @@ export const DWELL_MIN = 300;
 export const DWELL_MAX = 900;
 export const FADE_S = 60;
 const SALT = 0x57454154;
+
+// Time of day (world clock: DAY_REAL_S real seconds per day; world time 0 is midnight). Pure, so every player agrees.
+const hourOf = (worldSec: number): number => ((((worldSec / DAY_REAL_S) % 1) + 1) % 1) * 24;
+/** 0 at night .. 1 at midday. */
+const daylight = (h: number): number => smooth(6, 10, h) * (1 - smooth(17, 20, h));
+/** Likelihood multiplier for moving into `to` at hour `h`: mist favours night/dawn, thunder needs a warm afternoon. */
+function timeWeight(to: WeatherState, h: number): number {
+  if (to === 'mist') return 1 + 2.5 * (1 - daylight(h)) * (1 - smooth(8, 10, h) * 0.5);
+  if (to === 'thunder') return 0.15 + 1.35 * smooth(11, 15, h) * (1 - smooth(21, 24, h));
+  if (to === 'rain') return 0.7 + 0.3 * smooth(9, 13, h);
+  return 1;
+}
 const MAX_SEGS = BLOCK_S / DWELL_MIN;
 
 const idx = (s: WeatherState): number => WEATHER_STATES.indexOf(s);
@@ -161,10 +174,11 @@ export function blockSegments(seed: number, block: number): Segments {
     seg.state[n] = s;
     seg.start[n++] = t;
     t += rem < 2 * DWELL_MIN + DWELL_MAX ? rem / 2 : DWELL_MIN + r() * (DWELL_MAX - DWELL_MIN);
-    let w = r() * NEXT[s]!.reduce((a, e) => a + e[1], 0);
+    const h = hourOf(block * BLOCK_S + t);
+    let w = r() * NEXT[s]!.reduce((a, e) => a + e[1] * timeWeight(e[0], h), 0);
     for (const [to, wt] of NEXT[s]!) {
       s = idx(to);
-      if ((w -= wt) < 0) break;
+      if ((w -= wt * timeWeight(to, h)) < 0) break;
     }
   }
   seg.seed = seed;
@@ -182,10 +196,24 @@ export function weatherAt(worldSec: number, seed: number, out: Weather): Weather
   while (i > 0 && g.start[i]! > u) i--;
   const cur = g.state[i]!,
     k = i > 0 ? (u - g.start[i]!) / FADE_S : 1;
-  if (k >= 1) return weatherFor(WEATHER_STATES[cur]!, out);
-  const prev = g.state[i - 1]!,
-    e = k * k * (3 - 2 * k);
-  blend(P[prev]!, P[cur]!, e, out);
-  out.state = WEATHER_STATES[k < 0.5 ? prev : cur]!;
+  if (k >= 1) weatherFor(WEATHER_STATES[cur]!, out);
+  else {
+    const prev = g.state[i - 1]!,
+      e = k * k * (3 - 2 * k);
+    blend(P[prev]!, P[cur]!, e, out);
+    out.state = WEATHER_STATES[k < 0.5 ? prev : cur]!;
+  }
+  return timeOfDay(worldSec, out);
+}
+
+/** Smooth, deterministic time-of-day modifiers (burn off mist, brighten after rain, add evening haze; all values stay in 0..1). */
+export function timeOfDay(worldSec: number, out: Weather): Weather {
+  const h = hourOf(worldSec),
+    d = daylight(h);
+  const burn = out.mist * 0.85 * d; // the sun burns the mist off
+  out.mist -= burn;
+  out.fog -= burn * 0.8;
+  out.grey *= 1 - 0.4 * d * Math.min(1, Math.max(0, out.wet - out.rain - out.drizzle - out.thunder)); // bright after-rain
+  out.fog += 0.12 * smooth(16, 19, h) * (1 - smooth(21, 23, h)) * (1 - out.fog); // evening haze
   return out;
 }

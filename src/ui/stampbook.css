@@ -22,8 +22,8 @@
 }
 
 .sb {
-  --paper: #fbf5e4;
-  --paper-2: #f3e9cf;
+  --paper: #fbf7ec;
+  --paper-2: #f3ecd9;
   --sumi: #3a2f26;
   --cloth: #1d2c4a;
   --cloth-2: #14203a;
@@ -121,21 +121,20 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  /* warm washi: a soft vignette, fine grain and faint fibres (tile sizes are whole multiples of the noise frequency: no seams) */
+  /* light warm paper: a soft centre glow, very faint grain and a few long fibres on big (512 px) tiles so no repeat shows */
   background:
-    radial-gradient(ellipse at 50% 45%, rgba(255, 253, 246, 0.6), transparent 70%),
-    radial-gradient(ellipse at 50% 50%, transparent 62%, rgba(150, 105, 50, 0.07)),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .4 0 0 0 0 .25 0 0 0 .12 -.04'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.02 .5' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .43 0 0 0 0 .27 0 0 0 .2 -.1'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 45%, rgba(255, 255, 252, 0.55), transparent 75%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='512'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .36 0 0 0 0 .22 0 0 0 .07 -.025'/%3E%3C/filter%3E%3Crect width='512' height='512' filter='url(%23n)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='512'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .35' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .4 0 0 0 0 .25 0 0 0 .1 -.055'/%3E%3C/filter%3E%3Crect width='512' height='512' filter='url(%23n)'/%3E%3C/svg%3E"),
     var(--paper);
 }
 .sb-left {
   border-radius: 3px 0 0 3px;
-  box-shadow: inset -26px 0 30px -18px rgba(70, 40, 10, 0.3);
+  box-shadow: inset -40px 0 36px -24px rgba(110, 75, 35, 0.32);
 }
 .sb-right {
   border-radius: 0 3px 3px 0;
-  box-shadow: inset 26px 0 30px -18px rgba(70, 40, 10, 0.3);
+  box-shadow: inset 40px 0 36px -24px rgba(110, 75, 35, 0.32);
 }
 /* the gutter */
 .sb-spread::after {
@@ -421,11 +420,21 @@
 .sb-turn:focus-visible {
   outline: 2px solid #ffbe6b;
 }
+/* no visible close button (Esc, a click outside or controller B close); it stays for keyboard and screen readers, and shows only when focused */
 .sb-close {
   all: unset;
   position: absolute;
   top: 1.2%;
   right: 2.6%;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.sb-close:focus-visible {
+  width: auto;
+  height: auto;
+  clip-path: none;
   cursor: pointer;
   font:
     600 19px Caveat,
@@ -433,11 +442,6 @@
   color: var(--thread);
   padding: 2px 8px;
   border-radius: 6px;
-}
-.sb-close:hover {
-  color: #fff3d0;
-}
-.sb-close:focus-visible {
   outline: 2px solid #ffbe6b;
 }
 .sb-live {

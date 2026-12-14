@@ -2,7 +2,7 @@
 // Own RNG stream (SALT), so gen.ts / decor.ts / city.ts draws never change. Shared by city.ts (clear footprint), rendering and charting.
 import { decorate, type Decor } from './decor.ts';
 import { CELL, islandsInCell, type IslandData } from './gen.ts';
-import { hash3, mulberry32, seedFromString } from './rng.ts';
+import { hash3, mulberry32, seedFromString, smooth } from './rng.ts';
 import { SHORE, groundY, shoreScale } from './shore.ts';
 import type { ThemeId } from './themes.ts';
 
@@ -48,11 +48,6 @@ export const LIGHT_RANGE_MIN = 1300,
 
 const rngOf = (island: IslandData, seed: number, salt = SALT): (() => number) =>
   mulberry32(hash3(seedFromString(island.id), seed | 0, salt));
-
-export const smooth = (a: number, b: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /** Beam azimuth (rad, atan2(z, x)) at world time `t` (s); deterministic, so every player sees the same sweep. */
 export const beamAzimuth = (b: Beacon, t: number): number =>

@@ -35,10 +35,9 @@ import {
   kelvinRgb,
   lightSeen,
   lighthousesNear,
-  smooth,
   type Beacon,
 } from '../world/lighthouse.ts';
-import { hash3 } from '../world/rng.ts';
+import { hash3, smooth } from '../world/rng.ts';
 import { SAND_TOP, SHORE, groundY } from '../world/shore.ts';
 import { liveIslands } from '../world/query.ts';
 import { WORLD_SPAWN } from '../world/state.ts';

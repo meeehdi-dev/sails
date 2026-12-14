@@ -67,7 +67,7 @@
 <script>
 // Run from the repo root: python3 -m http.server 8071   then open http://localhost:8071/demo/fireworks-lab/
 // MIX mirrors src/audio/fireworkmix.ts (keep in sync when tweaking). The game uses only fireworks/394174 + fireworks/750682.
-const MIX = { level: 0.4, cutoffNear: 6000, cutoffScale: 700, echoDelay: 0.46, echoFb: 0.18, echoWet: 0.2, echoCutoff: 2200, reverbSec: 2, reverbWet: 0.22, singleChance: 0.55, maxShells: 5, spanMin: 0.1, spanMax: 0.8, rateMin: 0.85, rateMax: 1.15, gainMin: 0.55, crackleChance: 0.4, crackleAfter: [0.25, 0.6], crackleLevel: 0.5 };
+const MIX = { level: 0.4, cutoffNear: 6000, cutoffScale: 700, echoDelay: 0.46, echoFb: 0.06, echoWet: 0.12, echoCutoff: 2200, reverbSec: 2, reverbWet: 0.22, singleChance: 0.55, maxShells: 5, spanMin: 0.1, spanMax: 0.8, rateMin: 0.85, rateMax: 1.15, gainMin: 0.55, crackleChance: 0.4, crackleAfter: [0.25, 0.6], crackleLevel: 0.5 };
 const RANGE = 1900;
 const DISTS = [['Near 300 m', 300], ['Mid 800 m', 800], ['Far 1.4 km', 1400]];
 let ctx = null, shellBuf = null, crackBuf = null;
