@@ -30,6 +30,14 @@
   #track { height: 6px; width: 100%; background: #2a3a78; border-radius: 3px; position: relative; }
   #fill { position: absolute; inset: 0 auto 0 0; width: 0; background: #f0b34a; border-radius: 3px; }
   #fill::after { content: ''; position: absolute; right: -6px; top: -4px; width: 14px; height: 14px; border-radius: 50%; background: #ffd890; }
+  .tune { flex: 1 1 100%; border-top: 1px solid #2a3a78; padding-top: 10px; }
+  .tune h3 { font-size: 14px; margin: 0 0 6px; }
+  .tune label { display: grid; grid-template-columns: 170px 1fr 70px; gap: 10px; align-items: center; font-size: 13px; margin: 4px 0; }
+  .tune output { font-variant-numeric: tabular-nums; text-align: right; }
+  .tune input[type=range] { accent-color: #f0b34a; width: 100%; }
+  .tune pre { background: #05070f; border-radius: 6px; padding: 8px 10px; font-size: 12px; white-space: pre-wrap; user-select: all; }
+  .tune .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  input:focus-visible { outline: 2px solid #9fb8ff; outline-offset: 2px; }
   button:focus-visible, #bar:focus-visible { outline: 2px solid #9fb8ff; }
   kbd { background: #2a3a78; border-radius: 3px; padding: 0 4px; font-size: 11px; }
 </style>
@@ -59,7 +67,7 @@
 <script>
 // Run from the repo root: python3 -m http.server 8071   then open http://localhost:8071/demo/fireworks-lab/
 // MIX mirrors src/audio/fireworkmix.ts (keep in sync when tweaking). The game uses only fireworks/394174 + fireworks/750682.
-const MIX = { level: 0.4, cutoffNear: 6000, cutoffScale: 700, echoDelay: 0.46, echoFb: 0.36, echoWet: 0.28, reverbSec: 2, reverbWet: 0.22, singleChance: 0.55, maxShells: 5, spanMin: 0.1, spanMax: 0.8, rateMin: 0.85, rateMax: 1.15, gainMin: 0.55, crackleChance: 0.4, crackleAfter: [0.25, 0.6], crackleLevel: 0.5 };
+const MIX = { level: 0.4, cutoffNear: 6000, cutoffScale: 700, echoDelay: 0.46, echoFb: 0.18, echoWet: 0.2, echoCutoff: 2200, reverbSec: 2, reverbWet: 0.22, singleChance: 0.55, maxShells: 5, spanMin: 0.1, spanMax: 0.8, rateMin: 0.85, rateMax: 1.15, gainMin: 0.55, crackleChance: 0.4, crackleAfter: [0.25, 0.6], crackleLevel: 0.5 };
 const RANGE = 1900;
 const DISTS = [['Near 300 m', 300], ['Mid 800 m', 800], ['Far 1.4 km', 1400]];
 let ctx = null, shellBuf = null, crackBuf = null;
@@ -75,13 +83,14 @@ function pick(key) {
   const crackle = r() < m.crackleChance;
   return { shells, crackle, crackleAt: shells[n - 1].dt + m.crackleAfter[0] + r() * (m.crackleAfter[1] - m.crackleAfter[0]), crackleRate: 0.9 + r() * 0.2 };
 }
-let bus_ = null;
+let bus_ = null, busNodes = null;
 const busFor = () => (bus_ ??= bus()); // one echo/reverb bus, built once
 function bus() {
   const p = MIX, input = ctx.createGain(), out = ctx.destination, echo = ctx.createDelay(2), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain();
-  lp.type = 'lowpass'; lp.frequency.value = 2200; echo.delayTime.value = p.echoDelay; fb.gain.value = p.echoFb; wet.gain.value = p.echoWet;
+  lp.type = 'lowpass'; lp.frequency.value = p.echoCutoff; echo.delayTime.value = p.echoDelay; fb.gain.value = p.echoFb; wet.gain.value = p.echoWet;
   input.connect(out); input.connect(echo); echo.connect(lp); lp.connect(fb); fb.connect(echo); lp.connect(wet); wet.connect(out);
   const v = ctx.createConvolver(), vw = ctx.createGain(); v.buffer = impulse(p.reverbSec); vw.gain.value = p.reverbWet; input.connect(v); v.connect(vw); vw.connect(out);
+  busNodes = { echo, fb, lp, wet, v, vw };
   return input;
 }
 function boom(input, dist, t, key) { // t may be in the past (seeking): buffers then start at their offset
@@ -194,6 +203,41 @@ const list = document.getElementById('list');
   const item = ITEMS[0], d = document.createElement('div'); d.className = 'card def';
   d.innerHTML = '<h2>Game mix<span class="tag">in the game</span></h2><div class="note">Per burst: 1 shell (55%) or 2–5 staggered over 0.1–0.8 s, each with its own pitch (0.85–1.15) and level; 40% end in the crackle. Then distance lag, low-pass, falloff, echo and reverb.</div>';
   for (const [di, [label]] of DISTS.entries()) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => select(item, di); btns['prof:game:' + di] = b; d.append(b); }
+
+  // Tune panel: sliders edit MIX live and update the shared bus nodes (reverb impulse rebuilt only when reverbSec changes).
+  const KEYS = [
+    ['echoDelay', 'Echo delay (s)', 0.1, 1, 0.01], ['echoFb', 'Echo repeats (feedback)', 0, 0.7, 0.01], ['echoWet', 'Echo wet', 0, 0.6, 0.01],
+    ['echoCutoff', 'Echo low-pass (Hz)', 500, 6000, 50], ['reverbSec', 'Reverb length (s)', 0.5, 4, 0.1], ['reverbWet', 'Reverb wet', 0, 0.6, 0.01], ['level', 'Level', 0.1, 0.8, 0.01],
+  ];
+  const DEFAULTS = Object.fromEntries(KEYS.map(([k]) => [k, MIX[k]])), STORE = 'fireworks-lab-mix';
+  const apply = (k) => {
+    const b = busNodes; if (!b) return; // bus not built yet: it reads MIX when created
+    if (k === 'echoDelay') b.echo.delayTime.value = MIX[k]; else if (k === 'echoFb') b.fb.gain.value = MIX[k]; else if (k === 'echoWet') b.wet.gain.value = MIX[k];
+    else if (k === 'echoCutoff') b.lp.frequency.value = MIX[k]; else if (k === 'reverbWet') b.vw.gain.value = MIX[k];
+    else if (k === 'reverbSec') b.v.buffer = impulse(MIX[k]);
+  };
+  const t = document.createElement('div'); t.className = 'tune';
+  t.innerHTML = '<h3>Tune the game mix</h3><div class="note">Changes apply live to the next sound and the running echo/reverb. Saved in this browser only (the game is not affected). To use the values: click <b>Copy settings</b> and paste the snippet over the matching keys of <code>MIX</code> in <code>src/audio/fireworkmix.ts</code>, or send the snippet to the agent.</div>';
+  const inputs = {}, pre = document.createElement('pre'), status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  const snippet = () => 'MIX = {\n' + KEYS.map(([k]) => `  ${k}: ${+MIX[k].toFixed(3)},`).join('\n') + '\n}';
+  const show = (k) => { const [, , , , step] = KEYS.find((e) => e[0] === k); inputs[k].value = MIX[k]; inputs[k].out.textContent = MIX[k].toFixed(step < 0.1 ? 2 : step < 1 ? 1 : 0); };
+  const refresh = () => { pre.textContent = snippet(); };
+  for (const [k, label, min, max, step] of KEYS) {
+    const l = document.createElement('label'), r = document.createElement('input'), o = document.createElement('output');
+    r.type = 'range'; r.min = min; r.max = max; r.step = step; r.id = 'tune-' + k; o.htmlFor = r.id; r.out = o; inputs[k] = r;
+    r.oninput = () => { MIX[k] = +r.value; show(k); apply(k); refresh(); try { localStorage.setItem(STORE, JSON.stringify(Object.fromEntries(KEYS.map(([n]) => [n, MIX[n]])))); } catch {} };
+    l.append(label, r, o); t.append(l);
+  }
+  try { const s = JSON.parse(localStorage.getItem(STORE) || '{}'); for (const [k, , min, max] of KEYS) if (typeof s[k] === 'number' && s[k] >= min && s[k] <= max) MIX[k] = s[k]; } catch {}
+  for (const [k] of KEYS) show(k);
+  const row = document.createElement('div'); row.className = 'row';
+  const reset = document.createElement('button'), copy = document.createElement('button');
+  reset.textContent = 'Reset to game values'; copy.textContent = 'Copy settings';
+  reset.onclick = () => { for (const [k] of KEYS) { MIX[k] = DEFAULTS[k]; show(k); apply(k); } try { localStorage.removeItem(STORE); } catch {} refresh(); status.textContent = 'Reset.'; };
+  copy.onclick = () => navigator.clipboard.writeText(snippet()).then(() => (status.textContent = 'Copied.'), () => (status.textContent = 'Copy failed: select the snippet below.'));
+  row.append(reset, copy, status); t.append(row, pre); refresh();
+  d.append(t);
   list.append(d);
 }
 

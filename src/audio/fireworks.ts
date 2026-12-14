@@ -52,7 +52,7 @@ export function createFireworkPlayer(
     verb = ctx.createConvolver(),
     verbWet = ctx.createGain();
   echoLp.type = 'lowpass';
-  echoLp.frequency.value = 2200;
+  echoLp.frequency.value = MIX.echoCutoff;
   input.connect(out);
   input.connect(echo);
   echo.connect(echoLp);

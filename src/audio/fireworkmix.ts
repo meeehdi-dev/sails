@@ -16,10 +16,11 @@ export const MIX = {
   /** Distance low-pass: cutoff (Hz) at 0 m and the distance (m) over which it falls by e. */
   cutoffNear: 6000,
   cutoffScale: 700,
-  /** Feedback echo: delay (s), feedback (0..0.7), wet gain. */
+  /** Feedback echo: delay (s), feedback (0..0.7), wet gain, low-pass cutoff (Hz) of the repeats. */
   echoDelay: 0.46,
-  echoFb: 0.36,
-  echoWet: 0.28,
+  echoFb: 0.18,
+  echoWet: 0.2,
+  echoCutoff: 2200,
   /** Reverb tail (convolver): length (s) and wet gain. */
   reverbSec: 2,
   reverbWet: 0.22,
