@@ -5,11 +5,15 @@ import { DOCK_BUMP_AT, DOCK_BUMP_R, DOCK_HALF_W, decorate, type Dock } from '../
 import { islandsInCell } from '../world/gen.ts';
 import { GROUND } from '../world/shore.ts';
 import { HULL_R, createBoat, stepBoat, type Circle } from './physics.ts';
+import { bumpBoats, HULL_HALF, OTHER_R, type Hull } from './bump.ts';
 import {
   MOOR_LAT,
   MOOR_RANGE,
+  MOOR_SPEED,
+  berthSide,
   createMoor,
   dockSide,
+  moorAt,
   moorSpot,
   stepMoor,
   type MoorBoat,
@@ -23,8 +27,23 @@ const boatNear = (over: Partial<MoorBoat> = {}): MoorBoat => {
   const s = spotOf({ x: dock.x + 9, z: dock.z - 3, yaw: dock.yaw + Math.PI, speed: 0, yawRate: 0, throttle: 0 });
   return { x: s.x + 4, z: s.z + 3, yaw: s.yaw + 0.3, speed: 0.5, yawRate: 0.1, throttle: 0.15, ...over };
 };
-const run = (m: ReturnType<typeof createMoor>, b: MoorBoat, thr: number, seconds: number): void => {
-  for (let i = 0; i < seconds * 60; i++) stepMoor(m, b, dock, thr, 1 / 60);
+const NONE: Hull[] = [];
+const run = (
+  m: ReturnType<typeof createMoor>,
+  b: MoorBoat,
+  thr: number,
+  seconds: number,
+  hulls: Hull[] = NONE,
+): void => {
+  for (let i = 0; i < seconds * 60; i++) stepMoor(m, b, dock, thr, 1 / 60, 0, null, hulls, hulls.length);
+};
+const offer = (b: MoorBoat, m = createMoor(), hulls: Hull[] = NONE): number =>
+  berthSide(m, b, dock, null, hulls, hulls.length);
+const dockedBoat = (over: Partial<MoorBoat> = {}): { b: MoorBoat; m: ReturnType<typeof createMoor> } => {
+  const b = boatNear(over),
+    m = createMoor();
+  moorAt(m, b, offer(b));
+  return { b, m };
 };
 
 test("the berth is beside the dock on the boat's own side, touching the dock circles", () => {
@@ -36,63 +55,93 @@ test("the berth is beside the dock on the boat's own side, touching the dock cir
   assert.ok(Math.hypot(other.x - s.x, other.z - s.z) > 2 * DOCK_HALF_W, 'the other side is the other berth');
 });
 
-test('a slow, aligned boat in range eases into the spot (position + yaw) and stops; deterministic', () => {
-  const run1 = (): MoorBoat => {
-    const b = boatNear(),
-      m = createMoor();
-    run(m, b, 0, 8);
-    return b;
-  };
-  const b = run1(),
-    s = spotOf(b);
-  assert.ok(Math.hypot(b.x - s.x, b.z - s.z) < 0.01);
-  assert.ok(Math.abs(Math.atan2(Math.sin(b.yaw - s.yaw), Math.cos(b.yaw - s.yaw))) < 0.01);
-  assert.equal(b.speed, 0);
-  assert.deepEqual(b, run1());
-});
-
-test('too fast, too far or crosswise: no pull', () => {
-  for (const over of [{ speed: 2.5 }, { x: dock.x + 60 }, { yaw: boatNear().yaw + 1.6 }]) {
-    const b = boatNear(over),
-      before = { x: b.x, z: b.z, yaw: b.yaw };
-    run(createMoor(), b, 0, 2);
-    assert.deepEqual({ x: b.x, z: b.z, yaw: b.yaw }, before, JSON.stringify(over));
-  }
-  assert.ok(MOOR_RANGE <= 12);
-});
-
-test('any throttle input releases it, and it does not grab the boat again while it leaves', () => {
+test('no auto-engage: a slow boat in range stays put until it docks', () => {
   const b = boatNear(),
-    m = createMoor();
-  run(m, b, 0, 6);
-  assert.ok(m.held);
-  stepMoor(m, b, dock, 1, 1 / 60);
-  assert.ok(!m.held);
-  b.speed = 0.6;
-  const x0 = b.x;
-  for (let i = 0; i < 120; i++) {
-    b.x += 0.01;
-    stepMoor(m, b, dock, 0, 1 / 60);
+    before = { x: b.x, z: b.z, yaw: b.yaw };
+  run(createMoor(), b, 0, 2);
+  assert.deepEqual({ x: b.x, z: b.z, yaw: b.yaw }, before);
+});
+
+test('docking is offered on the own side only when slow, near, free and not already held', () => {
+  const b = boatNear();
+  assert.equal(offer(b), dockSide(dock, b.x, b.z));
+  assert.equal(offer(boatNear({ speed: 2 })), 0, 'fast');
+  assert.equal(offer(boatNear({ x: dock.x + 60 })), 0, 'far');
+  const s = spotOf(b);
+  assert.equal(offer(b, createMoor(), [{ x: s.x + 1, z: s.z, yaw: 0 }]), 0, 'taken');
+  assert.equal(berthSide(dockedBoat().m, b, dock, null, NONE, 0), 0, 'held');
+  assert.equal(berthSide(createMoor(), b, null, null, NONE, 0), 0, 'no dock');
+  assert.ok(MOOR_SPEED < 1.6 && MOOR_RANGE <= 9);
+});
+
+test('docking glides into the spot (position + yaw), crosswise headings too, ends beside the dock; deterministic', () => {
+  for (const dy of [0, 1.2, -1.2, Math.PI]) {
+    const run1 = (): MoorBoat => {
+      const { b, m } = dockedBoat({ yaw: dock.yaw + Math.PI + dy });
+      assert.equal(b.throttle, 0);
+      run(m, b, 0, 8);
+      return b;
+    };
+    const b = run1(),
+      s = spotOf(b);
+    assert.ok(Math.hypot(b.x - s.x, b.z - s.z) < 0.01, `dy ${dy}`);
+    assert.ok(Math.abs(Math.atan2(Math.sin(b.yaw - s.yaw), Math.cos(b.yaw - s.yaw))) < 0.01);
+    assert.equal(b.speed, 0);
+    assert.deepEqual(b, run1());
+    const across = (b.x - dock.x) * Math.cos(dock.yaw) - (b.z - dock.z) * Math.sin(dock.yaw);
+    assert.ok(Math.abs(across) >= MOOR_LAT - 0.01);
   }
-  assert.ok(!m.held && b.x > x0);
+});
+
+test('throttle or steering releases the berth', () => {
+  for (const [thr, st] of [
+    [1, 0],
+    [0, 1],
+  ] as const) {
+    const { b, m } = dockedBoat();
+    run(m, b, 0, 6);
+    assert.ok(m.held);
+    stepMoor(m, b, dock, thr, 1 / 60, st, null, NONE, 0);
+    assert.ok(!m.held);
+  }
+});
+
+test('a boat arriving in the berth releases a held boat; one at the other berth does not', () => {
+  const { b, m } = dockedBoat(),
+    s = spotOf(b),
+    o = spotOf(b, -dockSide(dock, b.x, b.z));
+  run(m, b, 0, 1, [{ x: o.x, z: o.z, yaw: 0 }]);
+  assert.ok(m.held);
+  run(m, b, 0, 1, [{ x: s.x, z: s.z + 1, yaw: 0 }]);
+  assert.ok(!m.held);
+});
+
+test('a boat in the glide path is bumped around, not sailed through', () => {
+  const b0 = boatNear(),
+    s = spotOf(b0),
+    b = Object.assign(createBoat(), b0, { x: s.x + 6.4, z: s.z + 4.8 }), // 8 m out
+    o: Hull = { x: s.x + 3.4, z: s.z + 2.55, yaw: dock.yaw }, // in the way, 4.25 m from the berth
+    m = createMoor(),
+    side = berthSide(m, b, dock, null, [o], 1);
+  assert.notEqual(side, 0, 'the berth itself is free');
+  moorAt(m, b, side);
+  const ax = -Math.sin(o.yaw) * HULL_HALF,
+    az = -Math.cos(o.yaw) * HULL_HALF;
+  let closest = Infinity;
+  for (let i = 0; i < 8 * 60; i++) {
+    bumpBoats(b, [o], 1, 1 / 60);
+    stepMoor(m, b, dock, 0, 1 / 60, 0, null, [o], 1);
+    // distance from the boat to the other hull's spine
+    const t = Math.max(-1, Math.min(1, ((b.x - o.x) * ax + (b.z - o.z) * az) / (HULL_HALF * HULL_HALF)));
+    closest = Math.min(closest, Math.hypot(b.x - o.x - ax * t, b.z - o.z - az * t));
+  }
+  assert.ok(closest > HULL_R + OTHER_R - 0.3, `closest ${closest}`);
 });
 
 test('no dock nearby clears the state', () => {
-  const m = createMoor();
-  run(m, boatNear(), 0, 1);
-  assert.ok(m.held);
-  stepMoor(m, boatNear(), null, 0, 1 / 60);
+  const { b, m } = dockedBoat();
+  stepMoor(m, b, null, 0, 1 / 60, 0, null, NONE, 0);
   assert.ok(!m.held);
-});
-
-test('steering alone also releases the berth', () => {
-  const m = createMoor(),
-    b = boatNear();
-  run(m, b, 0, 8);
-  assert.equal(m.held, true);
-  stepMoor(m, b, dock, 0, 1 / 60, 1);
-  assert.equal(m.held, false);
-  assert.equal(m.latched, true);
 });
 
 // ---- real dock geometry: the same circles islands.ts builds, real stepBoat physics, both berths, many approach angles ----
@@ -136,15 +185,17 @@ test('real docks: a boat creeping in from any side/angle parks parallel, touchin
         const m = createMoor(),
           circles = circlesOf(c);
         for (let i = 0; i < 60 * 40; i++) {
-          // the player steers gently toward the berth side until the pull takes over, then lets go of the keys
           stepBoat(b, { throttle: 0, steer: 0 }, 1 / 60, flat, circles);
-          stepMoor(m, b, d, 0, 1 / 60, 0, circles[0]);
-          if (m.held) break;
+          const bs = berthSide(m, b, d, circles[0]!, [], 0);
+          if (bs) {
+            moorAt(m, b, bs);
+            break;
+          }
         }
-        if (!m.held) continue; // approach never engaged (too oblique / too far): the pull is optional
+        if (!m.held) continue; // never offered (too oblique / too far)
         for (let i = 0; i < 60 * 10; i++) {
           stepBoat(b, { throttle: 0, steer: 0 }, 1 / 60, flat, circles);
-          stepMoor(m, b, d, 0, 1 / 60, 0, circles[0]);
+          stepMoor(m, b, d, 0, 1 / 60, 0, circles[0]!, [], 0);
         }
         parked++;
         const along = (b.x - d.x) * sx + (b.z - d.z) * sz,

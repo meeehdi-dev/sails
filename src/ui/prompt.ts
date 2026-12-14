@@ -1,6 +1,6 @@
 /**
  * Contextual interaction prompt: a small "E  Label" pill at the bottom centre (also a tap button).
- * One shared prompt for every dock interaction (cairns, festivals).
+ * One shared prompt for every dock interaction (docking, cairns, festivals).
  *
  *   const prompt = createPrompt({ enabled: () => playing && !overlayOpen, use: (id) => ... });
  *   prompt.show('cairn', 'Add a stone to the cairn');   // every frame is fine: nothing changes while id and label stay

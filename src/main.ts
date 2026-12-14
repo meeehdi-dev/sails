@@ -11,7 +11,7 @@ import { createBoat as createBoatModel } from './boat/model.ts';
 import { createDropDetector } from './boat/drop.ts';
 import { MAX_SPEED, createBoat, stepBoat } from './boat/physics.ts';
 import { bumpBoats } from './boat/bump.ts';
-import { createMoor, stepMoor } from './boat/moor.ts';
+import { berthSide, createMoor, moorAt, stepMoor } from './boat/moor.ts';
 import { dockOf } from './world/dock.ts';
 import { createBowSpray } from './boat/spray.ts';
 import { createChaseCamera } from './camera.ts';
@@ -547,9 +547,14 @@ const stampbook = createStampbook({
     params.debug && params.stampbook !== null ? demoStamps() : collectStamps(myVisits, seed, params.city),
 });
 
+const DOCK_PROMPT = 'dock';
+let berth = 0; // side the dock prompt offers this frame (0: none)
 const prompt = createPrompt({
   enabled: () => shell.state === 'playing' && !stampbook.isOpen && !map.isOpen,
-  use: () => cairns.use(),
+  use: (id) => {
+    if (id !== DOCK_PROMPT) cairns.use();
+    else if (berth) moorAt(moor, boat, berth);
+  },
 });
 // Cairns: a stone pile beside each city dock; the dock prompt adds a stone, C (or a tap) focuses the pile.
 const nearCairn = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
@@ -899,12 +904,8 @@ function frame(now: number): void {
     hy = boat.yaw;
   for (let i = 0; i < MAX_STEPS && acc >= STEP; i++, acc -= STEP) {
     stepBoat(boat, ctl, STEP, waveHeight, islands.circles);
-    bumpBoats(boat, remotes.hulls, remotes.hullCount, STEP); // soft bump with other players' boats
-    if (cairnNear) {
-      moorIsland.x = nearCairn.x;
-      moorIsland.z = nearCairn.z;
-      moorIsland.r = (nearCairn.radius / SHORE) * GROUND; // the island's collision circle (see islands.ts)
-    }
+    // soft bump with other players' boats; also mid-glide, so docking never sails through one (a parked boat can't be touched: stepMoor releases first)
+    bumpBoats(boat, remotes.hulls, remotes.hullCount, STEP);
     stepMoor(
       moor,
       boat,
@@ -913,7 +914,9 @@ function frame(now: number): void {
       STEP,
       ctl.steer,
       moorIsland,
-    ); // dock magnetism
+      remotes.hulls,
+      remotes.hullCount,
+    ); // glide into / hold a docked berth
   }
   if (title) {
     boat.x = hx;
@@ -1107,6 +1110,18 @@ function frame(now: number): void {
   if (params.camyaw !== null) input.idle = 0;
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
   cairnNear = nearestCity(boat.x, boat.z, nearCairn, CAIRN_RANGE);
+  if (cairnNear) {
+    moorIsland.x = nearCairn.x;
+    moorIsland.z = nearCairn.z;
+    moorIsland.r = (nearCairn.radius / SHORE) * GROUND; // the island's collision circle (see islands.ts)
+  }
+  // before cairns.update so its slotFree() sees the dock prompt this frame
+  berth =
+    playing && cairnNear && !cairns.focused
+      ? berthSide(moor, boat, dockOf(nearCairn.id, seed, params.city), moorIsland, remotes.hulls, remotes.hullCount)
+      : 0;
+  if (berth) prompt.show(DOCK_PROMPT, 'Dock');
+  else prompt.hide(DOCK_PROMPT);
   cairns.update(dt, boat, ox, oz, playing, cairnNear ? nearCairn : null, r.camera);
   cairns.apply(r.camera);
   refreshCairn();
