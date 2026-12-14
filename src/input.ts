@@ -18,6 +18,8 @@ export interface Input {
   enabled: boolean;
   /** When false, drag-orbit and zoom are ignored. */
   cameraEnabled: boolean;
+  /** True while an overlay (map) hides the on-screen stick: poll releases a held stick. */
+  stickBlocked: boolean;
   /** Pointer travel (px) of the current/last press: lets a plain click be told apart from a drag. */
   dragDist: number;
   /** Which device was touched last: hints show its glyphs. */
@@ -26,17 +28,19 @@ export interface Input {
   onDevice?: (d: 'keyboard' | 'pad') => void;
   /** Forget every held key (an overlay or camera mode took the keyboard). */
   reset(): void;
-  /** Refresh throttle / steer from the held keys. Call once per frame. */
-  poll(): void;
+  /** Refresh throttle / steer from keys, pad and the on-screen stick. Call once per frame, before the sim. */
+  poll(boatYaw: number, boatThrottle: number, camHeading: number): void;
 }
+
+import './ui/joystick.css';
+import { DEAD, dead, stickHeading, stickVector, steerToward, throttleToward, type StickVec } from './stick.ts';
 
 const MIN_PITCH = 0.05,
   MAX_PITCH = 1.3;
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 export const DEFAULT_PITCH = 0.3;
 
-const DEAD = 0.18,
-  TRIGGER_DEAD = 0.06,
+const TRIGGER_DEAD = 0.06,
   USE_MIN = 0.3,
   ORBIT_YAW = 2.6,
   ORBIT_PITCH = 1.6,
@@ -58,8 +62,6 @@ const BTN = {
 } as const;
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([type=text])';
 
-/** Radial dead zone, rescaled so the output still reaches 0 and 1. */
-const dead = (v: number, d: number): number => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
 const tap = (code: string, key = code): void =>
   void dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true }));
 
@@ -93,17 +95,86 @@ export function createInput(canvas: HTMLElement, initialPitch: number): Input {
     idle: 0,
     lampOn: true,
     enabled: true,
+    stickBlocked: false,
     cameraEnabled: true,
     dragDist: 0,
     device: 'keyboard',
     reset: () => keys.clear(),
-    poll: () => {
+    poll: (boatYaw, boatThrottle, camHeading) => {
       const has = (a: string, b: string): number => (keys.has(a) || keys.has(b) ? 1 : 0);
       input.throttle = has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown');
       input.steer = has('KeyA', 'ArrowLeft') - has('KeyD', 'ArrowRight');
       if (pads > 0) pollPad();
+      if (!input.enabled) {
+        if (!joy.classList.contains('off')) joy.classList.add('off');
+        releaseStick();
+        return;
+      }
+      joy.classList.remove('off');
+      if (stickActive && input.stickBlocked) releaseStick(); // hidden mid-press (map open): capture can end without events
+      if (stickActive && input.throttle === 0 && input.steer === 0) {
+        if (latchPending) {
+          latchedView = camHeading + input.orbitYaw;
+          latchPending = false;
+        }
+        if (st.mag === 0) return;
+        input.steer = steerToward(stickHeading(st.x, st.y, latchedView), boatYaw);
+        input.throttle = throttleToward(st.mag, boatThrottle);
+      }
     },
   };
+  // on-screen heading stick: the target heading is latched at the first poll after a press (the camera chases the boat)
+  const joy = document.createElement('div'),
+    knob = document.createElement('div'),
+    st: StickVec = { x: 0, y: 0, mag: 0 };
+  joy.className = 'js';
+  knob.className = 'js-knob';
+  joy.appendChild(knob);
+  document.body.appendChild(joy);
+  let stickId = -1,
+    stickActive = false,
+    latchPending = false,
+    latchedView = 0,
+    cx = 0,
+    cy = 0,
+    radius = 1;
+  const releaseStick = (): void => {
+    if (!stickActive) return;
+    stickActive = false;
+    stickId = -1;
+    st.x = st.y = st.mag = 0;
+    knob.style.transform = '';
+  };
+  joy.addEventListener('pointerdown', (e) => {
+    if (!input.enabled || stickActive) return;
+    e.stopPropagation();
+    e.preventDefault();
+    joy.setPointerCapture(e.pointerId);
+    const r = joy.getBoundingClientRect();
+    cx = r.left + r.width / 2;
+    cy = r.top + r.height / 2;
+    radius = r.width / 2;
+    stickId = e.pointerId;
+    stickActive = true;
+    latchPending = true;
+    moveStick(e);
+  });
+  const moveStick = (e: PointerEvent): void => {
+    const dx = e.clientX - cx,
+      dy = e.clientY - cy,
+      h = Math.hypot(dx, dy),
+      k = h > radius ? radius / h : 1;
+    stickVector(dx, dy, radius, st);
+    knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
+  };
+  joy.addEventListener('pointermove', (e) => {
+    if (stickActive && e.pointerId === stickId) moveStick(e);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    joy.addEventListener(ev, (e) => {
+      if ((e as PointerEvent).pointerId === stickId) releaseStick();
+    });
+
   const setDevice = (d: 'keyboard' | 'pad'): void => {
     if (input.device === d) return;
     input.device = d;
@@ -179,24 +250,43 @@ export function createInput(canvas: HTMLElement, initialPitch: number): Input {
     }
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => keys.clear());
+  addEventListener('blur', () => {
+    keys.clear();
+    releaseStick();
+  });
 
   addEventListener('pointerdown', () => setDevice('keyboard'), true);
+  let orbitId = -1,
+    lastX = 0,
+    lastY = 0;
   canvas.addEventListener('pointerdown', (e) => {
+    if (orbitId !== -1) return;
     input.dragDist = 0;
     if (!input.cameraEnabled) return;
     input.dragging = true;
+    orbitId = e.pointerId;
+    lastX = e.clientX;
+    lastY = e.clientY;
     canvas.setPointerCapture(e.pointerId);
   });
-  canvas.addEventListener('pointerup', () => {
+  const endOrbit = (e: PointerEvent): void => {
+    if (e.pointerId !== orbitId) return;
+    orbitId = -1;
     input.dragging = false;
     input.idle = 0;
-  });
+  };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    canvas.addEventListener(ev, (e) => endOrbit(e as PointerEvent));
   canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== orbitId) return;
+    const dx = e.clientX - lastX,
+      dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
     if (!input.cameraEnabled || !input.dragging) return;
-    input.dragDist += Math.abs(e.movementX) + Math.abs(e.movementY);
-    input.orbitYaw -= e.movementX * 0.006;
-    input.orbitPitch = clamp(input.orbitPitch + e.movementY * 0.005, MIN_PITCH, MAX_PITCH);
+    input.dragDist += Math.abs(dx) + Math.abs(dy);
+    input.orbitYaw -= dx * 0.006;
+    input.orbitPitch = clamp(input.orbitPitch + dy * 0.005, MIN_PITCH, MAX_PITCH);
     input.idle = 0;
   });
   canvas.addEventListener(

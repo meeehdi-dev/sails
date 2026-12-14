@@ -58,7 +58,6 @@ export interface SailsMap {
   setOffline(offline: boolean): void;
 }
 
-const R = 110; // minimap radius, px (220px circle)
 const MINI_RADIUS_M = 1500;
 const ANIM_MS = 450;
 const ZOOM_MIN = 0.02;
@@ -138,7 +137,7 @@ export function createMap(): SailsMap {
   const cities: MapCity[] = [];
   const byId = new Map<string | number, number>();
 
-  const mini: MapView = { cx: 0, cy: 0, wx: 0, wz: 0, scale: MINI_RADIUS_M ? R / MINI_RADIUS_M : 1 };
+  const mini: MapView = { cx: 0, cy: 0, wx: 0, wz: 0, scale: 1 };
   const full: MapView = { cx: 0, cy: 0, wx: 0, wz: 0, scale: 0.2 };
   const cur: MapView = { cx: 0, cy: 0, wx: 0, wz: 0, scale: 1 };
   const pt: Pt = { x: 0, y: 0 };
@@ -147,6 +146,12 @@ export function createMap(): SailsMap {
   let H = 0;
   let dpr = 1;
   let maxR = 0;
+  let R = 110; // minimap radius, px; set in layout() and exported as --mp-r
+  // Measures env(safe-area-inset-*) in px (not readable from JS otherwise).
+  const inset = document.createElement('div');
+  inset.style.cssText =
+    'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+  document.body.appendChild(inset);
   let defaultScale = 0.2;
   let panX = 0;
   let panZ = 0;
@@ -169,8 +174,12 @@ export function createMap(): SailsMap {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
-    const left = Math.min(40, Math.max(16, W * 0.03));
-    const bottom = Math.min(32, Math.max(14, H * 0.03));
+    R = Math.min(W, H) < 600 ? 70 : 110;
+    document.documentElement.style.setProperty('--mp-r', `${R}px`);
+    mini.scale = R / MINI_RADIUS_M;
+    const cs = getComputedStyle(inset);
+    const left = Math.min(40, Math.max(16, W * 0.03)) + (parseFloat(cs.paddingLeft) || 0);
+    const bottom = Math.min(32, Math.max(14, H * 0.03)) + (parseFloat(cs.paddingBottom) || 0);
     mini.cx = left + R;
     mini.cy = H - bottom - R;
     full.cx = W / 2;

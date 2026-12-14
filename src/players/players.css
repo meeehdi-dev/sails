@@ -36,8 +36,8 @@
 
 .pl-hud {
   position: fixed;
-  left: clamp(12px, 2vw, 28px);
-  bottom: 64px;
+  left: calc(clamp(12px, 2vw, 28px) + env(safe-area-inset-left, 0px));
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   z-index: 10;
   display: flex;
   gap: 8px;
@@ -80,4 +80,10 @@
   font: inherit;
   font-size: 12px;
   opacity: 0.65;
+}
+/* Small screens: the minimap is smaller, so the gestures sit just above it instead of over it. */
+@media (max-width: 599px), (max-height: 599px) {
+  .pl-hud {
+    bottom: calc(clamp(14px, 3vh, 32px) + env(safe-area-inset-bottom, 0px) + var(--mp-r, 70px) * 2 + 12px);
+  }
 }

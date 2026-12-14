@@ -39,13 +39,13 @@
 .mp.open canvas:active {
   cursor: grabbing;
 }
-/* Same edge spacing as .sh-hints; 220px circle. */
+/* Same edge spacing as .sh-hints; the circle's radius is --mp-r (set on <html> by map.ts). */
 .mp-hit {
   position: absolute;
-  left: clamp(16px, 3vw, 40px);
-  bottom: clamp(14px, 3vh, 32px);
-  width: 220px;
-  height: 220px;
+  left: calc(clamp(16px, 3vw, 40px) + env(safe-area-inset-left, 0px));
+  bottom: calc(clamp(14px, 3vh, 32px) + env(safe-area-inset-bottom, 0px));
+  width: calc(var(--mp-r, 110px) * 2);
+  height: calc(var(--mp-r, 110px) * 2);
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -62,8 +62,8 @@
 }
 .mp-speed {
   position: absolute;
-  left: calc(clamp(16px, 3vw, 40px) + 220px + 12px);
-  bottom: clamp(14px, 3vh, 32px);
+  left: calc(clamp(16px, 3vw, 40px) + env(safe-area-inset-left, 0px) + var(--mp-r, 110px) * 2 + 12px);
+  bottom: calc(clamp(14px, 3vh, 32px) + env(safe-area-inset-bottom, 0px));
   display: flex;
   align-items: center;
   gap: 0.35em;
@@ -88,8 +88,8 @@
 }
 .mp-close {
   position: absolute;
-  top: clamp(14px, 3vh, 32px);
-  right: clamp(16px, 3vw, 40px);
+  top: calc(clamp(14px, 3vh, 32px) + env(safe-area-inset-top, 0px));
+  right: calc(clamp(16px, 3vw, 40px) + env(safe-area-inset-right, 0px));
   display: none;
   padding: 6px 2px;
   border: 0;
@@ -162,8 +162,8 @@ body:has(.mp.open) .sh-cabin .sh-col {
 /* Compass: a fixed north-up rose with the boat's heading needle, and the live position, at the lower right of the full map. */
 .mp-compass {
   position: absolute;
-  right: clamp(16px, 3vw, 40px);
-  bottom: clamp(14px, 3vh, 32px);
+  right: calc(clamp(16px, 3vw, 40px) + env(safe-area-inset-right, 0px));
+  bottom: calc(clamp(14px, 3vh, 32px) + env(safe-area-inset-bottom, 0px));
   display: none;
   flex-direction: column;
   align-items: center;

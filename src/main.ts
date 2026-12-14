@@ -48,12 +48,20 @@ import { createDiscovery, REARM_DIST } from './world/discovery.ts';
 import { createMap, type MapMark } from './ui/map.ts';
 import { createCharting, islandById } from './world/charting.ts';
 import { GROUND, SHORE } from './world/shore.ts';
-import { loadProfile, saveProfile } from './profile.ts';
+import { decodeProfileCode, encodeProfileCode, loadProfile, saveProfile } from './profile.ts';
 import { createOnline } from './net/online.ts';
-import { EPOCH_KEY, clearWipedState, epochAction, hasOldState, readEpoch, writeEpoch } from './net/epoch.ts';
+import {
+  EPOCH_KEY,
+  clearStoneKeys,
+  clearWipedState,
+  epochAction,
+  hasOldState,
+  readEpoch,
+  writeEpoch,
+} from './net/epoch.ts';
 import { createGestureHud } from './players/hud.ts';
 import { HUD_R, createRemotes } from './players/remote.ts';
-import { serverConfig } from './net/client.ts';
+import { createClient, serverConfig } from './net/client.ts';
 import { createClockFeed, loadOffset } from './net/clocksync.ts';
 import { outbox } from './net/outbox.ts';
 import { createPending } from './net/pendingvisits.ts';
@@ -702,6 +710,28 @@ const shell = createShell({
     saveProfile(profile);
     online.nameChanged();
   },
+  getProfileCode: () => encodeProfileCode(profile),
+  async onProfileCode(code) {
+    const p = decodeProfileCode(code);
+    const config = serverConfig(import.meta.env, location.search, location);
+    if (!p) return 'Invalid code';
+    if (!config) return 'Go online to use a code';
+    if (p.token === profile.token) return 'This is already your sailor';
+    const r = await createClient({ config }).request('GET', '/v1/visits', { token: p.token, retries: 0 });
+    if (r.status === 401) return 'Unknown or expired code';
+    if (r.status === 0) return 'Go online to use a code';
+    if (!r.ok) return 'Could not check the code; try again';
+    if (!saveProfile(p)) return 'Could not save the code in this browser';
+    online.stop(); // no outbox or cairn writes for the old sailor before the reload
+    try {
+      clearStoneKeys(); // the old sailor's stones
+    } catch {
+      // blocked storage: nothing to clear
+    }
+    outbox.reload(); // empty now: a drain still in flight cannot write the old stones back
+    location.reload();
+    return null;
+  },
   hasSave: save.world !== null,
   onEscape: () => map.close(),
   isOverlayOpen: () => map.isOpen,
@@ -855,7 +885,8 @@ function frame(now: number): void {
   boat.worldSec = world.worldSec; // wind (physics and visuals) runs on world time: the same for every player
 
   // input → fixed-step sim (world coordinates)
-  input.poll();
+  input.stickBlocked = map.isOpen;
+  input.poll(boat.yaw, boat.throttle, cam.heading);
   // paused: the boat keeps sailing at its set throttle (controls idle, so it holds course). title: bobs in place
   acc += dt;
   const ctl = playing ? input : IDLE;

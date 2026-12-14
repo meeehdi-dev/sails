@@ -45,10 +45,15 @@ export function writeEpoch(epoch: string, storage: Storage | null = localStorage
   }
 }
 
+/** Removes the cairn stones (own, cache, queued posts). */
+export function clearStoneKeys(storage: Storage | null = localStorage): void {
+  for (const k of [CAIRNS_KEY, CACHE_KEY, OUTBOX_KEY]) storage?.removeItem(k);
+}
+
 /** Removes the saved world, the cairn stones (own, cache, queued posts). Settings, plant and the profile name stay. */
 export function clearWipedState(storage: Storage | null = localStorage): void {
   try {
-    for (const k of [CAIRNS_KEY, CACHE_KEY, OUTBOX_KEY]) storage?.removeItem(k);
+    clearStoneKeys(storage);
     const text = storage?.getItem(SAVE_KEY);
     if (text) {
       const o = JSON.parse(text) as Record<string, unknown>;

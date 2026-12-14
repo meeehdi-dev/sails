@@ -258,8 +258,10 @@
 .sh-hints {
   position: absolute;
   left: 56px;
-  right: 16px;
-  bottom: 6px; /* clear of the edge, still under the speed readout (map.css: bottom >= 14px) */
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(
+    6px + env(safe-area-inset-bottom, 0px)
+  ); /* clear of the edge, still under the speed readout (map.css: bottom >= 14px) */
   margin: 0;
   font-size: 11px;
   line-height: 18px;
@@ -525,8 +527,8 @@ body:has(.mp.open, .sb:not([hidden]), .pf:not([hidden]), .cn-bar:not([hidden])) 
 /* In-game mute toggle: icon only, in the bottom-left corner, outside the minimap circle (map.css). */
 .sh-btn.sh-mute {
   position: absolute;
-  left: 6px;
-  bottom: 6px;
+  left: calc(6px + env(safe-area-inset-left, 0px));
+  bottom: calc(6px + env(safe-area-inset-bottom, 0px));
   padding: 6px;
   border: 0;
   font-size: 26px;
@@ -700,11 +702,58 @@ body:has(.mp.open) .sh-mute {
   background: rgba(26, 12, 4, 0.66);
 }
 
+/* Touch-only pause button: below the online dot, inside the safe area, hidden while the map (its own close button) is open. */
+.sh-btn.sh-pausebtn {
+  display: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  .sh-btn.sh-pausebtn {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 28px);
+    right: calc(env(safe-area-inset-right, 0px) + 8px);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    filter: drop-shadow(0 1px 6px rgba(14, 26, 43, 0.9));
+    color: var(--foam);
+    font-size: 26px;
+    line-height: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.4s ease,
+      visibility 0s linear 0.4s;
+  }
+  .sh-btn.sh-pausebtn.on {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.4s ease;
+  }
+  body:has(.mp.open) .sh-pausebtn {
+    display: none;
+  }
+  .sh-pausebtn .sh-ico {
+    margin: 0;
+    vertical-align: 0;
+  }
+  .sh-pausebtn span {
+    display: none;
+  }
+  .sh-btn,
+  .sh-text {
+    min-height: 44px;
+  }
+}
+
 /* Online dot: quiet, top-right, never in the way. */
 .sh-net {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -730,4 +779,13 @@ body:has(.mp.open) .sh-mute {
   .sh-hints.on {
     display: none;
   }
+}
+
+.sh-code {
+  flex: 1;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  user-select: all;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }

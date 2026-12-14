@@ -27,3 +27,34 @@ export function loadProfile(storage?: Storage | null): Profile {
 export function saveProfile(profile: Profile, storage?: Storage | null): boolean {
   return writeGlobal(PROFILE_KEY, sanitizeProfile(profile), storage);
 }
+
+const CODE_PREFIX = 'S1-';
+
+/** A copyable identity code (holds the secret token, so it is a password). Null until registered. */
+export function encodeProfileCode(p: Profile): string | null {
+  if (!p.token || !p.playerId) return null;
+  const bytes = new TextEncoder().encode(JSON.stringify({ id: p.playerId, token: p.token, name: p.name }));
+  return (
+    CODE_PREFIX +
+    btoa(String.fromCharCode(...bytes))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replaceAll('=', '')
+  );
+}
+
+/** The profile a code carries, or null when it is not a valid code. */
+export function decodeProfileCode(s: string): Profile | null {
+  const t = s.trim();
+  if (!t.startsWith(CODE_PREFIX)) return null;
+  try {
+    const bin = atob(t.slice(CODE_PREFIX.length).replaceAll('-', '+').replaceAll('_', '/'));
+    const o = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))),
+    );
+    const p = sanitizeProfile({ name: o?.name, playerId: o?.id, token: o?.token });
+    return p.token && p.playerId ? p : null;
+  } catch {
+    return null;
+  }
+}

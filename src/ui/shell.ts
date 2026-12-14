@@ -46,6 +46,10 @@ export interface ShellOptions {
   initialName: string | null;
   /** A validated, normalized name (first launch or settings). */
   onNameChange(name: string): void;
+  /** The copyable sailor code (holds the secret token), or null until registered. Read each time settings open. */
+  getProfileCode(): string | null;
+  /** Switch this browser to the sailor in a pasted code: resolves to an error message, or null (the page then reloads). */
+  onProfileCode(code: string): Promise<string | null>;
   hasSave: boolean;
   /** The boat picker moved to boat `i` of the catalog, or closed (null): the cabin shows the toys. */
   onBoatView(i: number | null): void;
@@ -201,6 +205,11 @@ function nameBox(id: string): HTMLInputElement {
 function setIcon(b: HTMLButtonElement, icon: MenuIcon): void {
   b.querySelector('path')?.setAttribute('d', MENU_ICONS[icon]);
 }
+/** Button text lives in a span so the icon survives relabeling. */
+function setLabel(b: HTMLButtonElement, text: string): void {
+  b.querySelector('span')!.textContent = text;
+}
+
 export function createShell(opts: ShellOptions): Shell {
   let settings = sanitizeSettings(opts.initialSettings);
   let state: ShellState = 'loading';
@@ -265,6 +274,9 @@ export function createShell(opts: ShellOptions): Shell {
   // Icon-only toggle in the bottom-left corner (title, playing, paused).
   const muteHud = button('', 'sh-mute', toggleMute, 'sound');
   // Online dot (quiet, top-right): the label is for screen readers and the tooltip.
+  // Touch-only pause button (CSS hides it for fine pointers): there is no Esc key on a phone.
+  const pauseHud = button('', 'sh-pausebtn', () => doPause(), 'pause');
+  pauseHud.setAttribute('aria-label', 'Pause');
   const netDot = el('span', 'sh-net');
   netDot.setAttribute('role', 'img'); // no tooltip: the dot ignores the pointer so it never blocks the scene
   const setNetStatus = (s: 'offline' | 'connecting' | 'online'): void => {
@@ -390,6 +402,80 @@ export function createShell(opts: ShellOptions): Shell {
   nameHelp.id = 'sh-name-help';
   nameField.append(settingsNameLabel, settingsName);
 
+  // Sailor code: a secret (it holds the token), copyable, and a paste box to switch this browser to another sailor.
+  const codeField = el('div', 'sh-field');
+  const codeLabel = el('span', 't', 'Sailor code');
+  codeLabel.id = 'sh-code-label';
+  const codeEl = el('code', 'sh-code');
+  codeEl.setAttribute('aria-labelledby', 'sh-code-label');
+  let codeShown = false;
+  const codeStatus = el('p', 'sh-help');
+  codeStatus.setAttribute('role', 'status');
+  const codeReveal = button('Reveal', 'quiet', () => {
+    codeShown = !codeShown;
+    renderCode();
+  });
+  const codeCopy = button('Copy', 'quiet', () => {
+    const v = opts.getProfileCode();
+    if (!v) return;
+    navigator.clipboard?.writeText(v).then(
+      () => (codeStatus.textContent = 'Copied.'),
+      () => {
+        codeShown = true;
+        renderCode();
+        codeStatus.textContent = 'Could not copy; select the code and copy it by hand.';
+      },
+    );
+    if (!navigator.clipboard) {
+      codeShown = true;
+      renderCode();
+      codeStatus.textContent = 'Select the code and copy it by hand.';
+    }
+  });
+  codeCopy.setAttribute('aria-label', 'Copy sailor code');
+  codeField.append(codeLabel, codeEl, codeReveal, codeCopy);
+  const codeWarn = el(
+    'p',
+    'sh-help',
+    'Treat this like a password: anyone with it can sail as you. Paste it in another browser to bring your sailor along.',
+  );
+  const useField = el('div', 'sh-field');
+  const useIn = nameBox('sh-usecode');
+  useIn.maxLength = 1000; // a code is ~150 chars
+  useIn.placeholder = 'S1-…';
+  useIn.setAttribute('aria-describedby', 'sh-usecode-msg');
+  const useLabel = el('label', 't', 'Use a code');
+  useLabel.htmlFor = 'sh-usecode';
+  const useMsg = el('p', 'sh-help', 'Using a code replaces the sailor in this browser, and reloads the page.');
+  useMsg.id = 'sh-usecode-msg';
+  useMsg.setAttribute('role', 'status');
+  const doUse = (): void => {
+    if (useBtn.disabled || !useIn.value.trim()) return;
+    useBtn.disabled = true;
+    useMsg.textContent = 'Checking…';
+    void opts.onProfileCode(useIn.value).then((err) => {
+      useBtn.disabled = false;
+      if (err) useMsg.textContent = err;
+    });
+  };
+  const useBtn = button('Use this code', 'quiet', doUse);
+  useIn.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    doUse();
+  });
+  useField.append(useLabel, useIn, useBtn);
+  function renderCode(): void {
+    const v = opts.getProfileCode();
+    if (!v) codeShown = false;
+    codeEl.textContent = !v ? 'appears once you are online' : codeShown ? v : '••••••••••••••••';
+    setLabel(codeReveal, codeShown ? 'Hide' : 'Reveal');
+    codeReveal.disabled = codeCopy.disabled = !v;
+    codeReveal.setAttribute('aria-pressed', String(codeShown));
+    codeStatus.textContent = '';
+    codeWarn.hidden = !v;
+  }
+
   const hintsField = el('div', 'sh-field');
   const hintsLabel = el('label', 't', 'Control hints');
   hintsLabel.htmlFor = 'sh-hints';
@@ -433,6 +519,11 @@ export function createShell(opts: ShellOptions): Shell {
     nameField,
     nameHelp,
     settingsNameErr,
+    codeField,
+    codeStatus,
+    codeWarn,
+    useField,
+    useMsg,
   );
   const backBtn = button('Back', 'quiet', () => closeSettings(), 'back');
   scol.appendChild(backBtn);
@@ -497,10 +588,15 @@ export function createShell(opts: ShellOptions): Shell {
   function openSettings(from: 'title' | 'paused'): void {
     if (state !== from) return;
     settingsFrom = from;
+    renderCode();
+    useMsg.textContent = 'Using a code replaces the sailor in this browser, and reloads the page.';
     go('settings');
   }
   function closeSettings(): void {
     if (state !== 'settings') return;
+    codeShown = false;
+    renderCode();
+    useIn.value = '';
     settingsName.value = playerName ?? '';
     settingsNameErr.textContent = '';
     settingsName.removeAttribute('aria-invalid');
@@ -567,7 +663,7 @@ export function createShell(opts: ShellOptions): Shell {
   banner.setAttribute('role', 'status');
   banner.setAttribute('aria-live', 'polite'); // each item added is read once
   banner.setAttribute('aria-atomic', 'false'); // only the new item, not the whole stack
-  root.append(hints, banner, muteHud, netDot);
+  root.append(hints, banner, muteHud, pauseHud, netDot);
   document.body.appendChild(root);
 
   // Announcements stack top-centre: new ones join below, each leaves after its own time and the rest slide up.
@@ -650,6 +746,7 @@ export function createShell(opts: ShellOptions): Shell {
     pause.setAttribute('aria-label', atT ? 'Sails' : 'Paused');
     renderTitle();
     if (next !== 'playing') hideBanner();
+    pauseHud.classList.toggle('on', next === 'playing');
     muteHud.classList.toggle('on', next === 'playing' || next === 'title' || next === 'paused');
     hints.classList.toggle('on', next === 'playing' && settings.showHints);
     loading.classList.toggle('on', next === 'loading');

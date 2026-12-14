@@ -5,7 +5,7 @@
   --lamp: #ffbe6b;
   position: fixed;
   left: 50%;
-  bottom: clamp(72px, 16vh, 150px);
+  bottom: calc(clamp(72px, 16vh, 150px) + env(safe-area-inset-bottom, 0px));
   z-index: 11;
   transform: translateX(-50%);
   opacity: 0;
@@ -77,6 +77,12 @@ body[data-device='pad'] .pr-pad {
 .pr-btn:active .pr-key {
   border-bottom-width: 1.5px;
   transform: translateY(1px);
+}
+/* Portrait phone: centred it would land on the joystick (right) and minimap (left), so ride above the joystick. */
+@media (hover: none) and (pointer: coarse) and (max-width: 599px) {
+  .pr {
+    bottom: calc(clamp(24px, 6vh, 48px) + 132px + 16px + env(safe-area-inset-bottom, 0px));
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .pr {
