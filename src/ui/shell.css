@@ -296,9 +296,7 @@ body:has(.mp.open, .sb:not([hidden]), .pf:not([hidden]), .cn-bar:not([hidden])) 
   width: min(92vw, 640px);
   transform: translateX(-50%);
   text-align: center;
-  text-shadow:
-    0 0 3px rgba(14, 26, 43, 0.55),
-    0 2px 22px rgba(14, 26, 43, 0.8);
+  text-shadow: 0 0 3px rgba(14, 26, 43, 0.55);
 }
 .sh-ann {
   display: grid;
@@ -312,10 +310,24 @@ body:has(.mp.open, .sb:not([hidden]), .pf:not([hidden]), .cn-bar:not([hidden])) 
   grid-template-rows: 1fr;
   opacity: 1;
 }
+/* Leaving: fade out before the row has collapsed far, so the card's bottom isn't seen sliced flat. */
+.sh-ann:not(.on) {
+  transition:
+    grid-template-rows 0.9s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.35s ease;
+}
 .sh-ann-in {
   min-height: 0;
   overflow: hidden;
   padding: 0 0 14px;
+}
+.sh-ann-card {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 10px 26px 12px;
+  border-radius: 14px;
+  background: rgba(14, 26, 43, 0.66); /* no backdrop-filter: it can't blur under the fading parent's opacity */
 }
 .sh-banner p {
   margin: 0;

@@ -571,10 +571,12 @@ export function createShell(opts: ShellOptions): Shell {
   document.body.appendChild(root);
 
   // Announcements stack top-centre: new ones join below, each leaves after its own time and the rest slide up.
+  // Long enough to read at a sailing pace without speeding time up.
   const MAX_BANNERS = 3,
-    SAME_MSG_MS = 6000,
+    KICKER_MS = 9000,
+    PLAIN_MS = 6000,
     LEAVE_MS = 900;
-  const items: { node: HTMLElement; key: string; at: number; timer: ReturnType<typeof setTimeout> }[] = [];
+  const items: { node: HTMLElement; inner: HTMLElement; key: string; timer: ReturnType<typeof setTimeout> }[] = [];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   function leave(it: (typeof items)[number]): void {
     const i = items.indexOf(it);
@@ -589,19 +591,33 @@ export function createShell(opts: ShellOptions): Shell {
   }
   function announce(kicker: string | null, name: string, sub?: string): void {
     if (state !== 'playing') return;
-    const key = `${kicker ?? ''}|${name}|${sub ?? ''}`,
-      now = Date.now();
-    if (items.some((it) => it.key === key && now - it.at < SAME_MSG_MS)) return;
+    const key = `${kicker ?? ''}|${name}|${sub ?? ''}`;
+    const same = items.find((it) => it.key === key);
+    if (same) {
+      // already on screen: keep it up for a fresh full time instead of stacking a copy
+      clearTimeout(same.timer);
+      same.timer = setTimeout(() => leave(same), kicker ? KICKER_MS : PLAIN_MS);
+      return;
+    }
     const node = el('div', 'sh-ann');
     const inner = el('div', 'sh-ann-in');
-    if (kicker) inner.append(el('p', 'sh-banner-kicker', kicker));
-    inner.append(el('p', 'sh-banner-name', name));
-    if (sub) inner.append(el('p', 'sh-banner-sub', sub));
+    const card = el('div', 'sh-ann-card'); // the backdrop: keeps the light text readable over a bright day sky
+    if (kicker) card.append(el('p', 'sh-banner-kicker', kicker));
+    card.append(el('p', 'sh-banner-name', name));
+    if (sub) card.append(el('p', 'sh-banner-sub', sub));
+    inner.append(card);
     node.append(inner);
     banner.append(node);
-    const it = { node, key, at: now, timer: setTimeout(() => leave(it), kicker ? 5000 : 3200) };
+    const it = { node, inner, key, timer: setTimeout(() => leave(it), kicker ? KICKER_MS : PLAIN_MS) };
     items.push(it);
     while (items.length > MAX_BANNERS) leave(items[0]!); // the oldest leaves first
+    // Cards that would overflow the banner's max-height get clipped mid-card, so the oldest also leave until the rest fit.
+    const room = parseFloat(getComputedStyle(banner).maxHeight);
+    let used = items.reduce((h, x) => h + x.inner.scrollHeight, 0);
+    while (items.length > 1 && used > room) {
+      used -= items[0]!.inner.scrollHeight;
+      leave(items[0]!);
+    }
     node.getBoundingClientRect(); // commit the collapsed state so the entrance transitions
     node.classList.add('on');
   }
