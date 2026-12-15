@@ -46,3 +46,21 @@ export function zoomAt(v: MapView, sx: number, sy: number, factor: number, min: 
   v.wz += (sy - v.cy) * (1 / v.scale - 1 / ns);
   v.scale = ns;
 }
+
+const ORIGIN_LAT = 40 * 600, // tenths of a minute: origin is 40°00.0′ N, 20°00.0′ W
+  ORIGIN_LON = 20 * 600,
+  M_PER_TENTH = 185.2; // 1′ = 1852 m on both axes (no cos(lat))
+
+function dm(tenths: number, pos: string, neg: string): string {
+  const a = Math.abs(tenths),
+    t = a % 600;
+  return `${Math.floor(a / 600)}°${String(Math.floor(t / 10)).padStart(2, '0')}.${t % 10}′ ${tenths >= 0 ? pos : neg}`;
+}
+
+/** World metres to a degrees-and-decimal-minutes position, e.g. `40°12.4′ N  19°48.9′ W`; north is -z, east +x. */
+export function latLong(x: number, z: number): string {
+  // shortcut: no clamp beyond ±90° lat (~4,800 km out), upgrade if anyone sails that far
+  const lat = ORIGIN_LAT + Math.round(-z / M_PER_TENTH);
+  const lon = -ORIGIN_LON + Math.round(x / M_PER_TENTH);
+  return `${dm(lat, 'N', 'S')}  ${dm(lon, 'E', 'W')}`;
+}

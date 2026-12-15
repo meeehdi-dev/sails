@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { headingAngle, lerpView, toScreen, toWorld, zoomAt, type MapView } from './mapview.ts';
+import { headingAngle, latLong, lerpView, toScreen, toWorld, zoomAt, type MapView } from './mapview.ts';
 
 const mk = (): MapView => ({ cx: 400, cy: 300, wx: 50, wz: -20, scale: 2 });
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
@@ -45,4 +45,21 @@ test('zoomAt keeps cursor world point fixed and clamps', () => {
   assert.equal(v.scale, 5);
   zoomAt(v, 123, 456, 1e-6, 0.1, 5);
   assert.equal(v.scale, 0.1);
+});
+
+test('latLong: origin, 1852 m = 1′, north is -z', () => {
+  assert.equal(latLong(0, 0), '40°00.0′ N  20°00.0′ W');
+  assert.equal(latLong(1852, 0), '40°00.0′ N  19°59.0′ W');
+  assert.equal(latLong(0, -1852), '40°01.0′ N  20°00.0′ W');
+  assert.equal(latLong(0, 1852), '39°59.0′ N  20°00.0′ W');
+});
+
+test('latLong: rounds to tenths first so minutes carry instead of showing 60.0′', () => {
+  assert.equal(latLong(0, -1852 * 59.99), '41°00.0′ N  20°00.0′ W');
+  assert.equal(latLong(1852 * 59.96, 0), '40°00.0′ N  19°00.0′ W');
+});
+
+test('latLong: hemisphere flips across 0°', () => {
+  assert.equal(latLong(0, 40 * 60 * 1852 + 1852 * 0.5), '0°00.5′ S  20°00.0′ W');
+  assert.equal(latLong(20 * 60 * 1852 + 1852 * 1.5, 0), '40°00.0′ N  0°01.5′ E');
 });
