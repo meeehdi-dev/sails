@@ -59,43 +59,45 @@ const P: readonly (readonly number[])[] = [
 /** Weighted transitions (no self transitions); every state is reachable. */
 const NEXT: readonly (readonly (readonly [WeatherState, number])[])[] = [
   [
-    ['haze', 5],
-    ['mist', 2],
-    ['drizzle', 2],
+    ['haze', 9],
+    ['mist', 0.3],
+    ['drizzle', 0.6],
   ], // clear
   [
-    ['clear', 4],
-    ['mist', 3],
-    ['drizzle', 3],
-    ['rain', 1],
+    ['clear', 6],
+    ['mist', 0.2],
+    ['drizzle', 0.9],
+    ['rain', 2.6],
   ], // haze
   [
-    ['clear', 3],
-    ['haze', 3],
-    ['drizzle', 3],
+    ['clear', 4],
+    ['haze', 5],
+    ['drizzle', 0.5],
   ], // mist
   [
     ['rain', 3],
-    ['haze', 3],
+    ['haze', 4],
     ['clear', 1],
-    ['aftercalm', 3],
-    ['mist', 1],
+    ['aftercalm', 0.5],
+    ['mist', 0.2],
+    ['thunder', 0.3],
   ], // drizzle
   [
-    ['thunder', 2],
-    ['drizzle', 3],
-    ['aftercalm', 4],
+    ['thunder', 5],
+    ['drizzle', 1],
+    ['aftercalm', 3.5],
+    ['haze', 0.8],
   ], // rain
   [
-    ['rain', 4],
-    ['aftercalm', 3],
-    ['drizzle', 1],
+    ['rain', 3],
+    ['aftercalm', 3.5],
+    ['haze', 0.5],
   ], // thunder
   [
-    ['clear', 5],
-    ['haze', 3],
-    ['mist', 2],
-    ['drizzle', 1],
+    ['clear', 4],
+    ['haze', 5],
+    ['mist', 0.3],
+    ['drizzle', 0.3],
   ], // aftercalm
 ];
 
@@ -112,7 +114,7 @@ const daylight = (h: number): number => smooth(6, 10, h) * (1 - smooth(17, 20, h
 /** Likelihood multiplier for moving into `to` at hour `h`: mist favours night/dawn, thunder needs a warm afternoon. */
 function timeWeight(to: WeatherState, h: number): number {
   if (to === 'mist') return 1 + 2.5 * (1 - daylight(h)) * (1 - smooth(8, 10, h) * 0.5);
-  if (to === 'thunder') return 0.15 + 1.35 * smooth(11, 15, h) * (1 - smooth(21, 24, h));
+  if (to === 'thunder') return 0.45 + 1.05 * smooth(11, 15, h) * (1 - smooth(21, 24, h));
   if (to === 'rain') return 0.7 + 0.3 * smooth(9, 13, h);
   return 1;
 }
@@ -143,7 +145,7 @@ export function weatherFor(state: WeatherState, out: Weather): Weather {
 /** The calm state a block starts in (and the previous block ends in). */
 function calmStart(seed: number, block: number): number {
   const v = hash3(seed, block, SALT ^ 1) / 4294967296;
-  return v < 0.6 ? 0 : v < 0.85 ? 1 : 2;
+  return v < 0.4 ? 0 : v < 0.94 ? 1 : 2;
 }
 
 export interface Segments {

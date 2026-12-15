@@ -141,3 +141,28 @@ test('weather: fogDensity is monotonic in fog and starts at the clear base', () 
   assert.equal(fogDensity(0), FOG_K_CLEAR);
   for (let f = 0.01; f <= 1; f += 0.01) assert.ok(fogDensity(f) > fogDensity(f - 0.01));
 });
+
+test('weather: long-run state shares hit the tuned targets', () => {
+  const target: Record<string, readonly [number, number]> = {
+    clear: [28.5, 32.5],
+    haze: [37, 41.5],
+    mist: [3.5, 7.5],
+    drizzle: [3.8, 7.8],
+    rain: [8, 12],
+    thunder: [2.5, 4.5],
+    aftercalm: [3.8, 7.8],
+  };
+  const w = makeWeather(),
+    count: Record<string, number> = {};
+  let n = 0;
+  for (const seed of [WORLD_SEED, 1, 2, 3, 4, 5, 6, 7]) {
+    for (let t = 0; t < 20 * 86400; t += 30, n++) {
+      weatherAt(t, seed, w);
+      count[w.state] = (count[w.state] ?? 0) + 1;
+    }
+  }
+  for (const [k, [lo, hi]] of Object.entries(target)) {
+    const pct = (100 * (count[k] ?? 0)) / n;
+    assert.ok(pct >= lo && pct <= hi, `${k} ${pct.toFixed(1)}% not in ${lo}..${hi}`);
+  }
+});
