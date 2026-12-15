@@ -1,5 +1,5 @@
 import { catalog } from './assets/catalog.ts';
-import { BOATS } from './boat/catalog.ts';
+import { BOATS, boatEntry } from './boat/catalog.ts';
 import { ColorManagement, Vector3 } from 'three';
 import { createAmbience } from './audio/ambience.ts';
 import { createCityAudio } from './audio/city.ts';
@@ -10,7 +10,7 @@ import { makeAudioState } from './audio/state.ts';
 import { knockGain, thudGain } from './audio/mix.ts';
 import { createBoat as createBoatModel } from './boat/model.ts';
 import { createDropDetector } from './boat/drop.ts';
-import { MAX_SPEED, createBoat, stepBoat } from './boat/physics.ts';
+import { MAX_SPEED, createBoat, settleSails, stepBoat } from './boat/physics.ts';
 import { bumpBoats } from './boat/bump.ts';
 import { berthSide, createMoor, moorAt, stepMoor } from './boat/moor.ts';
 import { createBowSpray } from './boat/spray.ts';
@@ -197,6 +197,11 @@ const clockFeed = createClockFeed(params.hour !== null || params.moon !== null |
 let clockOffsetMs = debugClockMs + clockFeed.target;
 const world: WorldClock = { worldSec: 0, hour: 0, day: 0, moon: 0, night: false };
 worldClock(Date.now() + clockOffsetMs, world);
+if (params.throttle !== null) {
+  boat.throttle = params.throttle; // ?debug&throttle=<x>: held (no input in headless runs); the sail state starts settled
+  boat.worldSec = world.worldSec;
+  settleSails(boat);
+}
 const weather = makeWeather();
 const CLEAR = makeWeather(); // ?debug&aurora ignores the weather
 const clock = { hour: world.hour, moon: world.moon, auto: true };
@@ -235,7 +240,10 @@ function applySettings(s: Settings): void {
   ocean.setQuality(q);
   islands.setQuality(q);
   audio.setVolumes(s.muted ? { ...s.volume, master: 0 } : s.volume);
-  boatLoad = model.setBoat(s.boat);
+  boat.sails = !!boatEntry(s.boat).rig; // until the load settles
+  boatLoad = model.setBoat(s.boat).then(() => {
+    boat.sails = !!boatEntry(model.boatId).rig; // the boat actually loaded (a failed load falls back)
+  });
 }
 let boatLoad: Promise<void> = Promise.resolve();
 if (params.boat) settings = { ...settings, boat: params.boat }; // ?boat=<id> wins at boot only

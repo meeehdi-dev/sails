@@ -25,6 +25,7 @@ import { G } from '../uniforms.ts';
 import { convexHull, insetConvex, type P2 } from './mask.ts';
 import { DEFAULT_BOAT, boatEntry, isBoatId, type BoatEntry } from './catalog.ts';
 import type { BoatState } from './physics.ts';
+import { applyRig, attachRig, type Rig } from './rig.ts';
 
 const DARK = 0x6b4a2f;
 
@@ -74,6 +75,8 @@ export interface BoatModel {
   updateLamp(on: boolean, t: number, fade: number): void;
   /** Apply physics state to the transform and sail; (ox, oz) is the floating origin (position is local = world - origin). */
   apply(s: BoatState, ox: number, oz: number): void;
+  /** Id of the boat currently shown ('' until the first load). */
+  readonly boatId: string;
   /** Swap the boat. Keeps the current one until the new one is loaded; a failed load falls back to the default boat. */
   setBoat(id: string): Promise<void>;
 }
@@ -136,14 +139,15 @@ interface Current {
   mask: Mesh;
   lantern: Lantern;
   inst: Instance;
-  flutter?: Object3D | undefined;
-  /** Mast axis (x, z) in the Sail node's space: the flutter yaws about it, so the head and luff stay on the mast. */
-  pivot?: readonly [number, number] | undefined;
+  rig: Rig | null;
 }
 
-/** The sail sheet is never a deck: rays for the lamp skip it. */
+/** Sails and spars are never a deck: rays for the lamp skip them. */
 const underSail = (o: Object3D): boolean => {
-  for (let p: Object3D | null = o; p; p = p.parent) if (p.name === 'Sail') return true;
+  for (let p: Object3D | null = o; p; p = p.parent) {
+    const n = p.name;
+    if (n.startsWith('Sail') || n === 'Boom' || n === 'Gaff' || n === 'JibBoom') return true;
+  }
   return false;
 };
 
@@ -187,44 +191,18 @@ function probe(e: BoatEntry, inst: Instance, holder: Group): Probe {
   };
 }
 
-/** Mast axis of a sail node: the mean (x, z) of its highest vertices (the head sits on the mast top). */
-function mastAxis(sail: Object3D): [number, number] {
-  const pts: Vector3[] = [];
-  let top = -Infinity;
-  sail.traverse((o) => {
-    if (!(o instanceof Mesh)) return;
-    const p = o.geometry.getAttribute('position');
-    for (let i = 0; i < p.count; i++) {
-      const v = new Vector3().fromBufferAttribute(p, i);
-      pts.push(v);
-      top = Math.max(top, v.y);
-    }
-  });
-  let x = 0,
-    z = 0,
-    n = 0;
-  for (const v of pts)
-    if (v.y > top - 0.15) {
-      x += v.x;
-      z += v.z;
-      n++;
-    }
-  return n ? [x / n, z / n] : [0, 0];
-}
-
 function buildGlb(e: BoatEntry, inst: Instance): Current {
   const holder = new Group();
+  const rig = e.rig ? attachRig(inst.root, e.rig) : null; // before the probe: it measures the model in its own space
   const pr = probe(e, inst, holder),
     deckAt = (x: number, z: number): number => pr.deckAt(x, z);
   const mask = addWaterMask(holder, pr.maskGeo);
-  const flutter = e.sail ? (inst.root.getObjectByName('Sail') ?? undefined) : undefined;
   const [lx, lz] = e.lamp ?? [-0.4, 1.9],
     footY = deckAt(lx, lz);
-  const pivot = flutter ? mastAxis(flutter) : undefined;
   markShadow(holder, true);
   const lantern = addLantern(holder, new Vector3(lx, footY + LAMP_H, lz), footY);
   markShadow(lantern.root);
-  return { holder, mask, inst, flutter, pivot, lantern };
+  return { holder, mask, inst, rig, lantern };
 }
 
 // ---- Remote boats: clones that share geometry and materials; a bulb that glows, no light ----
@@ -246,6 +224,8 @@ export interface RemoteBoat {
   /** Place it: position and rotation belong to the caller. */
   group: Group;
   setLamp(on: boolean): void;
+  /** Boom angle (rad, + = leeward) and hoist 0..1; no-op for boats without a rig. */
+  setRig(phi: number, hoist: number): void;
   /** Frees per-instance data; geometry and materials are shared and stay. */
   dispose(): void;
 }
@@ -262,7 +242,8 @@ export async function createRemoteBoat(id: string): Promise<RemoteBoat | null> {
     return e.id === DEFAULT_BOAT ? null : createRemoteBoat(DEFAULT_BOAT);
   }
   const group = new Group(),
-    holder = new Group();
+    holder = new Group(),
+    rig = e.rig ? attachRig(inst.root, e.rig) : null;
   group.add(holder);
   let shape = shapes.get(e.id);
   if (!shape) {
@@ -289,6 +270,9 @@ export async function createRemoteBoat(id: string): Promise<RemoteBoat | null> {
     group,
     setLamp(on) {
       bulb.material = on ? bulbOn : bulbOff;
+    },
+    setRig(phi, hoist) {
+      if (rig) applyRig(rig, phi, hoist, 0);
     },
     dispose() {
       post.geometry.dispose();
@@ -322,22 +306,18 @@ export function createBoat(scene: Scene): BoatModel {
 
   return {
     group,
+    get boatId() {
+      return id;
+    },
     updateLamp: (on, t, fade) => cur?.lantern.update(on, t, fade),
     apply(s, ox, oz) {
       group.position.set(s.x - ox, s.heave + 0.1, s.z - oz);
       group.rotation.set(s.pitch, s.yaw, s.roll, 'YXZ');
       group.updateMatrixWorld(true);
-      if (cur?.flutter) {
+      if (cur?.rig) {
         const a = 0.015 + 0.04 * Math.abs(s.belly);
         flutterPh += Math.min(Math.max(s.t - lastT, 0), 0.1) * (2 + s.speed * 0.3);
-        // yaw about the mast axis (not the boat origin) and no roll: a roll lifts the head off the mast top
-        const th = a * Math.sin(flutterPh) * 1.5,
-          // assumes the flutter node's own x/z is 0 before the pivot shift (it is set absolutely below)
-          [px, pz] = cur.pivot ?? [0, 0],
-          c = Math.cos(th),
-          sn = Math.sin(th);
-        cur.flutter.rotation.y = th;
-        cur.flutter.position.set(px - (c * px + sn * pz), cur.flutter.position.y, pz - (-sn * px + c * pz));
+        applyRig(cur.rig, s.sailPhi, s.hoist, a * Math.sin(flutterPh) * 1.5);
       }
       lastT = s.t;
     },

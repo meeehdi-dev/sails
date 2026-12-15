@@ -57,7 +57,7 @@ export interface ModelOpts {
   wiggle?: WiggleOpts | undefined;
   /** Base color override (replaces the glTF material color and ignores vertex colors). */
   color?: number;
-  /** Meshes under a node with this name are rendered double-sided and get no outline (flat sheets such as sails). */
+  /** Meshes under a node whose name starts with this are rendered double-sided and get no outline (flat sheets such as sails: SailMain, SailJib). */
   sheet?: string;
   /** Render every mesh double-sided (boats whose sails are part of the hull mesh). */
   doubleSided?: boolean;
@@ -177,7 +177,7 @@ function srcColor(mesh: Mesh): number {
 }
 
 function underNode(mesh: Object3D, name: string): boolean {
-  for (let p: Object3D | null = mesh; p; p = p.parent) if (p.name === name) return true;
+  for (let p: Object3D | null = mesh; p; p = p.parent) if (p.name.startsWith(name)) return true;
   return false;
 }
 

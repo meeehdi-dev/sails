@@ -53,6 +53,8 @@ export interface Params {
   cairnFocus: number | null;
   /** ?debug&form=<form>: start beside the nearest island formation of that form (never saved). */
   form: Form | null;
+  /** ?debug&throttle=<-0.2..1>: the boat starts at this throttle (screenshots). */
+  throttle: number | null;
   /** ?debug&cabin: start sailing and open the cabin (pause menu) at once (screenshots). */
   cabin: boolean;
   /** ?debug&boats=<n>: open the toy-boat picker on boat n (1-based) at the title (screenshots). */
@@ -114,6 +116,7 @@ export function parseParams(search: string): Params {
     cairn: q.has('debug') && q.has('cairn') ? Math.min(20000, Math.max(1, Math.floor(num('cairn') ?? 1))) : null,
     cairnFocus: q.has('debug') && q.has('cairnfocus') ? Math.min(1, Math.max(0, num('cairnfocus') ?? 1)) : null,
     form: q.has('debug') ? (FORMS.find((v) => v === q.get('form')) ?? null) : null,
+    throttle: q.has('debug') && q.has('throttle') ? Math.min(1, Math.max(-0.2, num('throttle') ?? 0)) : null,
     cabin: q.has('debug') && (q.has('cabin') || q.has('plantfocus')),
     boats: q.has('debug') && q.has('boats') ? Math.max(1, Math.floor(num('boats') ?? 1)) - 1 : null,
     plant: q.has('debug') && q.has('plant') ? parsePlant(q.get('plant') ?? '') : null,
