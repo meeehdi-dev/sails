@@ -38,3 +38,17 @@ test('found: validated island id and name, notify only when true', () => {
   for (const bad of [{ id: 'x' }, { by: '<b>' }, { at: -1 }, { at: 'z' }])
     assert.equal(parseServerMsg(JSON.stringify({ ...f, ...bad })), null);
 });
+
+test('pos: hoist is optional, clamped to 0..1, rounded, dropped when not finite', () => {
+  const base = { t: 'pos', x: 1, z: 2, yaw: 0, speed: 0 };
+  const hoist = (h: unknown) => (parseClientMsg(JSON.stringify({ ...base, hoist: h })) as { hoist?: number }).hoist;
+  assert.equal(hoist(0.456), 0.46);
+  assert.equal(hoist(7), 1);
+  assert.equal(hoist(-2), 0);
+  for (const bad of ['x', null, true]) assert.equal(hoist(bad), undefined);
+  assert.equal('hoist' in parseClientMsg(JSON.stringify(base))!, false);
+  const snap = parseServerMsg(
+    JSON.stringify({ t: 'snap', players: [{ id: 'a', name: 'Ada', ...base, t: 5, hoist: 0.5 }] }),
+  );
+  assert.equal(snap?.t === 'snap' && snap.players[0]!.hoist, 0.5);
+});

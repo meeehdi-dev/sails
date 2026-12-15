@@ -1122,6 +1122,7 @@ function frame(now: number): void {
     nowMs: now,
     dt,
     t: boat.t,
+    worldSec: world.worldSec,
     x: boat.x,
     z: boat.z,
     speed: boat.speed,
@@ -1145,6 +1146,7 @@ function frame(now: number): void {
       speed: boat.speed,
       boat: settings.boat,
       lamp: flash >= 0 ? flash === 1 : input.lampOn,
+      hoist: Math.round(boat.hoist * 100) / 100,
     });
   }
 

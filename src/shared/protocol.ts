@@ -38,6 +38,8 @@ export interface Fix {
   speed: number;
   boat: string;
   lamp: boolean;
+  /** Sail hoist 0..1; absent from old clients/servers. */
+  hoist?: number;
 }
 /** One remote boat in a snapshot; `t` is the server time (ms) of its fix. */
 export interface PlayerSnap extends Fix {
@@ -74,7 +76,7 @@ export function sanitizeFix(o: Record<string, unknown>): Fix | null {
   const { x, z, yaw, speed } = o;
   if (!finite(x) || !finite(z) || !finite(yaw) || !finite(speed)) return null;
   if (Math.abs(x) > COORD_MAX || Math.abs(z) > COORD_MAX) return null;
-  return {
+  const fix: Fix = {
     x,
     z,
     yaw: wrapPi(yaw),
@@ -82,6 +84,8 @@ export function sanitizeFix(o: Record<string, unknown>): Fix | null {
     boat: isBoatId(o.boat) ? o.boat : DEFAULT_BOAT,
     lamp: o.lamp === true,
   };
+  if (finite(o.hoist)) fix.hoist = Math.round(Math.min(1, Math.max(0, o.hoist)) * 100) / 100;
+  return fix;
 }
 
 /** Parses and validates one client message; null for anything malformed. */

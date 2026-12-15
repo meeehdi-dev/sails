@@ -6,6 +6,8 @@ import { createRemoteBoat, type RemoteBoat } from '../boat/model.ts';
 import { createTrack, pushFix, sampleTrack, type Pose, type Track } from '../net/interp.ts';
 import type { GestureKind, ServerMsg } from '../shared/protocol.ts';
 import { el } from '../ui/shell.ts';
+import { windAt, type Wind } from '../world/wind.ts';
+import { createRemoteRig, stepRemoteRig, type RemoteRig } from './rig.ts';
 import './players.css';
 
 /** Boats drawn at once; the server may know up to MAX_SNAP around you. */
@@ -57,6 +59,9 @@ interface Remote {
   seen: number;
   shown: boolean;
   boatId: string;
+  /** Latest fix's hoist; undefined from old clients/servers. */
+  fixHoist: number | undefined;
+  rig: RemoteRig;
   lamp: boolean;
   lampShown: boolean;
   boat: RemoteBoat | null;
@@ -93,6 +98,8 @@ export interface Frame {
   dt: number;
   /** Sim time for the wave height. */
   t: number;
+  /** Shared world time, for the wind. */
+  worldSec: number;
   /** Your boat: world position, speed, and local-space height of its group. */
   x: number;
   z: number;
@@ -121,6 +128,7 @@ export interface Remotes {
 }
 
 const _p = new Vector3();
+const _wind: Wind = { x: 0, z: 0, strength: 0 };
 const flashOn = (nowMs: number, at: number): number =>
   nowMs - at > FLASH_S * 1000 ? -1 : Math.floor((nowMs - at) / 250) % 2 === 0 ? 1 : 0;
 
@@ -151,6 +159,8 @@ export function createRemotes(o: RemotesOpts): Remotes {
       seen: 0,
       shown: false,
       boatId: '',
+      fixHoist: undefined,
+      rig: createRemoteRig(),
       lamp: false,
       lampShown: false,
       boat: null,
@@ -229,6 +239,7 @@ export function createRemotes(o: RemotesOpts): Remotes {
           r.lamp = p.lamp;
           if (r.name !== p.name) r.tag.node.textContent = r.name = p.name;
           r.boatId = p.boat;
+          r.fixHoist = p.hoist;
           pushFix(r.track, p.t, p.x, p.z, p.yaw, p.speed, nowMs);
         }
       } else if (m.t === 'leave') {
@@ -258,6 +269,7 @@ export function createRemotes(o: RemotesOpts): Remotes {
         order.sort(byDist);
         for (let i = 0; i < order.length; i++) order[i]!.shown = i < SHOWN_MAX && !order[i]!.leaving;
       }
+      windAt(f.worldSec, _wind);
       let best: Remote | null = null;
       hullCount = 0;
       for (const r of all.values()) {
@@ -276,6 +288,7 @@ export function createRemotes(o: RemotesOpts): Remotes {
         if (!r.shown && r.fade === 0) {
           r.boat.dispose();
           r.boat = null;
+          r.rig.init = false;
           r.tag.node.classList.remove('on');
           r.bubble.node.classList.remove('on');
           continue;
@@ -309,6 +322,8 @@ export function createRemotes(o: RemotesOpts): Remotes {
         g.scale.setScalar(0.001 + 0.999 * e);
         const fl = flashOn(f.nowMs, r.flashAt),
           lamp = fl >= 0 ? fl === 1 : r.lamp;
+        stepRemoteRig(r.rig, f.dt, yaw, r.pose.speed, _wind.x, _wind.z, _wind.strength, r.fixHoist);
+        r.boat.setRig(r.rig.trim, r.rig.hoist);
         if (lamp !== r.lampShown) r.boat.setLamp((r.lampShown = lamp));
         // labels
         const showTag = f.playing && !r.leaving && e > 0.9 && r.dist <= TAG_R;

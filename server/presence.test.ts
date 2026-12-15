@@ -72,6 +72,7 @@ const pos = (x: number, z: number, tp = false): ClientMsg => ({
   speed: 3,
   boat: 'poly-1',
   lamp: true,
+  hoist: 0.55,
 });
 
 describe('presence', () => {
@@ -83,7 +84,7 @@ describe('presence', () => {
     b.send(pos(50, 10));
     await until(() => !!a.last('snap')?.players.length && !!b.last('snap')?.players.length);
     const s = a.last('snap')!.players[0]!;
-    assert.deepEqual([s.id, s.name, s.x, s.boat, s.lamp], ['Bo', 'Bo', 50, 'poly-1', true]);
+    assert.deepEqual([s.id, s.name, s.x, s.boat, s.lamp, s.hoist], ['Bo', 'Bo', 50, 'poly-1', true, 0.55]);
     assert.ok(a.got.some((m) => m.t === 'join' && m.id === 'Bo'));
     assert.deepEqual([ctx.positions.get('Ada')?.x, ctx.positions.get('Bo')?.z], [10, 10]);
     b.close();
