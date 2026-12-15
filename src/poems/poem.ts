@@ -21,7 +21,7 @@ const SCAN = 3;
 export const OPEN_PAD = 60;
 export const REACH_PAD = 40;
 export const CIRCLE_PAD = 120;
-export const BEARING_RAD = 30;
+export const BEARING_RAD = 60;
 export const FINALE_RAD = 25;
 /** Sailing seconds on one step before the plainer hint appears. */
 export const NUDGE_S = 360;
@@ -68,7 +68,7 @@ export interface Poem {
   cityId: string;
   city: CityRef;
   steps: readonly Step[];
-  /** Lantern ring centre; open water, near the last step. */
+  /** Finale lantern position; open water, near the last step. */
   finale: { x: number; z: number; rad: number };
 }
 

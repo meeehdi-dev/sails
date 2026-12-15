@@ -1,37 +1,28 @@
 /**
  * Poems glue: caches `poemOf` per city, rebuilds the tracker from the player's visit rows, runs it each frame, records
- * progress as 'poem' visit rows and announces it. Also the read API the map (legs, search, finales) and the cabin (found) use.
+ * progress as 'poem' visit rows and announces it. Also the read API the map (legs, finales) and the cabin (found) use.
  *
  *   const poems = createPoems({ seed, enabled, record, announce });
  *   poems.sync(rows)          // after the record loads (or is cleared): heard poems + progress, pending rows included
  *   poems.listen(cityId)      // F at a dock: hears (records `<city>:h` once); false when the city has no poem
  *   poems.tick(x, z, speed, dt, cityEvent)   // once per frame after the sim; cityEvent is the discovery event or null
- *   poems.legs() / search() / finales() / found()   // read API, arrays are rebuilt only when `version` changes
+ *   poems.legs() / finales() / found()   // read API, arrays are rebuilt only when `version` changes
  */
-import { hash3, mulberry32, seedFromString } from '../world/rng.ts';
+import { hash3, seedFromString } from '../world/rng.ts';
 import { THEMES, type ThemeId } from '../world/themes.ts';
 import type { VisitRow } from '../shared/discoveries.ts';
 import type { PoemEntry } from '../ui/poembook.ts';
 import { createPoemTracker, poemOf, type Poem } from './poem.ts';
 import { poemKey, parsePoemKey, progressOf } from './keys.ts';
-import { closerOf, hintOf, openerOf, verseOf } from './verse.ts';
+import { closerOf, finaleOf, hintOf, openerOf, verseOf } from './verse.ts';
+import { legPath } from './path.ts';
 
 /** A solved leg: from the previous target (the city for step 0) to this step's target. */
 export interface PoemLeg {
   cityId: string;
   theme: ThemeId;
-  x0: number;
-  z0: number;
-  x1: number;
-  z1: number;
-}
-/** The vague circle around the current step's target (it always contains the target). */
-export interface PoemSearch {
-  cityId: string;
-  theme: ThemeId;
-  x: number;
-  z: number;
-  r: number;
+  /** Wandering path points, interleaved x,z (from `legPath`). */
+  pts: Float32Array;
 }
 /** The revealed finale: every step solved, not yet found. */
 export interface PoemFinale {
@@ -55,7 +46,7 @@ export interface PoemsDeps {
   announce(kicker: string | null, name: string, sub?: string): void;
 }
 export interface Poems {
-  /** Bumps whenever legs / search / finales / found / entries change. */
+  /** Bumps whenever legs / finales / found / entries change. */
   readonly version: number;
   /** Does this city tell a poem (and can it be listened to now)? */
   has(cityId: string): boolean;
@@ -64,7 +55,6 @@ export interface Poems {
   sync(rows: readonly VisitRow[]): void;
   tick(x: number, z: number, speed: number, dt: number, cityEvent: { kind: string; id: string } | null): void;
   legs(): readonly PoemLeg[];
-  search(): readonly PoemSearch[];
   finales(): readonly PoemFinale[];
   found(): readonly FoundPoem[];
   /** One book page per heard poem, in the order heard. */
@@ -82,7 +72,6 @@ export function createPoems(d: PoemsDeps): Poems {
   let version = 0,
     builtAt = -1;
   let legsC: PoemLeg[] = [],
-    searchC: PoemSearch[] = [],
     finalesC: PoemFinale[] = [],
     foundC: FoundPoem[] = [];
 
@@ -102,7 +91,6 @@ export function createPoems(d: PoemsDeps): Poems {
   function rebuild(): void {
     builtAt = version;
     legsC = [];
-    searchC = [];
     finalesC = [];
     foundC = [];
     for (const id of order) {
@@ -113,18 +101,11 @@ export function createPoems(d: PoemsDeps): Poems {
       for (let i = 0; i < s.solved; i++) {
         const a = i === 0 ? f.city : f.steps[i - 1]!,
           b = f.steps[i]!;
-        legsC.push({ cityId: id, theme, x0: a.x, z0: a.z, x1: b.x, z1: b.z });
+        const pts = legPath(a.x, a.z, b.x, b.z, hash3(seedFromString(id), i, 0x7a11));
+        legsC.push({ cityId: id, theme, pts });
       }
       if (s.found) foundC.push({ cityId: id, theme });
       else if (s.solved === f.steps.length) finalesC.push({ cityId: id, theme, ...f.finale });
-      else {
-        const st = f.steps[s.solved]!,
-          r = Math.max(st.rad, 120) * 1.5 + 120,
-          rnd = mulberry32(hash3(seedFromString(id), s.solved, 0x5ea7)),
-          a = rnd() * Math.PI * 2,
-          off = rnd() * (r - st.rad) * 0.6; // the target stays inside the circle, but not at its centre
-        searchC.push({ cityId: id, theme, x: st.x + Math.cos(a) * off, z: st.z + Math.sin(a) * off, r });
-      }
     }
     foundC.sort((a, b) => (foundAt.get(a.cityId) ?? 0) - (foundAt.get(b.cityId) ?? 0)); // found order, oldest first
   }
@@ -185,24 +166,20 @@ export function createPoems(d: PoemsDeps): Poems {
       else if (ev.kind === 'found') {
         foundAt.set(ev.cityId, Date.now());
         d.record(poemKey(ev.cityId, 'f'));
-        d.announce(`Poem of ${f.city.name}`, 'The lanterns are found', closerOf(f));
+        d.announce(`Poem of ${f.city.name}`, 'The lantern sinks', closerOf(f));
       } else {
         d.record(poemKey(ev.cityId, ev.index));
         const left = f.steps.length - s.solved;
         d.announce(
           `Poem of ${f.city.name}`,
           `Step ${s.solved} of ${f.steps.length}`,
-          left > 0 ? verseOf(f, s.solved) : 'A ring of lanterns waits in open water',
+          left > 0 ? verseOf(f, s.solved) : finaleOf(f),
         );
       }
     },
     legs() {
       if (builtAt !== version) rebuild();
       return legsC;
-    },
-    search() {
-      if (builtAt !== version) rebuild();
-      return searchC;
     },
     finales() {
       if (builtAt !== version) rebuild();
@@ -227,7 +204,7 @@ export function createPoems(d: PoemsDeps): Poems {
           label: THEMES[f.city.theme].label,
           opener: openerOf(f),
           verses: Array.from({ length: s.solved }, (_, i) => verseOf(f, i)),
-          current: cur ? verseOf(f, s.solved) : null,
+          current: cur ? verseOf(f, s.solved) : s.found ? null : finaleOf(f),
           hint: cur && s.nudged ? hintOf(f, s.solved) : null,
           total: n,
           closer: s.found ? closerOf(f) : null,

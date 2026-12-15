@@ -36,3 +36,13 @@ test('sync rebuilds progress from server and pending rows; shelf is in found ord
   poems.sync([row(`${a}:x`)]); // malformed / unheard: nothing tracked
   assert.equal(poems.entries().length, 0);
 });
+
+test('every leg has pts; solved-but-unfound entry shows the finale', () => {
+  const [a] = ids as [string];
+  const n = poemOf(a, seed, null)!.steps.length;
+  const poems = createPoems({ seed: () => seed, enabled: () => true, record: () => {}, announce: () => {} });
+  poems.sync([row(`${a}:h`), ...Array.from({ length: n }, (_, i) => row(`${a}:${i}`))]);
+  assert.ok(poems.legs().length === n && poems.legs().every((l) => l.pts.length >= 26));
+  const e = poems.entries()[0]!;
+  assert.match(e.current ?? '', /^A lantern waits in open water, .* of /);
+});
