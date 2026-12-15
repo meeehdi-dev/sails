@@ -58,7 +58,16 @@ test('life gain: needs trees, fades in from 70 m', () => {
   for (let d = 0; d < 80; d += 5) assert.ok(lifeGain(d + 5, true) <= lifeGain(d, true));
 });
 
-const calm: TriggerInput = { rollV: 0, yawRate: 0, sailPhi: 0.5, belly: 0.5, speed: 3, pitchV: 0 };
+const calm: TriggerInput = {
+  rollV: 0,
+  yawRate: 0,
+  sailPhi: 0.5,
+  belly: 0.5,
+  speed: 3,
+  pitchV: 0,
+  hoist: 1,
+  sails: true,
+};
 const run = (tr: ReturnType<typeof createTriggers>, s: TriggerInput, quiet: boolean, n: number, dt = 1 / 60) => {
   const o = makeTriggerOut();
   const c = { rope: 0, flap: 0, small: 0, big: 0 };
@@ -101,6 +110,22 @@ test('slams fire once per cooldown, big outranks small', () => {
     ).small,
     0,
   ); // too slow
+});
+
+test('luff flap: only with the sail hoisted, also in irons; never for motor boats', () => {
+  const irons = { ...calm, belly: 0, speed: 3 };
+  const flaps = (s: TriggerInput) =>
+    run(
+      createTriggers(() => 0),
+      s,
+      false,
+      60 * 20,
+    ).flap;
+  assert.ok(flaps(irons) > 0, 'hoisted, in irons, moving');
+  assert.ok(flaps({ ...irons, speed: 0 }) > 0, 'hoisted, stopped');
+  assert.equal(flaps({ ...irons, hoist: 0.2 }), 0, 'dropped sail');
+  assert.equal(flaps({ ...irons, sails: false }), 0, 'motor boat');
+  assert.equal(flaps({ ...irons, sails: false, hoist: 1, speed: 0 }), 0);
 });
 
 test('rope creak on fast roll change, cooldown holds, quiet silences', () => {

@@ -46,6 +46,10 @@ export interface TriggerInput {
   belly: number;
   speed: number;
   pitchV: number;
+  /** Sail hoist 0..1. */
+  hoist: number;
+  /** False for motor boats: no sail sounds. */
+  sails: boolean;
 }
 export interface TriggerOut {
   rope: boolean;
@@ -64,7 +68,7 @@ export const T = {
   ropeSpeedRef: 7,
   flapSailRate: 0.6,
   flapCd: [5, 10],
-  luffSpeed: 1,
+  luffHoist: 0.3,
   luffBelly: 0.2,
   luffPerSec: 0.05,
   slamPitchV: 0.3,
@@ -113,8 +117,10 @@ export function createTriggers(rng: () => number): Triggers {
         out.rope = true;
         rope = ropeCd(s.speed);
       }
-      const luff = Math.abs(s.speed) < T.luffSpeed && Math.abs(s.belly) < T.luffBelly && rng() < T.luffPerSec * dt;
-      if (flap <= 0 && (sailRate > T.flapSailRate || luff)) {
+      // Luffing at any speed (slow, or pinching into irons while still moving); a dropped sail or a motor boat never flaps.
+      const sailUp = s.sails && s.hoist > T.luffHoist;
+      const luff = sailUp && Math.abs(s.belly) < T.luffBelly && rng() < T.luffPerSec * dt;
+      if (flap <= 0 && sailUp && (sailRate > T.flapSailRate || luff)) {
         out.flap = true;
         flap = cd(T.flapCd);
       }
