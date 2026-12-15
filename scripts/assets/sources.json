@@ -1,5 +1,5 @@
 {
-  "_doc": "Per-model config for normalize.py. flip = extra Z rotation (deg) so the front points to Blender +Y (-Z in glTF); pca = auto-align the longest horizontal axis first. size (m) is measured on sizeAxis (maxHoriz|max|x|y|z, after rotation). waterline in meters above the lowest point (boats). lampAnchor = [x, y, z] in Blender axes (y fwd, z up). sailMaterials split faces into the Sail node (only those with every vertex at z >= sailMinZ); recolor = [{from, to, maxZ}] swaps a material on faces with every vertex at z <= maxZ. Both z values are in source units (before flip/scale).",
+  "_doc": "Per-model config for normalize.py. flip = extra Z rotation (deg) so the front points to Blender +Y (-Z in glTF); pca = auto-align the longest horizontal axis first. size (m) is measured on sizeAxis (maxHoriz|max|x|y|z, after rotation). waterline in meters above the lowest point (boats). lampAnchor = [x, y, z] in Blender axes (y fwd, z up). rig = [{node, objects?, materials?, box?}] splits faces out of the Hull into their own nodes (first matching part wins; unmatched faces, e.g. the mast, stay in Hull). objects = source object names, materials = source material names, box = [[minx,miny,minz],[maxx,maxy,maxz]] in output boat metres (glTF axes: y up, forward -z) that every vertex of the face must lie in. Node names have no dots (GLTFLoader strips them). recolor = [{from, to, maxZ}] swaps a material on faces with every vertex at z <= maxZ (source units, before flip/scale).",
   "models": {
     "boat-quaternius": {
       "id": "BgSZXwmm7k",
@@ -9,7 +9,45 @@
       "sizeAxis": "maxHoriz",
       "origin": "waterline",
       "waterline": 0.3,
-      "sailObjects": ["Sail"]
+      "rig": [
+        {
+          "node": "JibBoom",
+          "objects": ["Sail"],
+          "materials": ["DarkWood"],
+          "box": [
+            [-0.04, 0.6, -2.3],
+            [0.04, 0.7, -0.38]
+          ]
+        },
+        {
+          "node": "Boom",
+          "objects": ["Sail"],
+          "materials": ["DarkWood"],
+          "box": [
+            [-0.1, 0.5, -0.295],
+            [0.1, 1.2, 1.2]
+          ]
+        },
+        {
+          "node": "Gaff",
+          "objects": ["Sail"],
+          "materials": ["DarkWood"],
+          "box": [
+            [-0.1, 2.0, -0.305],
+            [0.1, 2.55, 1.1]
+          ]
+        },
+        {
+          "node": "SailJib",
+          "objects": ["Sail"],
+          "materials": ["Sail"],
+          "box": [
+            [-0.1, 0.5, -2.3],
+            [0.1, 2.5, -0.38]
+          ]
+        },
+        { "node": "SailMain", "objects": ["Sail"], "materials": ["Sail"] }
+      ]
     },
     "boat-poly-1": {
       "id": "1d76pfN4Dne",
@@ -29,7 +67,10 @@
       "sizeAxis": "maxHoriz",
       "origin": "waterline",
       "waterline": 0.3,
-      "sailObjects": ["Box20179", "Box20184", "Box20185"]
+      "rig": [
+        { "node": "SailMain", "objects": ["Box20184"] },
+        { "node": "SailJib", "objects": ["Box20185"] }
+      ]
     },
     "boat-jeremy": {
       "id": "5u49Hzbo5WH",
@@ -39,8 +80,16 @@
       "sizeAxis": "maxHoriz",
       "origin": "waterline",
       "waterline": 0.2,
-      "sailMaterials": ["FFFFFF", "F44336"],
-      "sailMinZ": 1.55,
+      "rig": [
+        {
+          "node": "SailMain",
+          "materials": ["FFFFFF", "F44336"],
+          "box": [
+            [-0.4, 0.55, -2.4],
+            [0.1, 4.2, 1.5]
+          ]
+        }
+      ],
       "recolor": [{ "from": "FFFFFF", "to": "795548", "maxZ": 1.0 }]
     },
     "boat-poly-3": {

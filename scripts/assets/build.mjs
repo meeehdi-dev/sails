@@ -135,7 +135,7 @@ async function buildModels() {
       [`models/${name}.glb`],
       'Re-oriented (+Y up, bow/head toward -Z), rescaled, origin moved, material colors/textures baked to vertex colors' +
         (c.decimate ? ', decimated' : '') +
-        (c.kind === 'boat' ? ', sail split into its own node, lamp anchor added' : ''),
+        (c.kind === 'boat' ? ', sail/spar parts split into their own nodes, lamp anchor added' : ''),
     );
   }
   return modelCfg;
@@ -627,8 +627,16 @@ async function selfCheck(modelCfg, cat) {
     if (c.decimate) check(e.tris <= c.decimate * 1.1, `${n} tris ${e.tris} <= ~${c.decimate}`);
     if (c.kind === 'boat')
       check(
-        e.nodes.includes('LampAnchor'),
-        `${n} has LampAnchor${e.nodes.includes('Sail') ? ' + Sail' : ' (no sail split)'}`,
+        e.nodes.includes('LampAnchor') && (c.rig ?? []).every((r) => e.nodes.includes(r.node)),
+        `${n} has LampAnchor${
+          c.rig
+            ? ' + ' +
+              c.rig
+                .map((r) => r.node)
+                .filter((r) => e.nodes.includes(r))
+                .join(',')
+            : ' (no rig)'
+        }`,
       );
     const src = parseGlb(join(CAND, modelMan.get(c.id).file));
     const srcAnims = (src.animations ?? []).map((a) => a.name),

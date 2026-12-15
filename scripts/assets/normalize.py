@@ -178,15 +178,13 @@ def recolor(obj, rules):
                 p.material_index = b
 
 
-def split_faces(obj, sail_mats, min_z):
-    """Separate faces using any material in sail_mats (every vertex at z >= min_z) into a new object; returns it or None."""
-    idx = {i for i, s in enumerate(obj.material_slots) if s.material and s.material.name in sail_mats}
-    me = obj.data
-    sel = [p.material_index in idx and face_z(me, p, min) >= min_z for p in me.polygons]
+def split_faces(obj, sel, name):
+    """Separate the faces flagged in `sel` (bool per polygon) into a new object named `name`; returns it, or None."""
     if not any(sel):
         return None
     if all(sel):
-        return obj  # whole object is sail
+        raise SystemExit(f'rig part {name} would take the whole hull')
+    me = obj.data
     select_only([obj])
     # clear the vertex/edge selection left by the importer, else separate takes every selected vertex (the whole mesh)
     bpy.ops.object.mode_set(mode='EDIT')
@@ -198,7 +196,43 @@ def split_faces(obj, sail_mats, min_z):
     bpy.ops.mesh.separate(type='SELECTED')
     bpy.ops.object.mode_set(mode='OBJECT')
     new = [o for o in bpy.context.selected_objects if o != obj]
+    if new:
+        new[0].name = new[0].data.name = name
     return new[0] if new else None
+
+
+def face_parts(body, names, rig):
+    """Index of the first rig part (cfg 'rig') each face of `body` belongs to, -1 = stays in the hull.
+    body is already in output space; boxes are in output glTF axes (x right, y up, forward -z)."""
+    me = body.data
+    n = len(me.polygons)
+    co = np.empty(len(me.vertices) * 3)
+    me.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3)
+    g = np.stack([co[:, 0], co[:, 2], -co[:, 1]], 1)  # blender -> glTF axes
+    oid = np.empty(n, np.int32)
+    me.attributes['oid'].data.foreach_get('value', oid)
+    mi = np.empty(n, np.int32)
+    me.polygons.foreach_get('material_index', mi)
+    mat_name = [s.material.name if s.material else '' for s in body.material_slots]
+    tag = np.full(n, -1, np.int32)
+    for k, part in enumerate(rig):
+        objs = part.get('objects')
+        mats = part.get('materials')
+        box = part.get('box')
+        for i, p in enumerate(me.polygons):
+            if tag[i] >= 0:
+                continue
+            if objs is not None and names[oid[i]] not in objs:
+                continue
+            if mats is not None and mat_name[mi[i]] not in mats:
+                continue
+            if box is not None:
+                v = g[list(p.vertices)]
+                if not ((v >= np.array(box[0]) - 1e-4).all() and (v <= np.array(box[1]) + 1e-4).all()):
+                    continue
+            tag[i] = k
+    return tag
 
 
 def build(cfg):
@@ -223,8 +257,7 @@ def build(cfg):
     meshes = [o for o in objs if o.type == 'MESH']
     mat = painted_material()
     sample = cfg.get('sample', 'corner')
-    sail_mats = set(cfg.get('sailMaterials', []))
-    sail = None
+    rig = cfg.get('rig', [])
 
     if not animated:
         for o in meshes:  # bake world transform into the vertices
@@ -236,32 +269,41 @@ def build(cfg):
                 o.data.flip_normals()
         for o in [o for o in bpy.data.objects if o.type == 'EMPTY']:
             bpy.data.objects.remove(o, do_unlink=True)
-        sail_objs = cfg.get('sailObjects', [])
-        sails = [o for o in meshes if o.name in sail_objs]
-        body = join([o for o in meshes if o not in sails], 'Hull' if cfg['kind'] == 'boat' else cfg['name'])
+        names = [o.name for o in meshes]
+        for i, o in enumerate(meshes):  # remember each face's source object across the join
+            a = o.data.attributes.new('oid', 'INT', 'FACE')
+            a.data.foreach_set('value', np.full(len(o.data.polygons), i, np.int32))
+        body = join(meshes, 'Hull' if cfg['kind'] == 'boat' else cfg['name'])
         recolor(body, cfg.get('recolor', []))
-        if sail_mats:  # split sail faces out of the hull while the material slots still exist
-            s = split_faces(body, sail_mats, cfg.get('sailMinZ', -1e9))
-            if s is not None and s is not body:
-                sails.append(s)
-        sail = join(sails, 'Sail') if sails else None
-        final = [o for o in (body, sail) if o]
-        for o in final:
-            bake_colors(o, sample)
-            set_material(o, mat)
         if cfg.get('decimate') and tris_of([body]) > cfg['decimate']:
             mod = body.modifiers.new('dec', 'DECIMATE')
             mod.ratio = cfg['decimate'] / tris_of([body])
             with bpy.context.temp_override(object=body, active_object=body):
                 bpy.ops.object.modifier_apply(modifier=mod.name)
-        pts = eval_points(final) @ np.array(R)[:3, :3].T
+        pts = eval_points([body]) @ np.array(R)[:3, :3].T
         mn, mx = pts.min(0), pts.max(0)
         s = target_scale(cfg, mn, mx)
         pivot = origin_point(cfg, mn, mx, s, body, np.array(R)[:3, :3])
         T = Matrix.Translation(-Vector(pivot)) @ Matrix.Scale(s, 4) @ R
+        body.data.transform(T)
+        body.data.update()
+        tag = face_parts(body, names, rig) if rig else None  # needs the material slots, so before set_material
+        bake_colors(body, sample)
+        set_material(body, mat)
+        final = [body]
+        if rig:
+            pa = body.data.attributes.new('part', 'INT', 'FACE')  # survives each separate, which renumbers faces
+            pa.data.foreach_set('value', tag)
+            for k, part in enumerate(rig):
+                pv = np.empty(len(body.data.polygons), np.int32)
+                body.data.attributes['part'].data.foreach_get('value', pv)
+                new = split_faces(body, [bool(v == k) for v in pv], part['node'])
+                if new is not None and new is not body:
+                    final.append(new)
         for o in final:
-            o.data.transform(T)
-            o.data.update()
+            for n in ('oid', 'part'):
+                if n in o.data.attributes:
+                    o.data.attributes.remove(o.data.attributes[n])
     else:
         for o in meshes:
             if not (cfg.get('keepColors') and o.data.color_attributes):
