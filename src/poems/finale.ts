@@ -1,97 +1,105 @@
-// Finale lantern ring: a ring of 7 floating paper lanterns over the nearest revealed finale (within SHOW_R of the boat).
-// Visual only (the tracker records 'found'). Built once; the ring is moved, retinted and hidden, never rebuilt.
-import {
-  Color,
-  CylinderGeometry,
-  DoubleSide,
-  Group,
-  Mesh,
-  SphereGeometry,
-  type BufferGeometry,
-  type Scene,
-  type ShaderMaterial,
-} from 'three';
+// Finale lantern: one lantern floating over the nearest revealed finale (within SHOW_R of the boat).
+// Visual only (the tracker records 'found'). Built once; moved, retinted and hidden, never rebuilt.
+// When the finale in view gets found, the lantern sinks and dims over SINK_S seconds, then hides.
+import { Color, Group, Mesh, type Scene, type ShaderMaterial } from 'three';
+import { catalog } from '../assets/catalog.ts';
 import { waveHeight } from '../ocean/waves.ts';
-import { addOutlined, toonMat } from '../render/toon.ts';
+import { disposeInstance, instantiate, loadModel, type Instance } from '../render/models.ts';
+import { toonMat } from '../render/toon.ts';
 import { THEMES } from '../world/themes.ts';
 import type { Poems, PoemFinale } from './poems.ts';
 
-const COUNT = 7,
-  SHOW_R = 800,
-  RING_R = 14,
-  SPIN = 0.15; // rad/s
+const SHOW_R = 800,
+  SINK_S = 6,
+  SINK_Y = 2.5, // m
+  SINK_TILT = 0.3; // rad
 
-export interface FinaleRing {
+export interface FinaleLantern {
   update(dt: number, T: number, bx: number, bz: number, ox: number, oz: number, night: number): void;
   dispose(): void;
 }
 
-export function createFinaleRing(scene: Scene, poems: Poems): FinaleRing {
+export function createFinaleLantern(scene: Scene, poems: Poems): FinaleLantern {
   const root = new Group(),
-    body = toonMat(0xffffff, { emissive: 0, side: DoubleSide }),
-    cap = toonMat(0x3a2a22),
-    geos: BufferGeometry[] = [new SphereGeometry(0.9, 8, 6).scale(1, 1.25, 1), new CylinderGeometry(0.5, 0.65, 0.2, 8)],
-    lanterns: Group[] = [],
-    tint = new Color(),
-    glow = new Color();
-  for (let i = 0; i < COUNT; i++) {
-    const g = new Group();
-    addOutlined(g, geos[0]!, body, 0.05);
-    const c = addOutlined(g, geos[1]!, cap, 0.05);
-    c.position.y = 1.2;
-    lanterns.push(g);
-    root.add(g);
-  }
+    light: ShaderMaterial = toonMat(0xffffff, { emissive: 0, vertexColors: true }), // own material: instantiate() shares toon materials by colour
+    glow = new Color(),
+    tint = new Color();
   root.visible = false;
   scene.add(root);
 
-  let near: PoemFinale | null = null,
-    rot = 0;
+  let inst: Instance | null = null,
+    disposed = false;
+  const entry = catalog.models['lantern'];
+  if (entry)
+    loadModel(entry.url)
+      .then((m) => {
+        if (disposed) return;
+        inst = instantiate(m, { outline: 0.04 });
+        inst.root.traverse((o) => {
+          if (o instanceof Mesh && o.name === 'Light') o.material = light;
+        });
+        root.add(inst.root);
+      })
+      .catch(() => {}); // no lantern, no finale marker; the poem still works
+
+  let nearId: string | null = null,
+    nx = 0,
+    nz = 0,
+    sink = -1; // seconds into the sink, -1 = not sinking
 
   return {
     update(dt, T, bx, bz, ox, oz, night) {
-      // nearest finale in range (the list is tiny: one per solved-but-unfound poem)
+      if (!inst) return;
+      const list = poems.finales();
       let best: PoemFinale | null = null,
-        bd = SHOW_R * SHOW_R;
-      for (const f of poems.finales()) {
+        bd = SHOW_R * SHOW_R,
+        stillThere = false;
+      for (const f of list) {
+        if (f.cityId === nearId) stillThere = true;
         const d = (f.x - bx) ** 2 + (f.z - bz) ** 2;
         if (d < bd) {
           bd = d;
           best = f;
         }
       }
-      if (best !== near) {
-        near = best;
-        if (best) {
+      // the finale we were showing is gone from the list: found -> sink; merely out of range stays a normal hide
+      if (nearId && !stillThere && sink < 0 && poems.found().some((p) => p.cityId === nearId)) sink = 0;
+      if (best && (best.cityId !== nearId || sink >= 0)) {
+        if (best.cityId !== nearId) {
           const p = THEMES[best.theme].palette.accent;
-          (body.uniforms['uColor']!.value as Color).setHex(p[0]!);
+          (light.uniforms['uColor']!.value as Color).setHex(p[0]!);
           glow.setHex(p[1] ?? p[0]!);
         }
+        sink = -1; // another finale took over
       }
-      root.visible = near !== null;
-      if (!near) return;
-      tint.copy(glow).multiplyScalar(0.15 + 0.85 * night);
-      (body.uniforms['uEmissive']!.value as Color).copy(tint);
-      rot += dt * SPIN;
-      root.position.set(near.x - ox, 0, near.z - oz);
-      for (let i = 0; i < COUNT; i++) {
-        const a = rot + (i / COUNT) * Math.PI * 2,
-          lx = Math.cos(a) * RING_R,
-          lz = Math.sin(a) * RING_R,
-          l = lanterns[i]!;
-        l.position.set(lx, waveHeight(near.x + lx, near.z + lz, T) + 1.0 + Math.sin(T * 1.3 + i * 2.1) * 0.08, lz);
-        l.rotation.y = -a;
+      if (best) {
+        nearId = best.cityId;
+        nx = best.x;
+        nz = best.z;
+      } else if (sink < 0) nearId = null;
+
+      if (sink >= 0) {
+        sink += dt;
+        if (sink >= SINK_S) {
+          sink = -1;
+          nearId = null;
+        }
       }
+      root.visible = nearId !== null;
+      if (!root.visible) return;
+
+      const k = sink < 0 ? 0 : sink / SINK_S,
+        e = k * k * (3 - 2 * k); // smoothstep
+      tint.copy(glow).multiplyScalar((0.15 + 0.85 * night) * (1 - e));
+      (light.uniforms['uEmissive']!.value as Color).copy(tint);
+      root.position.set(nx - ox, waveHeight(nx, nz, T) + Math.sin(T * 1.3) * 0.08 - SINK_Y * e, nz - oz);
+      root.rotation.set(Math.sin(T * 0.7) * 0.03 + SINK_TILT * e, Math.sin(T * 0.25) * 0.2, Math.sin(T * 0.9) * 0.04);
     },
     dispose() {
+      disposed = true;
       scene.remove(root);
-      root.traverse((o) => {
-        if (o instanceof Mesh && o.material !== body && o.material !== cap) (o.material as ShaderMaterial).dispose(); // outlines
-      });
-      for (const g of geos) g.dispose();
-      for (const l of lanterns) l.traverse((o) => o instanceof Mesh && o.geometry.dispose());
-      body.dispose();
-      cap.dispose();
+      if (inst) disposeInstance(inst);
+      light.dispose();
     },
   };
 }

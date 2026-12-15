@@ -92,7 +92,7 @@ import { fetchCairn, handleStones, postStone, requeueStones } from './net/shared
 import { createCairns, CAIRN_PROMPT, CAIRN_RANGE } from './cairns/cairns.ts';
 import { createStampbook } from './ui/stampbook.ts';
 import { createPoems } from './poems/poems.ts';
-import { createFinaleRing } from './poems/finale.ts';
+import { createFinaleLantern } from './poems/finale.ts';
 import { dockOf, dockTip, DOCK_RANGE, DOCK_SPEED } from './world/dock.ts';
 import { collectStamps } from './stamps/stamps.ts';
 import { demoStamps } from './stamps/demo.ts';
@@ -580,7 +580,7 @@ const poems = createPoems({
   announce: (k, n, sub) => shell.announce(k, n, sub),
 });
 map.setPoems(poems);
-const finaleRing = createFinaleRing(r.scene, poems);
+const finaleLantern = createFinaleLantern(r.scene, poems);
 let finaleDemo = params.debug && params.poems !== null && params.stampbook === null;
 let cityEv: { kind: string; id: string } | null = null; // this frame's discovery event, for poem carry steps
 // Cairns: a stone pile beside each city dock; the dock prompt adds a stone, C (or a tap) focuses the pile.
@@ -1162,7 +1162,7 @@ function frame(now: number): void {
   model.updateLamp(flash >= 0 ? flash === 1 : input.lampOn, T, sky.env.lampFade);
   islands.setNight(sky.env.lampFade);
   beacons.update(dt, boat.x, boat.z, world.worldSec, sky.env.lampFade, weather.mist, ox, oz, T);
-  finaleRing.update(dt, T, boat.x, boat.z, ox, oz, sky.env.lampFade);
+  finaleLantern.update(dt, T, boat.x, boat.z, ox, oz, sky.env.lampFade);
   festive.update(
     dt,
     boat.x,

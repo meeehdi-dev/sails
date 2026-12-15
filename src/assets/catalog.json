@@ -255,6 +255,21 @@
       "bones": 0,
       "nodes": ["gull-a"]
     },
+    "lantern": {
+      "url": "/assets/models/lantern.glb",
+      "category": "prop",
+      "bbox": {
+        "min": [-0.519, 0, -0.519],
+        "max": [0.519, 1.5, 0.519],
+        "size": [1.038, 1.5, 1.038]
+      },
+      "tris": 264,
+      "animations": [],
+      "skinned": false,
+      "morph": false,
+      "bones": 0,
+      "nodes": ["lantern", "Light"]
+    },
     "gull-b": {
       "url": "/assets/models/gull-b.glb",
       "category": "bird",

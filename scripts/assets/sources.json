@@ -160,6 +160,22 @@
       "sample": "face",
       "decimate": 1200
     },
+    "lantern": {
+      "id": "CtHBJ1ufeW",
+      "kind": "prop",
+      "size": 1.5,
+      "sizeAxis": "z",
+      "origin": "bottom",
+      "rig": [
+        {
+          "node": "Light",
+          "box": [
+            [-1, 0.9, -1],
+            [1, 1.4, 1]
+          ]
+        }
+      ]
+    },
     "rock-a": {
       "id": "d2VWOdthtR",
       "kind": "rock",

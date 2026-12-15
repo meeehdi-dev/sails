@@ -92,6 +92,19 @@
   },
   {
     "kind": "model",
+    "id": "CtHBJ1ufeW",
+    "category": "props",
+    "title": "Lantern",
+    "author": "Kay Lousberg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceUrl": "https://poly.pizza/m/CtHBJ1ufeW",
+    "nc": false,
+    "modified": "Re-oriented (+Y up, bow/head toward -Z), rescaled, origin moved, material colors/textures baked to vertex colors",
+    "files": ["models/lantern.glb"]
+  },
+  {
+    "kind": "model",
     "id": "yzD8b7ZHZm",
     "category": "bonus",
     "title": "Manta ray",
