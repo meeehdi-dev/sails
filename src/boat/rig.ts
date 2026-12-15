@@ -8,8 +8,8 @@ export interface RigData {
   mast: readonly [number, number];
 }
 
-/** Hoist never reaches 0: a zero scale gives NaN normals in the toon shader. */
-export const MIN_HOIST = 0.06;
+/** The sail always keeps this fraction of its height for display, so it never disappears when slow or stopped. */
+export const MIN_HOIST = 0.35;
 export const hoistScale = (h: number): number => Math.max(MIN_HOIST, Math.min(1, h));
 
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
@@ -128,7 +128,6 @@ export function applyRig(r: Rig, phi: number, hoist: number, flutter: number): v
   r.main.rotation.y = clamp(phi, -r.maxTrim, r.maxTrim) + flutter;
   r.mainCloth.scale.y = h; // the cloth drops onto the boom (the foot stays put)
   r.mainCloth.position.y = r.foot * (1 - h);
-  r.mainCloth.visible = hoist > MIN_HOIST; // fully dropped: the flat strip would poke out below the boom
   if (r.gaff) r.gaff.position.y = -(1 - h) * r.gaffDrop;
   if (r.jib && r.jibFurl) {
     // roller furl: the cloth rolls up onto the stay (its local Y) and spins a little as it wraps
@@ -136,6 +135,6 @@ export function applyRig(r: Rig, phi: number, hoist: number, flutter: number): v
       .copy(r.jibQ)
       .multiply(_q.setFromAxisAngle(Y, clamp(phi, -r.maxTrim, r.maxTrim) * 0.8 * h + flutter));
     r.jibFurl.scale.set(h, 1, h);
-    r.jibFurl.rotation.y = (1 - h) * 3;
+    r.jibFurl.rotation.y = (1 - h) * 0.6; // ~0.4 rad at the floor: stays along the stay
   }
 }

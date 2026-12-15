@@ -35,13 +35,14 @@ test('attachRig: no SailMain -> null; with it, hoist scales within the floor', (
   const r = attachRig(root, { maxTrim: 1, mast: [0, 0] })!;
   assert.ok(r);
   applyRig(r, 5, 0, 0);
+  assert.ok(r.mainCloth.visible);
   assert.equal(r.main.rotation.y, 1); // clamped
   assert.equal(r.mainCloth.scale.y, MIN_HOIST);
   // gaff foot (y 3) is 2 above the main foot (y 1): that is how far it falls at hoist 0
   assert.ok(Math.abs(r.gaff!.position.y + (1 - MIN_HOIST) * 2) < 1e-9);
 });
 
-test('jib: pivot on the luff line, +phi rotates the cloth to +X, furl at hoist 0 hugs the luff', () => {
+test('jib: pivot on the luff line, +phi rotates the cloth to +X, furl at hoist 0 shrinks the jib to the MIN_HOIST floor', () => {
   // tack (0,0.5,-2), head (0,2,-0.8), clew (0,0.5,-1)
   const root = new Group();
   root.add(mesh('SailMain', [0, 1, 0, 0, 3, 0, 0, 1, 1]), mesh('SailJib', [0, 0.5, -2, 0, 2, -0.8, 0, 0.5, -1]));
@@ -80,5 +81,8 @@ test('jib: pivot on the luff line, +phi rotates the cloth to +X, furl at hoist 0
   };
   const open = off();
   applyRig(r, 0, 0, 0);
-  assert.ok(open > 0.5 && off() < 0.1, `distance from the luff: ${open} -> ${off()}`);
+  assert.ok(
+    open > 0.5 && off() < open && off() >= open * MIN_HOIST - 1e-6,
+    `distance from the luff: ${open} -> ${off()}`,
+  );
 });
