@@ -1,6 +1,6 @@
 // Clouds: toon-banded, coloured by the sun's elevation like real life (white -> gold -> orange -> pink/crimson afterglow -> cool dusk -> moonlit silver),
 // plus a banded silver lining when looking toward the sun / moon. uGrey = weather grey (0..1).
-uniform float uGrey; varying vec3 vN; varying vec3 vW;
+uniform float uGrey,uFlash,uFlashAz; varying vec3 vN; varying vec3 vW;
 void main(){
   vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n;
   vec3 V=normalize(vW-cameraPosition);                                    // camera -> cloud
@@ -30,6 +30,8 @@ void main(){
   // weather: darker, desaturated, undersides heaviest
   float lum=dot(col,vec3(0.3,0.59,0.11));
   col=mix(col,vec3(lum)*vec3(0.88,0.92,1.0),uGrey*0.75);
-  col*=1.0-0.4*uGrey*(0.5+0.5*clamp(-n.y,0.0,1.0));
-  gl_FragColor=vec4(applyFog(col,vW,0.18*(1.0-0.4*hf)),1.0);
+  col*=1.0-0.55*uGrey*(0.6+0.5*clamp(-n.y,0.0,1.0));
+  if(uFlash>0.0){ float da=abs(mod(atan(V.x,V.z)-uFlashAz+3.14159265,6.2831853)-3.14159265); col+=vec3(0.7,0.8,1.0)*uFlash*0.6*(0.4+0.6*exp(-da*da*1.5)); }
+  float kc=max(0.3*uFogDens,0.0021)/max(uFogDens,1e-4); // floor the cloud fog density so far puffs still melt into the haze
+  gl_FragColor=vec4(applyFog(col,vW,kc*(1.0-0.4*hf)),1.0);
 }

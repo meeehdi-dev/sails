@@ -1,4 +1,4 @@
-import { Color, Matrix4, Vector2, Vector3, type CubeTexture, type Texture } from 'three';
+import { Color, Matrix4, Vector2, Vector3, Vector4, type CubeTexture, type Texture } from 'three';
 
 type U<T> = { value: T };
 
@@ -40,6 +40,12 @@ export interface SharedUniforms {
   /** Distant lightning: horizon glow level 0..1 and its azimuth (rad, atan(x, z)). */
   uFlash: U<number>;
   uFlashAz: U<number>;
+  /** Bolt: x visibility 0..1, y azimuth (rad), z elevation of the bolt top (rad), w shape seed 0..1. */
+  uBolt: U<Vector4>;
+  /** 0..1 cloud cover (sky deck + puffs). */
+  uCloud: U<number>;
+  /** Cloud deck noise offset in cells, wrapped by the 64-cell noise period (sky.ts). */
+  uDeckOff: U<Vector2>;
   /** 0..1 aurora strength (sky.frag). */
   uAurora: U<number>;
   /** 0..1.5 weather scale of the godrays (grey kills them, mist boosts). */
@@ -79,7 +85,7 @@ export const G: SharedUniforms = {
   uAmbient: { value: new Color() },
   uZenith: { value: new Color() },
   uFogColor: { value: new Color() },
-  uFogDens: { value: 0.011 },
+  uFogDens: { value: 0.0024 },
   uLampPos: { value: new Vector3() },
   uLampCol: { value: new Color() },
   uRes: { value: new Vector2(1, 1) },
@@ -96,6 +102,9 @@ export const G: SharedUniforms = {
   uWet: { value: 0 },
   uFlash: { value: 0 },
   uFlashAz: { value: 0 },
+  uBolt: { value: new Vector4() },
+  uCloud: { value: 0.15 },
+  uDeckOff: { value: new Vector2() },
   uAurora: { value: 0 },
   uGodWeather: { value: 1 },
   uShadowMap: { value: null },

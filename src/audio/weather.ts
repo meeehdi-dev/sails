@@ -9,18 +9,23 @@ import { catalog } from '../assets/catalog.ts';
 import type { Weather } from '../sky/weather.ts';
 import { flashAt, makeFlash } from '../sky/flash.ts';
 import type { AudioEngine } from './engine.ts';
-import { makeWeatherGains, sailNear, thunderDelay, weatherGains, type WeatherMixIn } from './mix.ts';
+import {
+  makeWeatherGains,
+  sailNear,
+  thunderDelay,
+  thunderMix,
+  weatherGains,
+  type ThunderMix,
+  type WeatherMixIn,
+} from './mix.ts';
 
 type Graph = NonNullable<ReturnType<AudioEngine['graph']>>;
 const TICK = 0.1,
   TC = 1.5, // gain smoothing (s); the weather itself crossfades over 60 s
   SLOTS = 4,
   FLASH_ON = 0.02,
-  FLASH_OFF = 0.005,
-  THUNDER_DIST = 600, // m: far enough to be a rumble on the horizon
+  PAN_DIST = 600, // m: panner placement (bearing only; the loudness comes from thunderMix)
   THUNDER_GAIN = 0.7,
-  THUNDER_ATTACK = 1.6, // s: soft, never a crack
-  THUNDER_LP: readonly [number, number] = [550, 900],
   DRIP_GAIN = 0.35;
 
 /** src -> lp -> env -> pan -> out; everything disconnects when the source ends. */
@@ -54,6 +59,7 @@ interface Bed {
 interface Pending {
   t: number; // seconds until it is heard
   az: number;
+  dist: number;
   live: boolean;
 }
 
@@ -80,6 +86,7 @@ export interface WeatherAudio {
 export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.random): WeatherAudio {
   const fl = makeFlash(),
     gains = makeWeatherGains(),
+    tm: ThunderMix = { gain: 1, lp: 0, attack: 0 },
     mixIn: WeatherMixIn = { rain: 0, drizzle: 0, wet: 0, night: 0, near: 0, quiet: false };
   const beds: Record<BedKey, Bed> = {
     canvas: { gain: null, loading: false },
@@ -87,7 +94,7 @@ export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.
     glass: { gain: null, loading: false },
     drizzle: { gain: null, loading: false },
   };
-  const pend: Pending[] = Array.from({ length: SLOTS }, () => ({ t: 0, az: 0, live: false }));
+  const pend: Pending[] = Array.from({ length: SLOTS }, () => ({ t: 0, az: 0, dist: 0, live: false }));
   const thunders = names('thunder'),
     drips = names('drip');
   let g: Graph | null = null,
@@ -97,7 +104,7 @@ export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.
     dripLoading = false,
     acc = 0,
     dripT = 1,
-    armed = false,
+    lastId = -1,
     seen = false;
 
   const loadBuf = async (n: string): Promise<AudioBuffer | null> => {
@@ -145,21 +152,22 @@ export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.
     src.playbackRate.value = 0.9 + rng() * 0.2;
     const lp = c.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = THUNDER_LP[0] + rng() * (THUNDER_LP[1] - THUNDER_LP[0]);
+    thunderMix(p.dist, tm);
+    lp.frequency.value = tm.lp * (0.9 + rng() * 0.2);
     const env = c.createGain(),
-      peak = THUNDER_GAIN * (0.4 + 0.6 * strength) * (quiet ? 0.6 : 1) * 0.5; // 0.5: the files sit ~6 dB over the reference
+      peak = THUNDER_GAIN * tm.gain * (0.4 + 0.6 * strength) * (quiet ? 0.6 : 1) * 0.5; // 0.5: the files sit ~6 dB over the reference
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(peak, t + THUNDER_ATTACK);
+    env.gain.linearRampToValueAtTime(peak, t + tm.attack);
     env.gain.setTargetAtTime(0, t + dur * 0.6, dur * 0.12);
     const pan = c.createPanner();
     pan.panningModel = 'HRTF';
     pan.distanceModel = 'inverse';
-    pan.refDistance = THUNDER_DIST;
+    pan.refDistance = PAN_DIST;
     pan.rolloffFactor = 0;
     // same bearing convention as the sky shader: atan(x, z)
-    pan.positionX.value = cx + Math.sin(p.az) * THUNDER_DIST;
+    pan.positionX.value = cx + Math.sin(p.az) * PAN_DIST;
     pan.positionY.value = 30;
-    pan.positionZ.value = cz + Math.cos(p.az) * THUNDER_DIST;
+    pan.positionZ.value = cz + Math.cos(p.az) * PAN_DIST;
     route(src, lp, env, pan, g.sfx);
     src.start(t);
   }
@@ -206,15 +214,15 @@ export function createWeatherAudio(audio: AudioEngine, rng: () => number = Math.
       }
       if (!seen) {
         seen = true;
-        armed = false; // a flash already in progress at boot is not announced
-      } else if (fl.level < FLASH_OFF) armed = true;
-      else if (armed && fl.level > FLASH_ON && thunders.length) {
-        armed = false;
+        lastId = fl.id; // a strike already in progress at boot is not announced
+      } else if (fl.id >= 0 && fl.id !== lastId && fl.level > FLASH_ON && thunders.length) {
+        lastId = fl.id; // one thunder per strike
         const p = pend.find((x) => !x.live);
         if (p) {
           p.live = true;
           p.az = fl.az;
-          p.t = thunderDelay(fl.az);
+          p.dist = fl.dist;
+          p.t = thunderDelay(fl.dist);
         }
       }
       for (const p of pend) {

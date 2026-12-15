@@ -74,6 +74,8 @@ export interface Params {
   aurora: boolean;
   /** ?debug&beam=toward|away: every lighthouse beam is held pointing at / away from the boat (screenshots). */
   beam: 'toward' | 'away' | null;
+  /** ?debug&strike: with thunder weather, a strike pinned at 1.5 km every 8 s (screenshots; audio follows). */
+  strike: boolean;
   /** ?city=<themeId>: force every city island to this theme (debug). */
   city: ThemeId | null;
 }
@@ -129,6 +131,7 @@ export function parseParams(search: string): Params {
     festival: q.has('debug') ? (THEME_IDS.find((v) => v === q.get('festival')) ?? null) : null,
     aurora: q.has('debug') && q.has('aurora'),
     beam: q.has('debug') ? (q.get('beam') === 'toward' ? 'toward' : q.get('beam') === 'away' ? 'away' : null) : null,
+    strike: q.has('debug') && q.has('strike'),
     // a forced festival also forces the city theme, so the town you sail up to is the one celebrating
     city:
       THEME_IDS.find((v) => v === q.get('city')) ??

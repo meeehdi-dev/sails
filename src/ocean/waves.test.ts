@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   CALM_MAX,
+  farFlat,
   CALM_MIN,
   CALM_RANGE,
   WAVE_AMP_SUM,
@@ -134,4 +135,10 @@ test('depthBelow is positive under the surface, negative above', () => {
   const h = waveHeight(3, 4, 1.5);
   assert.ok(Math.abs(depthBelow(3, h - 1, 4, 1.5) - 1) < 1e-9);
   assert.ok(Math.abs(depthBelow(3, h + 1, 4, 1.5) + 1) < 1e-9);
+});
+
+test('farFlat: 1 inside 160 m, 0 beyond 190 m, monotone between', () => {
+  assert.equal(farFlat(100, 0, 0, 0), 1);
+  assert.equal(farFlat(0, 190, 0, 0), 0);
+  assert.ok(farFlat(175, 0, 0, 0) > 0 && farFlat(175, 0, 0, 0) < 1);
 });

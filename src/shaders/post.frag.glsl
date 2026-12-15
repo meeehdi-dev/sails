@@ -59,7 +59,7 @@ void main(){
     else if(rd.y<-0.01&&uCamPos.y>0.0) sd=min(uCamPos.y/-rd.y,Z_FAR);   // open sea
     if(sd>0.0){
       // haze: aerial perspective of the mid range (fog has not got there yet) + warm in-scatter toward the sun
-      float fogF=1.0-exp(-pow(sd*uFogDens,2.0)), far=1.0-exp(-sd*0.004);
+      float fogF=1.0-exp(-pow(sd*uFogDens,2.0)), far=1.0-exp(-sd*uFogDens*0.36);
       float h=far*(1.0-fogF)*uHaze;
       float lum=dot(c,LW);
       c=mix(c,mix(vec3(lum),mix(uFogColor,uZenith,0.35),0.55),h*0.7);

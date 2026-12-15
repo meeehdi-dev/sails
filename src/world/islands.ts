@@ -33,14 +33,11 @@ import {
   shoreScale,
   shoreY,
 } from './shore.ts';
-import { CELL, islandsNear, type IslandData } from './gen.ts';
+import { CELL, STREAM_R, islandsNear, type IslandData } from './gen.ts';
 import type { Origin } from './origin.ts';
 import { lighthouseOf } from './lighthouse.ts';
 import { setLiveIslands, type CityInfo, type IslandInfo } from './query.ts';
 import { WORLD_SPAWN, type Point } from './state.ts';
-
-/** Streaming radius around the centre of the boat's cell: skirts reach ~9 r (<= 200 m for plain islands, ~400 m for a city r = 44; the fog hides most of that, ~150 m visibility), so 1.6 cells keep every visible shelf loaded. */
-const STREAM_R = CELL * 1.6;
 
 interface Live {
   data: IslandData;

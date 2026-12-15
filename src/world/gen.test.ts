@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HULL_R } from '../boat/physics.ts';
 import { dockBearing, decorate } from './decor.ts';
+import { FOG_K_CLEAR, fogAmount } from '../sky/weather.ts';
 import { GROUND } from './shore.ts';
 import {
   CELL,
@@ -11,6 +12,7 @@ import {
   RING_GAP,
   SAND,
   SPAWN_CLEAR,
+  STREAM_R,
   islandsInCell,
   islandsNear,
   type IslandData,
@@ -262,4 +264,8 @@ test('spawn filter drops whole groups', () => {
           b = islandsInCell(cx, cz, seed, { x: cx * CELL + 256, z: cz * CELL + 256 });
         assert.ok(b.length === 0 || b.length === a.length);
       }
+});
+
+test('streaming radius: the nearest unloaded cell edge is >= 96% fogged in clear weather', () => {
+  assert.ok(fogAmount(STREAM_R - CELL * Math.SQRT1_2, FOG_K_CLEAR) >= 0.96);
 });

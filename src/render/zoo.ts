@@ -1,7 +1,7 @@
 // ?zoo debug view: every catalog model in a grid on the water next to the boat, at real scale, animated.
 // URL list: `?zoo=url[#size=3&fx=flap|wiggle|inst],...` overrides the catalog (raw candidates are rescaled to `size` metres).
 import { Group, Matrix4, Vector3, type PerspectiveCamera, type Scene } from 'three';
-import { waveHeight } from '../ocean/waves.ts';
+import { farFlat, waveHeight } from '../ocean/waves.ts';
 import {
   createInstanced,
   disposeInstance,
@@ -170,7 +170,7 @@ export function createZoo(scene: Scene, param: string): Zoo {
       for (const it of items) {
         const x = bx + it.lx,
           z = bz + it.lz;
-        it.group.position.set(x, waveHeight(x + ox, z + oz, t) + it.lift, z);
+        it.group.position.set(x, waveHeight(x + ox, z + oz, t) * farFlat(x, z, bx, bz) + it.lift, z);
         it.inst?.mixer?.update(dt);
         _v.set(x, it.group.position.y, z).project(camera);
         const vis = _v.z < 1;

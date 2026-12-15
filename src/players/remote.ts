@@ -6,6 +6,7 @@ import { createRemoteBoat, type RemoteBoat } from '../boat/model.ts';
 import { createTrack, pushFix, sampleTrack, type Pose, type Track } from '../net/interp.ts';
 import type { GestureKind, ServerMsg } from '../shared/protocol.ts';
 import { el } from '../ui/shell.ts';
+import { farFlat } from '../ocean/waves.ts';
 import { windAt, type Wind } from '../world/wind.ts';
 import { createRemoteRig, stepRemoteRig, type RemoteRig } from './rig.ts';
 import './players.css';
@@ -305,12 +306,13 @@ export function createRemotes(o: RemotesOpts): Remotes {
         }
         if (!r.leaving && (!best || r.dist < best.dist)) best = r;
         // sit on the sea: four hull samples like the player's boat, smoothed
-        const c = Math.cos(yaw),
+        const ff = farFlat(x, z, f.x, f.z),
+          c = Math.cos(yaw),
           s = Math.sin(yaw),
-          h0 = o.height(x + -2.2 * s, z + -2.2 * c, f.t),
-          h1 = o.height(x + 1.6 * s, z + 1.6 * c, f.t),
-          h2 = o.height(x - 0.8 * c, z + 0.8 * s, f.t),
-          h3 = o.height(x + 0.8 * c, z - 0.8 * s, f.t),
+          h0 = o.height(x + -2.2 * s, z + -2.2 * c, f.t) * ff,
+          h1 = o.height(x + 1.6 * s, z + 1.6 * c, f.t) * ff,
+          h2 = o.height(x - 0.8 * c, z + 0.8 * s, f.t) * ff,
+          h3 = o.height(x + 0.8 * c, z - 0.8 * s, f.t) * ff,
           k = 1 - Math.exp(-f.dt * 6);
         r.heave += ((h0 + h1 + h2 + h3) / 4 - r.heave) * k;
         r.pitch += (Math.atan2(h0 - h1, 3.8) * 0.9 - r.pitch) * k;

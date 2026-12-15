@@ -1247,7 +1247,7 @@ function frame(now: number): void {
   }
   zoo?.update(T, dt, r.camera, boat.x - ox, boat.z - oz, ox, oz);
   sky.dome.position.copy(r.camera.position);
-  rain.update(r.camera, weather, wind, world.worldSec, seed);
+  rain.update(r.camera, weather, wind, world.worldSec, seed, dt);
 
   // audio: LOCAL coordinates for both listener and sources
   const a = audioState;

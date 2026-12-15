@@ -5,6 +5,7 @@ import {
   cityMusicGain,
   makeWeatherGains,
   thunderDelay,
+  thunderMix,
   weatherGains,
   sailNear,
   MAX_RAIN_GAIN,
@@ -278,11 +279,25 @@ test('weatherGains: drizzle hisses on water; garbage inputs stay finite', () => 
   for (const v of Object.values(bad)) assert.ok(Number.isFinite(v) && v >= 0);
 });
 
-test('thunderDelay: always a distant 4..11 s lag', () => {
-  for (let az = -Math.PI; az <= Math.PI; az += 0.05) {
-    const d = thunderDelay(az);
-    assert.ok(d >= 4 && d <= 11);
+test('thunderDelay: distance over the speed of sound', () => {
+  assert.ok(Math.abs(thunderDelay(343) - 1) < 1e-9);
+  assert.ok(thunderDelay(6000) > thunderDelay(600));
+  assert.equal(thunderDelay(NaN), 0);
+});
+
+test('thunderMix: endpoints, monotonic, NaN-safe', () => {
+  const o = { gain: 0, lp: 0, attack: 0 };
+  assert.deepEqual(thunderMix(1000, o), { gain: 1, lp: 2800, attack: 0.15 });
+  const far = thunderMix(6000, o);
+  assert.ok(Math.abs(far.gain - 0.35) < 1e-9 && Math.abs(far.lp - 450) < 1e-6 && Math.abs(far.attack - 1.6) < 1e-9);
+  let p = thunderMix(500, o);
+  let [g, l, a] = [p.gain, p.lp, p.attack];
+  for (let d = 600; d <= 7000; d += 100) {
+    p = thunderMix(d, o);
+    assert.ok(p.gain <= g && p.lp <= l && p.attack >= a);
+    [g, l, a] = [p.gain, p.lp, p.attack];
   }
+  for (const v of Object.values(thunderMix(NaN, o))) assert.ok(Number.isFinite(v));
 });
 
 test('sailNear: 1 beside the boat, 0 far away', () => {

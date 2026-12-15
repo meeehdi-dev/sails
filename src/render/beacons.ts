@@ -3,7 +3,7 @@
 // plain islands (near range only). The lamp is white (a seeded colour temperature) and only shows, glow and beam, while the
 // turning beam points at you (world/lighthouse.ts lightSeen); close to the tower the lantern room stays faintly visible.
 // Light sprites fog with Beer-Lambert extinction, T = exp(-d * G.uFogDens * lightFogK) (festive.ts shares it): a bright point
-// outlasts scenery (whose fog is the stylised exp(-(d k)^2), crisp near and gone by ~250 m where the ocean plane ends), but
+// outlasts scenery (whose fog is the stylised exp(-(d k)^2), crisp near and gone by a few hundred metres in clear air), but
 // still fades smoothly with distance, dies in mist and rain (denser air) and by day (bright airlight), and never outlives its range.
 // Everything is a pool built once: update() allocates nothing.
 import {
@@ -22,7 +22,7 @@ import {
   type Scene,
 } from 'three';
 import { addOutlined, markShadow, toonMat } from './toon.ts';
-import { waveHeight } from '../ocean/waves.ts';
+import { farFlat, waveHeight } from '../ocean/waves.ts';
 import { MASK_LAYER } from '../boat/model.ts';
 import { G } from '../uniforms.ts';
 import { cityById } from '../world/atlas.ts';
@@ -56,7 +56,7 @@ const FAR_POOL = 24,
 /** Extinction multiplier of every additive light sprite (here and in festive.ts): T = exp(-d * uFogDens * value). Set per frame. */
 export const lightFogK = { value: 0.12 };
 /** The k for a given night/mist; main computes it once per frame and hands it to beacons, festive and charting. */
-export const lightFogFor = (night: number, mist: number): number => (0.07 + 0.3 * (1 - night)) * (1 + 1.5 * mist);
+export const lightFogFor = (night: number, mist: number): number => (0.35 + 1.5 * (1 - night)) * (1 + 0.5 * mist);
 
 /** Debug: the world time at which the beam points at (or directly away from) (x, z). */
 const heldTime = (b: Beacon, x: number, z: number, mode: 'toward' | 'away'): number =>
@@ -457,7 +457,7 @@ export function createBeacons(
         s.glow.visible = s.model.visible = dist < DIM_R;
         if (!s.glow.visible) continue;
         const sea = s.kind !== 0,
-          h = sea ? waveHeight(s.x, s.z, waveT) : s.y;
+          h = sea ? waveHeight(s.x, s.z, waveT) * farFlat(s.x, s.z, x, z) : s.y;
         s.buoy.visible = sea;
         s.cairn.visible = !sea;
         s.model.position.set(s.x - ox, h, s.z - oz);

@@ -177,14 +177,14 @@ export function createDebugUI(
   );
   slider(
     'Fog',
-    0.006,
-    0.04,
-    0.001,
+    0.0008,
+    0.03,
+    0.0002,
     skyParams.fogDens,
     (v) => {
       skyParams.fogDens = v;
     },
-    (v) => v.toFixed(3),
+    (v) => v.toFixed(4),
   );
   const sep = document.createElement('div');
   sep.className = 'row';

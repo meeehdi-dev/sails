@@ -6,8 +6,11 @@ import {
   BLOCK_S,
   DWELL_MAX,
   DWELL_MIN,
+  FOG_K_CLEAR,
   WEATHER_STATES,
   blockSegments,
+  fogAmount,
+  fogDensity,
   makeWeather,
   timeOfDay,
   weatherAt,
@@ -113,4 +116,28 @@ test('weather: thunder is rarer in the early morning than in the afternoon', () 
     return n;
   };
   assert.ok(count(4) < count(15));
+});
+
+test('weather: visibility (V98 = 1.978 / k) per state matches the design table', () => {
+  const V98 = { clear: 820, haze: 450, mist: 75, drizzle: 300, rain: 200, thunder: 240, aftercalm: 700 };
+  const w = makeWeather();
+  for (const s of WEATHER_STATES) {
+    const v = 1.978 / fogDensity(weatherFor(s, w).fog);
+    assert.ok(Math.abs(v / V98[s] - 1) <= 0.15, `${s}: V98 ${v.toFixed(0)} vs ${V98[s]}`);
+  }
+});
+
+test('weather: the boat (11 m) is under 10% fogged in every state at every hour', () => {
+  const w = makeWeather();
+  for (let h = 0; h < 24; h += 0.05)
+    for (const s of WEATHER_STATES) {
+      timeOfDay(h * 60, weatherFor(s, w));
+      const f = fogAmount(11, fogDensity(w.fog));
+      assert.ok(f < 0.1, `${s} @${h.toFixed(2)}h: ${f.toFixed(3)}`);
+    }
+});
+
+test('weather: fogDensity is monotonic in fog and starts at the clear base', () => {
+  assert.equal(fogDensity(0), FOG_K_CLEAR);
+  for (let f = 0.01; f <= 1; f += 0.01) assert.ok(fogDensity(f) > fogDensity(f - 0.01));
 });

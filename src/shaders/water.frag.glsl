@@ -1,5 +1,5 @@
 uniform vec4 uWake[32]; uniform vec2 uOceanC,uBoatC,uRes,uNF,uNoiseOff; uniform sampler2D tUnder,tDepth;  // uNoiseOff: origin mod 16384 (see noise.glsl)
-uniform mat4 projectionMatrix; uniform vec2 uSSRq; uniform float uSSR; uniform float uUnder; uniform float uTransp,uScatter,uSparkle,uCrest,uFacets,uRefr;
+uniform mat4 projectionMatrix; uniform vec2 uSSRq; uniform float uSSR; uniform float uUnder; uniform float uTransp,uScatter,uCrest,uFacets,uRefr;
 varying vec3 vW; varying vec2 vB; varying float vH; varying float vJ; varying vec3 vNs; varying float vCalm;
 const vec3 DEEP=vec3(0.05,0.24,0.42), SHAL=vec3(0.16,0.62,0.68), CLEAR=vec3(0.42,0.88,0.80), FOAM=vec3(0.95,0.98,1.0), TEAL=vec3(0.55,0.92,0.88);
 float eyeZ(float d){ float z=d*2.0-1.0; return 2.0*uNF.x*uNF.y/((uNF.y+uNF.x)-z*(uNF.y-uNF.x)); }
@@ -209,8 +209,10 @@ void main(){
     col=mix(col,FOAM*(uAmbient+uSunCol*0.5+uMoonCol*0.4)*0.85,ripples(nb,pxw)*0.42*(1.0-smoothstep(25.0,60.0,rd)));
   }
 
-  // fog + hide the plane edge
+  // hide the plane edge: blend into the flat far ring's colour, then fog as usual
+  float eo=length(vW.xz-uOceanC);
+  if(eo>199.0) discard;
+  col=mix(col,farSea(vW),smoothstep(150.0,190.0,eo));
   float f=1.0-exp(-pow(length(cameraPosition-vW)*uFogDens,2.0));
-  f=max(f,smoothstep(150.0,195.0,length(vW.xz-uOceanC)));
   gl_FragColor=vec4(mix(col,uFogColor,f),1.0);
 }

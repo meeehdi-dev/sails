@@ -1,4 +1,4 @@
-uniform vec4 uWA[4]; uniform vec2 uWB[4]; uniform float uWaveStr; uniform float uWP[4]; uniform vec3 uCalm[12]; uniform int uCalmN;  // uWP: per-wave phase of the floating origin (CPU, doubles)
+uniform vec2 uOceanC; uniform vec4 uWA[4]; uniform vec2 uWB[4]; uniform float uWaveStr; uniform float uWP[4]; uniform vec3 uCalm[12]; uniform int uCalmN;  // uWP: per-wave phase of the floating origin (CPU, doubles)
 varying vec3 vW; varying vec2 vB; varying float vH; varying float vJ; varying vec3 vNs; varying float vCalm;
 void main(){
   vec3 base=(modelMatrix*vec4(position,1.0)).xyz; vec3 d=vec3(0.0);
@@ -12,6 +12,7 @@ void main(){
     calm=min(calm,0.12+0.88*t*t*(3.0-2.0*t));
   }
   vCalm=calm;
+  calm*=1.0-smoothstep(160.0,190.0,length(base.xz-uOceanC));  // waves fade out toward the plane edge, where the flat far ring takes over (CPU height unaffected)
   for(int i=0;i<4;i++){
     vec4 w=uWA[i]; float a=w.w*uWaveStr*calm;
     float ph=w.z*(w.x*base.x+w.y*base.z)+uWP[i], c=cos(ph), s=sin(ph), q=uWB[i].y*a*w.z;

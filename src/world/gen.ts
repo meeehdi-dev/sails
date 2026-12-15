@@ -6,6 +6,8 @@ import { GROUND, SHORE } from './shore.ts';
 import { WORLD_SPAWN, type Point } from './state.ts';
 
 export const CELL = 512;
+/** Streaming radius around the centre of the boat's cell: with clear-weather fog (k 0.0024) a shelf at this distance from any point of the cell is >= 96% fogged. */
+export const STREAM_R = CELL * 2.2;
 /** Main-island centres of plain cells stay this far from the cell edges. Spacing invariant (all islands): every lobe's wobbled sand ring (WOBBLE x SAND x r) lies >= RING_GAP inside its own cell, so rings of different cells are >= 2 x RING_GAP apart. Plain mains (r <= 22: ring 56.7 m) satisfy it with this margin. */
 export const EDGE_MARGIN = 60;
 /** City centres keep this far from the cell edges; a city's r is then capped so its ring still ends RING_GAP inside the cell (r <= (edge distance - RING_GAP) / (WOBBLE x SAND)). Positions never move with the size class. */

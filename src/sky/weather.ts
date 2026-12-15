@@ -11,7 +11,7 @@ export type WeatherState = (typeof WEATHER_STATES)[number];
 export interface Weather {
   /** Dominant state (the incoming one past the middle of a crossfade). */
   state: WeatherState;
-  /** 0..1 extra fog density. */
+  /** 0..1 log-visibility: the fog coefficient is K_CLEAR * 11^fog (see fogDensity). */
   fog: number;
   /** 0..1 desaturate/darken the sky and light. */
   grey: number;
@@ -39,15 +39,21 @@ export const makeWeather = (): Weather => ({
   waveCap: 1,
 });
 
+/** Clear-air fog coefficient k in f = 1 - exp(-(d k)^2), and the k ratio between fog 0 and fog 1 (visibility V98 = 1.978 / k). */
+export const FOG_K_CLEAR = 0.0024;
+export const FOG_K_RATIO = 11;
+export const fogDensity = (fog: number, base = FOG_K_CLEAR): number => base * FOG_K_RATIO ** fog;
+export const fogAmount = (d: number, k: number): number => 1 - Math.exp(-((d * k) ** 2));
+
 // fog, grey, rain, drizzle, thunder, wet, mist, windCap, waveCap  (indexed like WEATHER_STATES)
 const P: readonly (readonly number[])[] = [
   [0, 0, 0, 0, 0, 0, 0, 1, 1], // clear
-  [0.3, 0.2, 0, 0, 0, 0.1, 0, 1, 1], // haze
+  [0.25, 0.2, 0, 0, 0, 0.1, 0, 1, 1], // haze
   [1, 0.35, 0, 0, 0, 0.3, 1, 0.6, 0.7], // mist
-  [0.4, 0.6, 0, 1, 0, 0.8, 0, 0.8, 0.85], // drizzle
-  [0.5, 0.85, 1, 0, 0, 1, 0, 0.75, 0.8], // rain
-  [0.4, 0.9, 0.5, 0.5, 1, 1, 0, 0.7, 0.8], // distant thunder
-  [0.2, 0.25, 0, 0, 0, 0.6, 0, 0.5, 0.5], // after-rain calm
+  [0.42, 0.6, 0, 1, 0, 0.8, 0, 0.8, 0.85], // drizzle
+  [0.59, 0.9, 1, 0, 0, 1, 0, 0.75, 0.8], // rain
+  [0.51, 0.95, 0.5, 0.5, 1, 1, 0, 0.7, 0.8], // distant thunder
+  [0.07, 0.25, 0, 0, 0, 0.6, 0, 0.5, 0.5], // after-rain calm
 ];
 
 /** Weighted transitions (no self transitions); every state is reachable. */

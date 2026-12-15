@@ -3,7 +3,7 @@
 // When the finale in view gets found, the lantern sinks and dims over SINK_S seconds, then hides.
 import { Color, Group, Mesh, type Scene, type ShaderMaterial } from 'three';
 import { catalog } from '../assets/catalog.ts';
-import { waveHeight } from '../ocean/waves.ts';
+import { farFlat, waveHeight } from '../ocean/waves.ts';
 import { disposeInstance, instantiate, loadModel, type Instance } from '../render/models.ts';
 import { toonMat } from '../render/toon.ts';
 import { THEMES } from '../world/themes.ts';
@@ -92,7 +92,11 @@ export function createFinaleLantern(scene: Scene, poems: Poems): FinaleLantern {
         e = k * k * (3 - 2 * k); // smoothstep
       tint.copy(glow).multiplyScalar((0.15 + 0.85 * night) * (1 - e));
       (light.uniforms['uEmissive']!.value as Color).copy(tint);
-      root.position.set(nx - ox, waveHeight(nx, nz, T) + Math.sin(T * 1.3) * 0.08 - SINK_Y * e, nz - oz);
+      root.position.set(
+        nx - ox,
+        waveHeight(nx, nz, T) * farFlat(nx, nz, bx, bz) + Math.sin(T * 1.3) * 0.08 - SINK_Y * e,
+        nz - oz,
+      );
       root.rotation.set(Math.sin(T * 0.7) * 0.03 + SINK_TILT * e, Math.sin(T * 0.25) * 0.2, Math.sin(T * 0.9) * 0.04);
     },
     dispose() {

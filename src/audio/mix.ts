@@ -237,7 +237,6 @@ export function createQuiet(rng: () => number): Quiet {
 }
 
 // --- cities (d = distance from the boat to the city shore, m) ---------------------------------------
-/** Audible range follows visibility (fog exp2 0.011: ~70% fogged at 100 m). */
 /** City music gain: full within 25 m, smoothly 0 at 110 m. */
 export const cityMusicGain = (d: number): number => 1 - smooth(25, 110, d);
 /** Crowd chatter gain: full within 15 m, smoothly 0 at 80 m. */
@@ -304,8 +303,24 @@ export function weatherGains(w: WeatherMixIn, out: WeatherGains): WeatherGains {
   return out;
 }
 
-/** Seconds a flash's thunder lags it (light vs sound): 4..11 s, from the bearing so it is stable and allocation-free. */
-export const thunderDelay = (az: number): number => 4 + 7 * (0.5 + 0.5 * Math.sin(az * 7.3 + 1.1));
+/** Seconds the thunder lags its flash: distance / speed of sound. */
+export const thunderDelay = (dist: number): number => clamp(dist, 0, 1e5) / 343;
+
+export interface ThunderMix {
+  gain: number;
+  /** Low-pass cutoff (Hz). */
+  lp: number;
+  /** Attack (s). */
+  attack: number;
+}
+/** Thunder character by strike distance (ramped on log distance 1..6 km): near is loud, bright and sharp; far is soft, dark and slow. */
+export function thunderMix(dist: number, out: ThunderMix): ThunderMix {
+  const t = clamp(Math.log(clamp(dist, 1000, 6000) / 1000) / Math.log(6), 0, 1);
+  out.gain = 1 + (0.35 - 1) * t;
+  out.lp = 2800 * (450 / 2800) ** t;
+  out.attack = 0.15 + (1.6 - 0.15) * t;
+  return out;
+}
 
 /** 1 with the camera next to the boat (the sail), smoothly 0 from 12 m away. */
 export const sailNear = (dist: number): number => 1 - smooth(3, 12, dist);

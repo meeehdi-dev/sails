@@ -3,6 +3,7 @@ import {
   Mesh,
   NotEqualStencilFunc,
   PlaneGeometry,
+  RingGeometry,
   ShaderMaterial,
   Vector2,
   type Scene,
@@ -11,7 +12,7 @@ import {
 import { OCEAN_ORDER } from '../boat/model.ts';
 import { toonMat } from '../render/toon.ts';
 import { NEAR, FAR } from '../render/renderer.ts';
-import { WATER_F, WATER_V } from '../shaders/index.ts';
+import { SEA_FAR_F, TOON_V, WATER_F, WATER_V } from '../shaders/index.ts';
 import type { Quality } from '../settings.ts';
 import { G } from '../uniforms.ts';
 import { CALM_L, WA, WB, WP } from './waves.ts';
@@ -75,6 +76,15 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
   mesh.frustumCulled = false;
   mesh.renderOrder = OCEAN_ORDER;
   scene.add(mesh);
+
+  // Flat far sea out to ~2.9 km, so the plane's edge never shows once the fog lifts. A child: follows the plane, and is hidden with it in the under pass.
+  const far = new Mesh(
+    new RingGeometry(198, 2900, 96, 4).rotateX(-Math.PI / 2),
+    new ShaderMaterial({ uniforms: { ...G }, vertexShader: TOON_V, fragmentShader: SEA_FAR_F }),
+  );
+  far.frustumCulled = false;
+  far.renderOrder = OCEAN_ORDER;
+  mesh.add(far);
 
   // Sandy seabed that follows the boat (open water floor at y=-9).
   const seabed = new Mesh(
