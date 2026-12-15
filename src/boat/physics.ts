@@ -113,7 +113,7 @@ export function settleSails(s: BoatState): void {
   const sy = Math.sin(s.yaw),
     cy = Math.cos(s.yaw);
   s.sailPhi = trimTarget(wind.x * cy - wind.z * sy, wind.x * sy + wind.z * cy) * smooth(0, 0.3, wind.strength);
-  s.hoist = s.throttle > 0 ? smooth(0, 0.35, s.throttle) : 0;
+  s.hoist = s.throttle > 0 ? smooth(0, 1, s.throttle) : 0;
 }
 
 export function stepBoat(
@@ -136,7 +136,7 @@ export function stepBoat(
   const lx = wx * cy - wz * sy; // wind in boat space (unscaled; k applied at use sites)
   const lz = wx * sy + wz * cy;
   const along = alongWind(s.yaw, wind);
-  s.hoist += ((s.throttle > 0 ? smooth(0, 0.35, s.throttle) : 0) - s.hoist) * (1 - Math.exp(-dt * 1.2));
+  s.hoist += ((s.throttle > 0 ? smooth(0, 1, s.throttle) : 0) - s.hoist) * (1 - Math.exp(-dt * 1.2));
   const gain = s.sails ? wind.strength * k * sailDrive(along) * s.hoist : Math.max(0, along) * wind.strength;
   const target = s.throttle > 0 ? Math.min(MAX_SPEED, s.throttle * CRUISE * (1 + gain)) : s.throttle * CRUISE;
   s.speed += (target - s.speed) * (1 - Math.exp(-dt * 0.5));
