@@ -24,7 +24,7 @@ export interface PoemEntry {
 
 /** The page of poem `i` (or the blank/empty-state page when there is none). `poems` is the whole list. */
 export function poemPage(poems: readonly PoemEntry[], i: number): HTMLElement {
-  const p = el('div', 'sb-sheet sb-blank fb-page');
+  const p = el('div', 'sb-sheet sb-blank pb-page');
   const e = poems[i];
   if (!e) {
     if (poems.length === 0 && i === 0) {
@@ -38,15 +38,15 @@ export function poemPage(poems: readonly PoemEntry[], i: number): HTMLElement {
   p.setAttribute('role', 'group');
   p.setAttribute('aria-label', `Poem of ${e.name}`);
   p.dataset.theme = e.theme;
-  const head = el('div', 'fb-head');
-  const chip = el('span', 'fb-chip');
+  const head = el('div', 'pb-head');
+  const chip = el('span', 'pb-chip');
   chip.style.background = THEMES[e.theme].stamp.ink; // same ink the map draws this poem's legs in
   chip.setAttribute('aria-hidden', 'true');
-  const row = el('div', 'fb-row');
-  row.append(chip, el('h2', 'sb-title fb-name', e.name));
-  head.append(row, el('span', 'fb-theme', e.label));
+  const row = el('div', 'pb-row');
+  row.append(chip, el('h2', 'sb-title pb-name', e.name));
+  head.append(row, el('span', 'pb-theme', e.label));
   if (e.found) {
-    const stamp = el('div', 'fb-stamp');
+    const stamp = el('div', 'pb-stamp');
     stamp.setAttribute('role', 'img');
     stamp.setAttribute('aria-label', 'Poem found');
     const key = `poem:${e.cityId}`;
@@ -68,16 +68,16 @@ export function poemPage(poems: readonly PoemEntry[], i: number): HTMLElement {
     );
     head.appendChild(stamp);
   }
-  const ol = el('ol', 'fb-verses');
-  for (const v of e.verses) ol.appendChild(el('li', 'fb-verse', v));
+  const ol = el('ol', 'pb-verses');
+  for (const v of e.verses) ol.appendChild(el('li', 'pb-verse', v));
   if (e.current !== null) {
-    const li = el('li', 'fb-verse fb-now', e.current);
-    if (e.hint) li.appendChild(el('span', 'fb-hint', e.hint));
+    const li = el('li', 'pb-verse pb-now', e.current);
+    if (e.hint) li.appendChild(el('span', 'pb-hint', e.hint));
     ol.appendChild(li);
-    if (e.verses.length + 1 < e.total) ol.appendChild(el('li', 'fb-verse fb-later', '…'));
+    if (e.verses.length + 1 < e.total) ol.appendChild(el('li', 'pb-verse pb-later', '…'));
   }
-  p.append(head, el('p', 'fb-opener', e.opener), ol);
-  if (e.closer) p.appendChild(el('p', 'fb-closer', e.closer));
+  p.append(head, el('p', 'pb-opener', e.opener), ol);
+  if (e.closer) p.appendChild(el('p', 'pb-closer', e.closer));
   p.appendChild(el('span', 'sb-folio', String(i + 1)));
   return p;
 }

@@ -622,41 +622,41 @@
   font-weight: 600;
 }
 
-/* poems: a city's poem, verse by verse */
-.fb-page {
+/* poems: a city's poem, verse by verse. Prefix pb-, not fb-: some content-blocker lists hide .fb-page */
+.pb-page {
   justify-content: flex-start;
   gap: 6px;
   padding: 7% 9% 8%;
   overflow: hidden;
 }
-.fb-head {
+.pb-head {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-.fb-row {
+.pb-row {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.fb-chip {
+.pb-chip {
   flex: none;
   width: 10px;
   height: 10px;
   border-radius: 55% 45% 60% 40% / 45% 60% 40% 55%;
   opacity: 0.9;
 }
-.fb-name {
+.pb-name {
   font-size: clamp(26px, 3.6vw, 40px);
 }
-.fb-theme {
+.pb-theme {
   font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   opacity: 0.6;
 }
-.fb-stamp {
+.pb-stamp {
   position: absolute;
   top: -4px;
   right: 0;
@@ -665,7 +665,7 @@
   transform: rotate(6deg);
   mix-blend-mode: multiply;
 }
-.fb-opener {
+.pb-opener {
   margin: 0;
   font:
     italic 400 15px/1.5 Jost,
@@ -673,26 +673,26 @@
     sans-serif;
   color: rgba(58, 47, 38, 0.8);
 }
-.fb-verses {
+.pb-verses {
   list-style: none;
   margin: 4px 0 0;
   padding: 0;
   display: grid;
   gap: 4px;
 }
-.fb-verse {
+.pb-verse {
   font:
     500 clamp(16px, 1.8vw, 20px) / 1.15 Caveat,
     cursive;
   color: var(--sumi);
 }
-.fb-now {
+.pb-now {
   opacity: 0.5;
 }
-.fb-later {
+.pb-later {
   opacity: 0.25;
 }
-.fb-hint {
+.pb-hint {
   display: block;
   margin-top: 3px;
   font:
@@ -701,7 +701,7 @@
     sans-serif;
   color: #5b4a3a;
 }
-.fb-closer {
+.pb-closer {
   margin: auto 0 0;
   font:
     600 clamp(17px, 2vw, 22px) / 1.15 Caveat,
