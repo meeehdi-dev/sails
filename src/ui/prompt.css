@@ -7,6 +7,8 @@
   left: 50%;
   bottom: calc(clamp(72px, 16vh, 150px) + env(safe-area-inset-bottom, 0px));
   z-index: 11;
+  display: flex;
+  gap: 10px;
   transform: translateX(-50%);
   opacity: 0;
   transition: opacity 0.35s ease;
@@ -20,6 +22,9 @@
   opacity: 1;
 }
 .pr[hidden] {
+  display: none;
+}
+.pr-btn[hidden] {
   display: none;
 }
 .pr-live {

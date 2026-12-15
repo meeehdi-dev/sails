@@ -1,0 +1,38 @@
+/// <reference types="node" />
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { islandsInCell } from '../world/gen.ts';
+import type { VisitRow } from '../shared/discoveries.ts';
+import { createPoems } from './poems.ts';
+import { poemOf } from './poem.ts';
+
+const seed = 7;
+const ids: string[] = [];
+for (let cz = -12; cz < 12 && ids.length < 2; cz++)
+  for (let cx = -12; cx < 12 && ids.length < 2; cx++)
+    for (const i of islandsInCell(cx, cz, seed))
+      if (i.city && poemOf(i.id, seed, null) && ids.length < 2) ids.push(i.id);
+const row = (key: string, at = 1): VisitRow => ({ kind: 'poem', key, at, hour: 0, moon: 0 });
+
+test('sync rebuilds progress from server and pending rows; shelf is in found order', () => {
+  const [a, b] = ids as [string, string];
+  const n = poemOf(a, seed, null)!.steps.length;
+  assert.equal(poemOf(b, seed, null)!.steps.length > 0, true);
+  const poems = createPoems({ seed: () => seed, enabled: () => true, record: () => {}, announce: () => {} });
+  poems.sync([
+    row(`${a}:h`),
+    ...Array.from({ length: n }, (_, i) => row(`${a}:${i}`)),
+    row(`${b}:h`),
+    ...Array.from({ length: n }, (_, i) => row(`${b}:${i}`)),
+    row(`${b}:f`, 5),
+    row(`${a}:f`, 0), // pending (at 0): found this session, so after b
+  ]);
+  assert.equal(poems.legs().filter((l) => l.cityId === a).length, n);
+  assert.deepEqual(
+    poems.found().map((f) => f.cityId),
+    [b, a],
+  );
+  assert.equal(poems.entries().length, 2);
+  poems.sync([row(`${a}:x`)]); // malformed / unheard: nothing tracked
+  assert.equal(poems.entries().length, 0);
+});

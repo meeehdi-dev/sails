@@ -11,6 +11,7 @@ import { layoutPages, type Page } from '../stamps/layout.ts';
 import type { StampView } from '../stamps/stamps.ts';
 import { createAlmanac } from './almanac.ts';
 import { createBookShell } from './bookshell.ts';
+import { poemPage, type PoemEntry } from './poembook.ts';
 import { el } from './shell.ts';
 import { fitNames, stampLabel, stampSvg } from './stamp-art.ts';
 
@@ -19,6 +20,8 @@ export interface StampbookOptions {
   getStamps(): StampView[];
   /** World seconds now (the almanac's countdowns). */
   getWorldSec(): number;
+  /** One entry per poem heard (the Poems tab). */
+  getPoems(): PoemEntry[];
   play(sound: StampSound): void;
   /** False while loading, on the title and so on: B does nothing. */
   canOpen(): boolean;
@@ -35,9 +38,10 @@ export interface Stampbook {
   destroy(): void;
 }
 
-export type Tab = 'stamps' | 'almanac';
+export type Tab = 'stamps' | 'almanac' | 'poems';
 const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'stamps', label: 'Stamps' },
+  { id: 'poems', label: 'Poems' },
   { id: 'almanac', label: 'Almanac' },
 ];
 const TURN_MS = 760,
@@ -51,7 +55,8 @@ export function createStampbook(o: StampbookOptions): Stampbook {
   const fresh = new Set<string>(); // earned but not yet shown being stamped
   let tab: Tab = 'stamps',
     pages: Page<StampView>[] = [],
-    turning = false;
+    turning = false,
+    poems: PoemEntry[] = [];
   let timers: ReturnType<typeof setTimeout>[] = [];
   const almanac = createAlmanac(() => o.getWorldSec());
   let tickId: ReturnType<typeof setInterval> | undefined;
@@ -104,11 +109,13 @@ export function createStampbook(o: StampbookOptions): Stampbook {
   }
   book.append(tabs);
 
-  const spreadCount = (): number => (tab === 'stamps' ? Math.ceil(pages.length / 2) : 1);
+  const spreadCount = (): number =>
+    tab === 'stamps' ? Math.ceil(pages.length / 2) : tab === 'poems' ? Math.max(1, Math.ceil(poems.length / 2)) : 1;
 
   function buildPage(index: number): HTMLElement {
     const p = el('div', 'sb-sheet');
     if (tab === 'almanac') return almanac.page(index % 2 === 0 ? 0 : 1);
+    if (tab === 'poems') return poemPage(poems, index);
     const page = pages[index];
     if (!page) return p;
     p.setAttribute('role', 'group');
@@ -169,7 +176,9 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     live.textContent =
       tab === 'stamps'
         ? `Pages ${spread * 2 + 1} and ${spread * 2 + 2} of ${pages.length}`
-        : 'Almanac: the moon wheel and the next festivals';
+        : tab === 'poems'
+          ? `Poems: ${poems.length} heard`
+          : 'Almanac: the moon wheel and the next festivals';
     stopTick();
     if (tab === 'almanac') tickId = setInterval(() => almanac.refresh(), 1000);
   }
@@ -221,6 +230,7 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     turning = false;
     tab = t;
     shell.setSpread(0);
+    if (t === 'poems') poems = o.getPoems();
     repaint();
     o.play('page-turn');
     if (t === 'stamps') landNew();
@@ -235,8 +245,10 @@ export function createStampbook(o: StampbookOptions): Stampbook {
   function open(startPage?: number, startTab: Tab = 'stamps'): void {
     shell.open(() => {
       pages = layoutPages(o.getStamps());
+      poems = o.getPoems();
       tab = startTab;
       turning = false;
+      if (tab === 'poems') return Math.floor((startPage ?? 0) / 2);
       if (tab !== 'stamps') return 0;
       // Land on the page holding the newest stamp earned this session, else the first with room (the blank one ahead if full).
       const firstFresh = pages.findIndex((p) => p.some((s) => s && fresh.has(s.item.key)));

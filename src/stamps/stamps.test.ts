@@ -17,10 +17,16 @@ test('collect: stamps come from server visit rows with their date, hour and moon
     moon: 0.25,
   });
   const list = collectStamps(
-    [row('visit', city.id), row('visit', 'bogus'), row('sight', city.id), row('festival', 'celtic:x')],
+    [
+      row('visit', city.id),
+      row('visit', 'bogus'),
+      row('sight', city.id),
+      row('festival', 'celtic:x'),
+      row('poem', `${city.id}:h`),
+    ],
     seed,
   );
-  assert.equal(list.length, 2); // the sighting is a map mark, not a stamp; bogus ids are dropped
+  assert.equal(list.length, 2); // the sighting is a map mark, not a stamp; bogus ids are dropped; poem rows are progress, not stamps
   const c = list.find((v) => v.kind === 'city')!;
   assert.deepEqual([c.at, c.hour, c.moon], [1_800_000_000_000, 13.5, 0.25]);
   assert.ok(c.theme && c.name);

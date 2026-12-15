@@ -7,6 +7,8 @@ import { cityById } from '../src/world/atlas.ts';
 import { worldClock, type WorldClock } from '../src/world/clock.ts';
 import { festivalAt } from '../src/world/festival.ts';
 import { THEME_IDS, type ThemeId } from '../src/world/themes.ts';
+import { poemOf } from '../src/poems/poem.ts';
+import { poemPrereq, parsePoemKey } from '../src/poems/keys.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
 
 export interface Target {
@@ -14,6 +16,8 @@ export interface Target {
   z: number;
   /** Visits also claim the island's first discovery. */
   claims: boolean;
+  /** Poem rows only: the key that must already be recorded. */
+  prereq?: string | null;
 }
 
 const clockOf = (at: number): WorldClock => worldClock(at, { worldSec: 0, hour: 0, day: 0, moon: 0, night: false });
@@ -30,6 +34,16 @@ export function targetOf(kind: VisitKind, key: unknown, now: number): Target | n
     const c = cityById(id, WORLD_SEED, null);
     if (!c || c.theme !== theme || !festivalAt(clockOf(now).worldSec, []).includes(c.theme)) return null;
     return { x: c.x, z: c.z, claims: false };
+  }
+  if (kind === 'poem') {
+    const k = parsePoemKey(key);
+    const f = k && poemOf(k.cityId, WORLD_SEED, null);
+    if (!k || !f) return null;
+    const prereq = poemPrereq(k, f.steps.length);
+    if (k.part === 'h') return { x: f.city.x, z: f.city.z, claims: false, prereq };
+    if (k.part === 'f') return { x: f.finale.x, z: f.finale.z, claims: false, prereq };
+    const s = f.steps[k.part];
+    return s ? { x: s.dest?.x ?? s.x, z: s.dest?.z ?? s.z, claims: false, prereq } : null;
   }
   const island = findIsland(key, WORLD_SEED);
   if (!island) return null;

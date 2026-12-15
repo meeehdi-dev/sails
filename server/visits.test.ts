@@ -8,6 +8,8 @@ import { islandsInCell } from '../src/world/gen.ts';
 import { beaconOf } from '../src/world/lighthouse.ts';
 import { WORLD_SEED } from '../src/world/state.ts';
 import { cityById } from '../src/world/atlas.ts';
+import { poemOf } from '../src/poems/poem.ts';
+import { poemKey } from '../src/poems/keys.ts';
 import { openDb } from './db.ts';
 import { useServer } from './testkit.ts';
 
@@ -112,6 +114,32 @@ describe('visits and live discoveries', () => {
     assert.equal(found(wa).length, 0); // the discoverer already knows
     wa.ws.close();
     wb.ws.close();
+  });
+});
+
+describe('poem rows', () => {
+  const { fresh, register, visit, call } = useServer(clock);
+  const poem = cities.map((c) => poemOf(c.id, WORLD_SEED, null)).find((f) => f !== null)!;
+  const id = poem.cityId;
+  const post = (key: string, token: string, at: { x: number; z: number }) => visit('poem', key, token, at);
+
+  it('needs the earlier row, the right place and a real key', async () => {
+    fresh();
+    const a = await register('Hal');
+    const n = poem.steps.length;
+    const step = (i: number) => poem.steps[i]!.dest ?? poem.steps[i]!;
+    assert.equal((await post(poemKey(id, 0), a.token, step(0))).status, 409); // not heard yet
+    assert.equal((await post(poemKey(id, 'h'), a.token, poem.city)).status, 200);
+    assert.equal((await post(poemKey(id, 'h'), a.token, { x: poem.city.x + 5000, z: poem.city.z })).status, 403);
+    assert.equal((await post(poemKey(id, 1), a.token, step(1))).status, 409); // step 0 missing
+    assert.equal((await post(poemKey(id, 'f'), a.token, poem.finale)).status, 409);
+    for (let i = 0; i < n; i++) assert.equal((await post(poemKey(id, i), a.token, step(i))).status, 200);
+    assert.equal((await post(poemKey(id, 'f'), a.token, poem.finale)).status, 200);
+    assert.equal((await post(poemKey(id, n), a.token, poem.finale)).status, 422); // no such step
+    assert.equal((await post(`nope:h`, a.token, poem.city)).status, 422);
+    assert.equal((await post(`${id}:x`, a.token, poem.city)).status, 422);
+    const mine = (await (await call('/v1/visits', {}, a.token)).json()) as { visits: { kind: string }[] };
+    assert.equal(mine.visits.filter((v) => v.kind === 'poem').length, n + 2); // GET returns poem rows
   });
 });
 

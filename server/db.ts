@@ -46,7 +46,7 @@ export interface Db {
   /** Records once per (player, kind, key); true when new. */
   addVisit(playerId: string, v: VisitRow): boolean;
   visitOf(playerId: string, kind: string, key: string): VisitRow | null;
-  /** The player's own record, oldest first: every visit and festival (stamps), plus the newest `cap` sightings. */
+  /** The player's own record, oldest first: every visit, festival and poem row (stamps), plus the newest `cap` sightings. */
   visitsOf(playerId: string, cap: number): VisitRow[];
   discoveryOf(islandId: string): Discovery | null;
   /** Charted islands in these cells (`cx,cz,*` ids), with the first discoverer's current name. */
@@ -215,7 +215,7 @@ export function openDb(path: string): Db {
   const VCOLS = 'SELECT kind, key, at, hour, moon, rowid AS r FROM visits WHERE player_id = ?';
   const visitsQ = db.prepare(
     `SELECT kind, key, at, hour, moon FROM (
-       ${VCOLS} AND kind IN ('visit', 'festival')
+       ${VCOLS} AND kind IN ('visit', 'festival', 'poem')
        UNION ALL SELECT * FROM (${VCOLS} AND kind = 'sight' ORDER BY at DESC, rowid DESC LIMIT ?)
      ) ORDER BY at, r`,
   );

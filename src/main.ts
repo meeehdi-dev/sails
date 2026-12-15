@@ -13,7 +13,6 @@ import { createDropDetector } from './boat/drop.ts';
 import { MAX_SPEED, createBoat, stepBoat } from './boat/physics.ts';
 import { bumpBoats } from './boat/bump.ts';
 import { berthSide, createMoor, moorAt, stepMoor } from './boat/moor.ts';
-import { dockOf } from './world/dock.ts';
 import { createBowSpray } from './boat/spray.ts';
 import { createChaseCamera } from './camera.ts';
 import { DEFAULT_PITCH, createInput } from './input.ts';
@@ -91,6 +90,9 @@ import { loadOwn } from './cairns/store.ts';
 import { fetchCairn, handleStones, postStone, requeueStones } from './net/sharedcairns.ts';
 import { createCairns, CAIRN_PROMPT, CAIRN_RANGE } from './cairns/cairns.ts';
 import { createStampbook } from './ui/stampbook.ts';
+import { createPoems } from './poems/poems.ts';
+import { createFinaleRing } from './poems/finale.ts';
+import { dockOf, dockTip, DOCK_RANGE, DOCK_SPEED } from './world/dock.ts';
 import { collectStamps } from './stamps/stamps.ts';
 import { demoStamps } from './stamps/demo.ts';
 import { cityById, type AtlasCity } from './world/atlas.ts';
@@ -128,7 +130,7 @@ const urlWorld = [params.seed, params.x, params.z, params.yaw].some((v) => v !==
 // A ?seed other than the shared one is a dev session: its world is never saved.
 const devSeed = params.seed !== null && params.seed !== WORLD_SEED;
 // A forced festival (?debug&festival) is a no-save session too: nothing it does may reach storage.
-const noSave = devSeed || params.festival !== null || params.form !== null;
+const noSave = devSeed || params.festival !== null || params.form !== null || params.poems !== null;
 const freshStart = (): WorldSnapshot => ({
   seed: WORLD_SEED,
   ...randomStart(Math.random),
@@ -384,6 +386,7 @@ const dateText = (at: number): string =>
   new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const clearVisits = (): void => {
   myVisits = [];
+  poems.sync([]);
   visitsLoaded = false;
   sent.clear();
   charts = emptyCharts();
@@ -446,6 +449,13 @@ function loadVisits(): void {
     if (list) mergeCharted(shared, list);
     visitsLoaded = true;
     applyCharts();
+    // poems: the record plus whatever was posted before a drop and is still unconfirmed
+    poems.sync([
+      ...rows,
+      ...pendingVisits
+        .list()
+        .flatMap((p) => (p.kind === 'poem' ? [{ kind: p.kind, key: p.key, at: 0, hour: 0, moon: 0 }] : [])),
+    ]);
     for (const p of pendingVisits.list()) record(p.kind, p.key, p.apply, p.fanfare); // posted before a drop: send again
   });
 }
@@ -535,6 +545,7 @@ const bookOpts = {
 const stampbook = createStampbook({
   ...bookOpts,
   getWorldSec: () => world.worldSec,
+  getPoems: () => poems.entries(),
   getStamps: () =>
     params.debug && params.stampbook !== null ? demoStamps() : collectStamps(myVisits, seed, params.city),
 });
@@ -547,7 +558,21 @@ const prompt = createPrompt({
     if (id !== DOCK_PROMPT) cairns.use();
     else if (berth) moorAt(moor, boat, berth);
   },
+  useAlt: () => {
+    const page = poems.listen(nearCairn.id);
+    if (page >= 0) stampbook.open(page, 'poems');
+  },
 });
+const poems = createPoems({
+  seed: () => seed,
+  enabled: () => visitsLoaded && trackOn() && params.poems === null,
+  record: (key) => record('poem', key, () => {}),
+  announce: (k, n, sub) => shell.announce(k, n, sub),
+});
+map.setPoems(poems);
+const finaleRing = createFinaleRing(r.scene, poems);
+let finaleDemo = params.debug && params.poems !== null && params.stampbook === null;
+let cityEv: { kind: string; id: string } | null = null; // this frame's discovery event, for poem carry steps
 // Cairns: a stone pile beside each city dock; the dock prompt adds a stone, C (or a tap) focuses the pile.
 const nearCairn = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 const cairns = createCairns(r.scene, {
@@ -818,6 +843,7 @@ const cabin = createCabin(
   params.cabin || params.boats !== null,
 ); // ?debug&cabin settles at once (headless screenshots run at ~2 fps)
 cabin.setBoat(settings.boat);
+let cabinPoemsAt = -1; // poems.version the cabin shelf was last fed at
 // The title IS the cabin: it is there from the first frame (no ease in from the sea) and eases out to the boat at start. Dev params that skip the title never show it.
 const skipsTitle = params.autostart || params.cabin || params.plantFocus || (params.debug && params.stampbook !== null);
 if (!skipsTitle) {
@@ -983,6 +1009,7 @@ function frame(now: number): void {
     map.setOffline(sharedOn() && !visitsLoaded);
     loadVisits();
     const ev = discovery.update(nearestCity(boat.x, boat.z, nearCity, REARM_DIST) ? nearCity : null);
+    cityEv = ev;
     if (ev?.kind === 'left') shell.announce(null, 'Open sea');
     else if (ev) {
       const first = ev.kind === 'discovered' && (visitsLoaded || params.chartsDemo);
@@ -1023,6 +1050,8 @@ function frame(now: number): void {
     }
   }
 
+  poems.tick(boat.x, boat.z, boat.speed, dt, cityEv);
+  cityEv = null;
   chartingT += dt;
   // also while paused: the boat sails on and still charts what it passes
   if (live && chartingT >= CHARTING_DT) {
@@ -1045,6 +1074,25 @@ function frame(now: number): void {
     refreshSharedCharts();
   }
 
+  if (finaleDemo && live) {
+    // ?debug&poems=8 (no stampbook): reveal the nearest city's finale and park the boat 26 m from it (screenshots)
+    finaleDemo = false;
+    const c = islandsNear(boat.x, boat.z, 2500, seed, []).find((i) => i.city);
+    if (c) {
+      poems.demo(c.id, params.poems!);
+      const f = poems.finales()[0];
+      if (f) {
+        boat.x = f.x + 26;
+        boat.z = f.z;
+        boat.yaw = Math.PI / 2;
+        tpPending = true;
+        recenter(origin, boat.x, boat.z);
+        wake.t.fill(-1e9);
+        islands.update(boat.x, boat.z, true);
+        cam.snap(boat.yaw);
+      }
+    }
+  }
   // floating origin: everything below is local = world - origin
   if (rebase(origin, boat.x, boat.z, shift)) {
     cam.shift(shift.x, shift.z);
@@ -1102,6 +1150,7 @@ function frame(now: number): void {
   model.updateLamp(flash >= 0 ? flash === 1 : input.lampOn, T, sky.env.lampFade);
   islands.setNight(sky.env.lampFade);
   beacons.update(dt, boat.x, boat.z, world.worldSec, sky.env.lampFade, weather.mist, ox, oz, T);
+  finaleRing.update(dt, T, boat.x, boat.z, ox, oz, sky.env.lampFade);
   festive.update(
     dt,
     boat.x,
@@ -1147,6 +1196,16 @@ function frame(now: number): void {
       : 0;
   if (berth) prompt.show(DOCK_PROMPT, 'Dock');
   else prompt.hide(DOCK_PROMPT);
+  // the poem button: on the dock, nearly stopped, wherever the cairn prompt is (found or not)
+  const dockTipAt = playing && cairnNear && !cairns.focused ? dockTip(nearCairn.id, seed, params.city) : null;
+  prompt.alt(
+    dockTipAt &&
+      Math.hypot(boat.x - dockTipAt.x, boat.z - dockTipAt.z) <= DOCK_RANGE &&
+      Math.abs(boat.speed) <= DOCK_SPEED &&
+      poems.has(nearCairn.id)
+      ? 'Hear the poem'
+      : null,
+  );
   cairns.update(dt, boat, ox, oz, playing, cairnNear ? nearCairn : null, r.camera);
   cairns.apply(r.camera);
   refreshCairn();
@@ -1159,6 +1218,10 @@ function frame(now: number): void {
     (shell.state === 'title' || shell.state === 'paused') && !overlayOpen(),
     input.lampOn,
   ); // (it is already there behind the loading screen)
+  if (cabinPoemsAt !== poems.version) {
+    cabinPoemsAt = poems.version;
+    cabin.setKeepsakes(poems.found());
+  }
   cabin.blendCamera(r.camera, model.group, boat.roll);
   r.cabin = cabin.k > 0;
   prompt.update();
@@ -1229,7 +1292,10 @@ void boatLoad.then(() => {
   }
   if (params.plantFocus) plantFocus.open();
   if (params.debug && params.stampbook !== null)
-    stampbook.open(params.stampbook, params.almanac ? 'almanac' : 'stamps');
+    if (params.poems !== null && nearestCity(boat.x, boat.z, nearCity, 4000)) {
+      poems.demo(nearCity.id, params.poems);
+      stampbook.open(0, 'poems');
+    } else stampbook.open(params.stampbook, params.almanac ? 'almanac' : 'stamps');
   // ?debug&announce=<n>: n demo announcements at once (screenshots)
   const demoAnn = params.announce;
   if (demoAnn > 0)

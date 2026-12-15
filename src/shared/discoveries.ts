@@ -70,8 +70,8 @@ export function parseChartsRes(v: unknown): ChartedIsland[] {
   return out;
 }
 
-/** What a player records on the map. visit: a city's shore; sight: a city's light; festival: `theme:cityId`. */
-export const VISIT_KINDS = ['visit', 'sight', 'festival'] as const;
+/** What a player records on the map. visit: a city's shore; sight: a city's light; festival: `theme:cityId`; poem: see src/poems/keys.ts. */
+export const VISIT_KINDS = ['visit', 'sight', 'festival', 'poem'] as const;
 export type VisitKind = (typeof VISIT_KINDS)[number];
 
 /** One record as the server keeps it; `hour` (0..24) and `moon` (0..1) are the world clock at `at`. */

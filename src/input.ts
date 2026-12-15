@@ -214,6 +214,7 @@ export function createInput(canvas: HTMLElement, initialPitch: number): Input {
       if (input.steer === 0) input.steer = -lx;
       if (edge(BTN.X)) input.lampOn = !input.lampOn;
       if (edge(BTN.A)) tap('KeyE');
+      if (edge(BTN.RB)) tap('KeyF'); // the prompt's second button
       if (edge(BTN.Y)) tap('Tab', 'Tab');
       if (b[BTN.UP]?.pressed) input.camDist = clamp(input.camDist * (1 - ZOOM_RATE * dt), 5, 30);
       if (b[BTN.DOWN]?.pressed) input.camDist = clamp(input.camDist * (1 + ZOOM_RATE * dt), 5, 30);

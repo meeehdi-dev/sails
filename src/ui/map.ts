@@ -2,7 +2,8 @@
 import './map.css';
 import { CHARTS, CHART_PATHS, ICONS } from './map-icons.ts';
 import { MENU_ICONS } from './shell-icons.ts';
-import type { ThemeId } from '../world/themes.ts';
+import { THEMES, type ThemeId } from '../world/themes.ts';
+import type { Poems } from '../poems/poems.ts';
 import { headingAngle, lerpView, toScreen, toWorld, zoomAt, type MapView, type Pt } from './mapview.ts';
 
 export interface MapCity {
@@ -46,6 +47,8 @@ export interface SailsMap {
   /** Replaces one layer's marks. `first` and `others` stay empty until the shared map exists. */
   setMarks(layer: MapLayer, list: readonly MapMark[]): void;
   setCities(list: readonly MapCity[]): void;
+  /** Poem legs, search circles and finales; read each frame (the arrays only change with `version`). */
+  setPoems(src: Pick<Poems, 'legs' | 'search' | 'finales'>): void;
   addCity(c: MapCity): void;
   /** Opens the full map (animated) as soon as the game is playing; call right after resuming. */
   open(): void;
@@ -76,6 +79,8 @@ const ICON_FULL = 26; // px on the full map
 const DASH_OTHERS = [3, 3];
 const DASH_SEARCH = [2, 7];
 const DASH_NONE: number[] = [];
+const DASH_LEG = [1, 6];
+const DASH_POEM = [3, 6];
 
 const ease = (t: number): number => 1 - (1 - t) * (1 - t) * (1 - t);
 
@@ -134,6 +139,7 @@ export function createMap(): SailsMap {
     search: [],
     reveal: [],
   };
+  let poemSrc: Pick<Poems, 'legs' | 'search' | 'finales'> | null = null;
   const cities: MapCity[] = [];
   const byId = new Map<string | number, number>();
 
@@ -290,6 +296,46 @@ export function createMap(): SailsMap {
     return true;
   }
 
+  // Poems, in each theme's stamp ink: solved legs dotted, the current search circle dashed, the finale a small star.
+  function drawPoems(v: MapView, src: Pick<Poems, 'legs' | 'search' | 'finales'>): void {
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.6;
+    for (const l of src.legs()) {
+      ctx.strokeStyle = THEMES[l.theme].stamp.ink;
+      toScreen(v, l.x0, l.z0, pt);
+      toScreen(v, l.x1, l.z1, pt2);
+      ctx.setLineDash(DASH_LEG);
+      ctx.beginPath();
+      ctx.moveTo(pt.x, pt.y);
+      ctx.lineTo(pt2.x, pt2.y);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    ctx.globalAlpha = 0.5;
+    for (const o of src.search()) {
+      toScreen(v, o.x, o.z, pt);
+      const r = Math.max(6, o.r * v.scale);
+      if (!onScreen(pt, r)) continue;
+      ctx.strokeStyle = THEMES[o.theme].stamp.ink;
+      ring(pt, r, DASH_POEM);
+    }
+    ctx.setLineDash(DASH_NONE);
+    ctx.globalAlpha = 0.9;
+    for (const f of src.finales()) {
+      toScreen(v, f.x, f.z, pt);
+      if (!onScreen(pt, 16)) continue;
+      const s = 0.7 * dpr;
+      ctx.setTransform(s, 0, 0, s, (pt.x - 8) * dpr, (pt.y - 8) * dpr);
+      ctx.fillStyle = THEMES[f.theme].stamp.ink;
+      ctx.fill(CHARTS.star);
+      ctx.strokeStyle = LAMP;
+      ctx.stroke(CHARTS.star);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+
   // Area marks and ghosts sit under the city icons.
   function drawUnder(v: MapView, k: number): void {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -307,6 +353,7 @@ export function createMap(): SailsMap {
       ctx.fill();
       ring(pt, r, DASH_SEARCH);
     }
+    if (poemSrc) drawPoems(v, poemSrc);
     list = marks.ghost;
     for (let i = 0; i < list.length; i++) {
       if (!iconPlace(v, list[i]!, k)) continue;
@@ -497,6 +544,9 @@ export function createMap(): SailsMap {
       cities.length = 0;
       byId.clear();
       for (let i = 0; i < list.length; i++) this.addCity(list[i]!);
+    },
+    setPoems(src) {
+      poemSrc = src;
     },
     addCity(c) {
       const i = byId.get(c.id);

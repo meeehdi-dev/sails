@@ -196,6 +196,7 @@ async function route(ctx: Ctx, req: IncomingMessage, path: string): Promise<{ st
     const t = targetOf(kind, body.key, now);
     if (!t) throw new HttpError(422, 'Unknown place');
     const key = body.key as string;
+    if (t.prereq && !ctx.db.visitOf(p.id, kind, t.prereq)) throw new HttpError(409, 'Earlier part missing');
     const pos = ctx.positions.get(p.id);
     const near =
       pos !== undefined &&

@@ -41,6 +41,8 @@ import type { Garden } from '../plant/garden.ts';
 import { speciesById } from '../plant/species.ts';
 import { createKit, type Kit, type Planks } from './kit.ts';
 import { createToys, TOY_AT } from './toys.ts';
+import { createKeepsakes } from './keepsakes.ts';
+import type { FoundPoem } from '../poems/poems.ts';
 import { boatEntry } from '../boat/catalog.ts';
 import type { CabinItems } from './items.ts';
 import { G } from '../uniforms.ts';
@@ -63,6 +65,8 @@ export interface Cabin {
   viewBoat(i: number | null): void;
   /** The plant view: the camera comes in on the sill pot (true) or goes back to the room (false). */
   focusPlant(on: boolean): void;
+  /** The keepsake shelf: one trinket per found poem (the most recent fit). Cheap when unchanged. */
+  setKeepsakes(found: readonly FoundPoem[]): void;
   /** Jump to fully open (the title: the cabin is already there when the loading screen goes away). */
   settle(): void;
   /** `open`: the pause menu is up. `roll` is the boat's roll (the room leans with it a little). */
@@ -314,6 +318,10 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
 
   root.add(toys.group);
 
+  // keepsake shelf on the back wall, right of the porthole above the radio (not an item: decoration)
+  const keepsakes = createKeepsakes(kit, 1.8, 0.3, ROOM.back);
+  root.add(keepsakes.group);
+
   // --- radio (item: settings & audio) ------------------------------------------------------------------------
   const radio = group(root, 'radio');
   {
@@ -522,6 +530,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
     get k() {
       return k;
     },
+    setKeepsakes: (found) => keepsakes.set(found),
     get interactive() {
       return interactive;
     },
@@ -668,6 +677,7 @@ export function createCabin(r: Renderer, items: CabinItems, act: CabinActions, g
         if (o instanceof Mesh) o.geometry.dispose();
       });
       toys.dispose();
+      keepsakes.dispose();
       plantView.dispose();
       kit.dispose();
       for (const t of textures) t.dispose();
