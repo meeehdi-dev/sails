@@ -157,6 +157,7 @@ void main(){
   // ---- glitter: tiny 4-point stars on a world grid, dense near the sun/moon reflection path ----
   float ss=dot(N,normalize(uSunDir+V)), sm=dot(N,normalize(uMoonDir+V));
   float pxw=max(fwidth(vB.x),fwidth(vB.y));
+  vec2 fwx=fwidth(vW.xz);                                                          // far-sea footprint, taken before the discard
   // a low sun is dim but its glitter road should still pop, so sparkles use a boosted sun factor
   col+=uSparkle*(mix(sunT,vec3(1.0),0.45)*smoothstep(0.0,0.12,max(uSunCol.r,max(uSunCol.g,uSunCol.b)))*(glitter(vB,pxw,smoothstep(0.87,0.98,ss)*mix(0.9,0.35,smoothstep(0.3,0.8,uSunDir.y)))+step(0.9998,ss)*0.7)*3.0*shd.x
                 +vec3(0.8,0.9,1.0)*moonK*1.6*shd.y*glitter(vB,pxw,pow(smoothstep(0.9,0.998,sm),2.0)*0.7));
@@ -212,7 +213,7 @@ void main(){
   // hide the plane edge: blend into the flat far ring's colour, then fog as usual
   float eo=length(vW.xz-uOceanC);
   if(eo>199.0) discard;
-  col=mix(col,farSea(vW),smoothstep(150.0,190.0,eo));
+  if(eo>150.0) col=mix(col,farSea(vW,nb,max(fwx.x,fwx.y)),smoothstep(150.0,190.0,eo));
   float f=1.0-exp(-pow(length(cameraPosition-vW)*uFogDens,2.0));
   gl_FragColor=vec4(mix(col,uFogColor,f),1.0);
 }

@@ -37,18 +37,6 @@ vec3 lampLight(vec3 wp, vec3 n){
   return c*lampShadow(wp,n);
 }
 vec3 applyFog(vec3 c, vec3 wp, float mul){ float d=length(cameraPosition-wp)*uFogDens*mul; return mix(c,uFogColor,1.0-exp(-d*d)); }
-// Unfogged flat far water (the far ring, and the plane's edge blend): deep colour, flat lighting, the 3-band fresnel sky blend and a banded sun road.
-vec3 farSea(vec3 wp){
-  const vec3 DEEP_F=vec3(0.05,0.24,0.42);
-  vec3 V=normalize(cameraPosition-wp), up=vec3(0.0,1.0,0.0);
-  vec3 col=DEEP_F*(uAmbient+uSunCol*tb(up.y*uSunDir.y)+uMoonCol*tb(uMoonDir.y))*0.8;
-  float ry=max(reflect(-V,up).y,0.0);
-  vec3 skyc=mix(uFogColor,uZenith,step(0.12,ry)*0.5+step(0.45,ry)*0.5);
-  float fr=pow(1.0-max(V.y,0.0),3.0);
-  col=mix(col,skyc*0.9,(step(0.1,fr)+step(0.28,fr)+step(0.55,fr))/3.0*0.55);
-  float sr=step(0.995,dot(reflect(-V,up),uSunDir))*uSparkle;
-  return col+sr*uSunCol;
-}
 // Directional shadow map (see render/renderer.ts). shadowAt: 1 = lit .. 1-uShadowStrength = shadowed; 1 outside the map / when off.
 uniform sampler2D uShadowMap; uniform mat4 uShadowMatrix; uniform vec3 uShadowDir,uShadowTexel; uniform float uShadowOn,uShadowStrength,uShadowMoon;
 float shadowAt(vec3 wp, vec3 n){
