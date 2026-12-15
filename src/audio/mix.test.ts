@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  bonfireGain,
   cityMusicGain,
   makeWeatherGains,
   thunderDelay,
@@ -204,6 +205,7 @@ test('city curves: endpoints, monotone, smooth', () => {
   const cases: [(d: number) => number, number, number, number][] = [
     [cityMusicGain, 25, 110, -1],
     [chatterGain, 15, 80, -1],
+    [bonfireGain, 8, 40, -1],
   ];
   for (const [f, a, b, dir] of cases) {
     assert.equal(f(dir < 0 ? a : a), dir < 0 ? 1 : 0);

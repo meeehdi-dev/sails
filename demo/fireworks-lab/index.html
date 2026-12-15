@@ -67,12 +67,12 @@
 <script>
 // Run from the repo root: python3 -m http.server 8071   then open http://localhost:8071/demo/fireworks-lab/
 // MIX mirrors src/audio/fireworkmix.ts (keep in sync when tweaking). The game uses only fireworks/394174 + fireworks/750682.
-const MIX = { level: 0.4, shellGain: 4, cutoffNear: 6000, cutoffScale: 700, echoDelay: 0.46, echoFb: 0.06, echoWet: 0.12, echoCutoff: 2200, reverbSec: 2, reverbWet: 0.22, singleChance: 0.55, maxShells: 5, spanMin: 0.1, spanMax: 0.8, rateMin: 0.85, rateMax: 1.15, gainMin: 0.55, crackleChance: 0.4, crackleAfter: [0.25, 0.6], crackleLevel: 0.5 };
+const MIX = { level: 2.0, refDist: 200, shellGain: 4, cutoffNear: 12000, cutoffScale: 600, echoDelay: 0.46, echoFb: 0.06, echoWet: 0.12, echoCutoff: 2200, reverbSec: 2, reverbWet: 0.22, singleChance: 0.55, maxShells: 5, spanMin: 0.1, spanMax: 0.8, rateMin: 0.85, rateMax: 1.15, gainMin: 0.55, crackleChance: 0.4, crackleAfter: [0.25, 0.6], crackleLevel: 0.5 };
 const RANGE = 1900;
 const DISTS = [['Near 300 m', 300], ['Mid 800 m', 800], ['Far 1.4 km', 1400]];
 let ctx = null, shellBuf = null, crackBuf = null;
 function impulse(sec) { const sr = ctx.sampleRate, b = ctx.createBuffer(2, sr * sec | 0, sr); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); } return b; }
-const gainAt = (d) => { const e = Math.min(1, Math.max(0, (RANGE - d) / 400)); return MIX.level / (1 + d / 200) * e * e * (3 - 2 * e); };
+const gainAt = (d) => { const e = Math.min(1, Math.max(0, (RANGE - d) / 400)); return MIX.level * Math.min(1, MIX.refDist / d) * e * e * (3 - 2 * e); };
 const cutoff = (d) => Math.max(350, MIX.cutoffNear * Math.exp(-d / MIX.cutoffScale));
 // port of burstPick() in fireworkmix.ts
 function pick(key) {
@@ -88,8 +88,9 @@ const busFor = () => (bus_ ??= bus()); // one echo/reverb bus, built once
 function bus() {
   const p = MIX, input = ctx.createGain(), out = ctx.createGain(), echo = ctx.createDelay(2), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain();
   lp.type = 'lowpass'; lp.frequency.value = p.echoCutoff; echo.delayTime.value = p.echoDelay; fb.gain.value = p.echoFb; wet.gain.value = p.echoWet;
-  input.connect(out); input.connect(echo); echo.connect(lp); lp.connect(fb); fb.connect(echo); lp.connect(wet); wet.connect(out);
-  const v = ctx.createConvolver(), vw = ctx.createGain(); v.buffer = impulse(p.reverbSec); vw.gain.value = p.reverbWet; input.connect(v); v.connect(vw); vw.connect(out);
+  const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.25; lim.connect(out);
+  input.connect(lim); input.connect(echo); echo.connect(lp); lp.connect(fb); fb.connect(echo); lp.connect(wet); wet.connect(lim);
+  const v = ctx.createConvolver(), vw = ctx.createGain(); v.buffer = impulse(p.reverbSec); vw.gain.value = p.reverbWet; input.connect(v); v.connect(vw); vw.connect(lim);
   out.gain.value = 0.25; out.connect(ctx.destination); // the game's default master level
   busNodes = { echo, fb, lp, wet, v, vw };
   return input;

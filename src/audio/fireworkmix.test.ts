@@ -67,8 +67,14 @@ test('burst sound: delay, falloff and filtering follow distance', () => {
   assert.ok(Math.abs(burstDelay(343) - 1) < 1e-9);
   assert.ok(burstGain(300) > burstGain(800) && burstGain(800) > burstGain(1400));
   assert.equal(burstGain(FIREWORK_RANGE), 0);
+  const near = burstGain(150);
+  assert.equal(near, burstGain(200));
+  assert.ok(Math.abs(near - MIX.level) < 1e-9);
+  assert.ok(Math.abs(burstGain(400) - MIX.level / 2) < 1e-9);
+  for (let d = MIX.refDist; d < 1500; d += 50) assert.ok(burstGain(d + 50) < burstGain(d));
   assert.ok(burstCutoff(300) > burstCutoff(1400));
-  assert.ok(burstCutoff(1e6) >= 350);
+  for (let d = 0; d < 3000; d += 50) assert.ok(burstCutoff(d + 50) <= burstCutoff(d));
+  assert.equal(burstCutoff(1e6), 350);
 });
 
 test('burst cluster: deterministic, bounded, crackle chance as configured', () => {

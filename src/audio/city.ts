@@ -19,7 +19,7 @@ const SWAP = 1.2; // s to fade the old source out before the next one starts
 const TC = 0.25;
 /** Festive variant: the town music's high shelf lifts (brighter) and the crowd gets louder. */
 const FEST_SHELF_DB = 6,
-  FEST_CHATTER = 1.7;
+  FEST_CHATTER = 1.4;
 
 function setPos(p: PannerNode, x: number, z: number, t: number): void {
   if (p.positionX) {
@@ -238,7 +238,7 @@ export function createCityAudio(audio: AudioEngine): CityAudio {
     // ---- fireworks: one boom per visual burst (the shared schedule), arriving distance / 343 m/s after the flash
     if (fwSource && fwSec >= 0) {
       if (!fw) {
-        if (fwBufs) fw = createFireworkPlayer(ctx, gr.ambience, fwBufs[0], fwBufs[1]);
+        if (fwBufs) fw = createFireworkPlayer(ctx, gr.sfx, fwBufs[0], fwBufs[1]);
         else if (!fwLoading && (fwRetry -= dt) <= 0) {
           fwLoading = true;
           Promise.all([

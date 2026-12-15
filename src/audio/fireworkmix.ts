@@ -11,13 +11,15 @@ export const FIREWORK_RANGE = 1900;
 
 /** The game mix: distance processing and the shared echo + reverb bus (built once by audio/fireworks.ts). */
 export const MIX = {
-  /** Peak gain of a burst at 0 m before the distance falloff (gentle: shells overlap). */
-  level: 0.4,
+  /** Peak gain of a burst within refDist, before the distance falloff. */
+  level: 2.0,
+  /** Distance (m) inside which a burst is not louder (about the burst altitude). */
+  refDist: 200,
   /** Shell sample gain: the recording is ~-33.6 LUFS vs the crackle's -21.2 (≈+12 dB at 4). */
   shellGain: 4,
   /** Distance low-pass: cutoff (Hz) at 0 m and the distance (m) over which it falls by e. */
-  cutoffNear: 6000,
-  cutoffScale: 700,
+  cutoffNear: 12000,
+  cutoffScale: 600,
   /** Feedback echo: delay (s), feedback (0..0.7), wet gain, low-pass cutoff (Hz) of the repeats. */
   echoDelay: 0.46,
   echoFb: 0.06,
@@ -45,10 +47,10 @@ export const MIX = {
 export const burstDistance = (b: Burst, lx: number, lz: number): number => Math.hypot(b.x - lx, b.y, b.z - lz);
 /** Seconds the sound lags the flash. */
 export const burstDelay = (d: number): number => d / SOUND_MS;
-/** Gain of a burst heard from d metres: 1/(1+d/200), fading to nothing at FIREWORK_RANGE. */
+/** Gain of a burst heard from d metres: flat to refDist then refDist/d, fading to nothing at FIREWORK_RANGE. */
 export const burstGain = (d: number): number => {
   const e = Math.min(1, Math.max(0, (FIREWORK_RANGE - d) / 400)); // last 400 m fade out
-  return MIX.level * (1 / (1 + d / 200)) * e * e * (3 - 2 * e);
+  return MIX.level * Math.min(1, MIX.refDist / d) * e * e * (3 - 2 * e);
 };
 /** Low-pass cutoff (Hz) of a burst heard from d metres: the air eats the highs, never below 350 Hz. */
 export const burstCutoff = (d: number): number => Math.max(350, MIX.cutoffNear * Math.exp(-d / MIX.cutoffScale));

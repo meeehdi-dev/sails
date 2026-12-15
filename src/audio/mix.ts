@@ -243,7 +243,7 @@ export const cityMusicGain = (d: number): number => 1 - smooth(25, 110, d);
 /** Crowd chatter gain: full within 15 m, smoothly 0 at 80 m. */
 export const chatterGain = (d: number): number => 1 - smooth(15, 80, d);
 /** Festival bonfire crackle: close in only. */
-export const bonfireGain = (d: number): number => 1 - smooth(8, 110, d);
+export const bonfireGain = (d: number): number => 1 - smooth(8, 40, d);
 /** Within this distance (m) of a city the game music hushes (a bit beyond where city music is audible). */
 export const HUSH_RANGE = 140;
 

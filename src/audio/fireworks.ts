@@ -53,16 +53,23 @@ export function createFireworkPlayer(
     verbWet = ctx.createGain();
   echoLp.type = 'lowpass';
   echoLp.frequency.value = MIX.echoCutoff;
-  input.connect(out);
+  const lim = ctx.createDynamicsCompressor();
+  lim.threshold.value = -6;
+  lim.knee.value = 0;
+  lim.ratio.value = 20;
+  lim.attack.value = 0.002;
+  lim.release.value = 0.25;
+  lim.connect(out);
+  input.connect(lim);
   input.connect(echo);
   echo.connect(echoLp);
   echoLp.connect(fb);
   fb.connect(echo);
   echoLp.connect(echoWet);
-  echoWet.connect(out);
+  echoWet.connect(lim);
   input.connect(verb);
   verb.connect(verbWet);
-  verbWet.connect(out);
+  verbWet.connect(lim);
   echo.delayTime.value = MIX.echoDelay;
   fb.gain.value = MIX.echoFb;
   echoWet.gain.value = MIX.echoWet;
@@ -166,6 +173,7 @@ export function createFireworkPlayer(
       input.disconnect();
       echoWet.disconnect();
       verbWet.disconnect();
+      lim.disconnect();
     },
   };
 }
