@@ -57,9 +57,9 @@ const LUFS: Readonly<Record<string, number>> = {
 const REF_LUFS = -26,
   MAX_COMP = 4;
 
-/** Max gains (before the bus): the bed loops are ~-28 LUFS, so these lift them to about -24. */
-export const BEACH_GAIN = 1.6,
-  SHORE_GAIN = 1.2,
+/** Max gains (before the bus): the bed loops are ~-28 LUFS; these were trimmed ~7 dB after the beaches proved too loud. */
+export const BEACH_GAIN = 0.7,
+  SHORE_GAIN = 0.5,
   LIFE_GAIN = 1.4;
 const BASE = {
   rope: 0.5,
@@ -146,7 +146,7 @@ export interface Ambience {
 
 export function createAmbience(
   audio: AudioEngine,
-  nearest: (x: number, z: number, out: NearestIsland) => boolean,
+  nearest: (x: number, z: number, out: NearestIsland, except?: NearestIsland) => boolean,
   rng: () => number = Math.random,
 ): Ambience {
   const quietSched = createQuiet(rng),
@@ -154,18 +154,20 @@ export function createAmbience(
     trig = makeTriggerOut(),
     splashes = createSplashes(rng),
     flutter = createFlutter(rng);
+  const mkNear = (): NearestIsland => ({
+    dist: 0,
+    shoreX: 0,
+    shoreZ: 0,
+    centerX: 0,
+    centerZ: 0,
+    radius: 0,
+    hasTrees: false,
+    treesX: 0,
+    treesZ: 0,
+  });
   const cross: Pair = { a: 1, b: 0 },
-    near: NearestIsland = {
-      dist: 0,
-      shoreX: 0,
-      shoreZ: 0,
-      centerX: 0,
-      centerZ: 0,
-      radius: 0,
-      hasTrees: false,
-      treesX: 0,
-      treesZ: 0,
-    };
+    near = mkNear(),
+    near2 = mkNear();
   const bufs = new Map<string, AudioBuffer>();
   const day: Slot = { names: entries('sea_ambience'), cur: null, idx: 0, mix: [], loading: false };
   const night: Slot = { names: entries('night_ambience'), cur: null, idx: 0, mix: [], loading: false };
@@ -177,11 +179,17 @@ export function createAmbience(
   let g: Graph | null = null,
     started = false,
     shore: Pan | null = null,
+    shore2: Pan | null = null,
     birds: Pan | null = null,
     cicadas: Pan | null = null;
   let wet: GainNode | null = null,
     noise: AudioBuffer | null = null;
   const emP: PannerNode[] = [];
+  // centre of the island each slot last played (NaN: empty)
+  let last0X = NaN,
+    last0Z = NaN,
+    last1X = NaN,
+    last1Z = NaN;
   let acc = 0,
     sinceRot = 0,
     wasQuiet = false;
@@ -302,8 +310,10 @@ export function createAmbience(
       if (!names.length) continue;
       const buf = await loadFresh(pick(names));
       if (!buf || !g) continue;
-      if (set === 'shore') shore = panLoop(buf);
-      else if (set === 'birds') birds = panLoop(buf);
+      if (set === 'shore') {
+        shore = panLoop(buf);
+        shore2 = panLoop(buf);
+      } else if (set === 'birds') birds = panLoop(buf);
       else cicadas = panLoop(buf);
     }
     for (const cat of oneShots) for (const n of entries(cat)) await load(n);
@@ -311,7 +321,7 @@ export function createAmbience(
 
   function init(c: AudioContext): Graph {
     const gr = g!;
-    for (let i = 0; i < BEACH_OFFSETS.length; i++) {
+    for (let i = 0; i < BEACH_OFFSETS.length * 2; i++) {
       const p = c.createPanner();
       p.panningModel = 'HRTF';
       p.distanceModel = 'inverse';
@@ -585,40 +595,73 @@ export function createAmbience(
     }
   }
 
+  /** Slot k drives beach emitters [k*N, (k+1)*N) and shore loop k. */
+  function place(
+    k: number,
+    on: boolean,
+    n: NearestIsland,
+    sh: Pan | null,
+    t: number,
+    q: number,
+    ox: number,
+    oz: number,
+  ): void {
+    const bg = on ? beachGain(n.dist) : 0;
+    if (on) {
+      // shoreline tangent: perpendicular to centre -> shore
+      let nx = n.shoreX - n.centerX,
+        nz = n.shoreZ - n.centerZ;
+      const l = Math.hypot(nx, nz) || 1;
+      nx /= l;
+      nz /= l;
+      for (let i = 0; i < BEACH_OFFSETS.length; i++) {
+        // arc: points on the circle of the island around the shore point
+        const ang = BEACH_OFFSETS[i]! / Math.max(n.radius, 20),
+          c = Math.cos(ang),
+          sn = Math.sin(ang);
+        const dx = (nx * c - nz * sn) * n.radius,
+          dz = (nz * c + nx * sn) * n.radius;
+        setPos(emP[k * BEACH_OFFSETS.length + i]!, n.centerX + dx - ox, BEACH_Y, n.centerZ + dz - oz, t, 0.05);
+      }
+    }
+    for (let i = k * BEACH_OFFSETS.length; i < (k + 1) * BEACH_OFFSETS.length; i++) {
+      day.mix[i]!.gain.setTargetAtTime(BEACH_GAIN * BEACH_EM_GAIN * bg * cross.a * q, t, 1.2);
+      night.mix[i]!.gain.setTargetAtTime(BEACH_GAIN * BEACH_EM_GAIN * bg * cross.b * q, t, 1.2);
+    }
+    if (sh) {
+      sh.g.gain.setTargetAtTime(SHORE_GAIN * (on ? shoreGain(n.dist) : 0), t, 0.5);
+      if (on) setPos(sh.p, n.shoreX - ox, 0, n.shoreZ - oz, t, 0.05);
+    }
+  }
+
   function tick(boat: BoatState, nightF: number, ox: number, oz: number, quiet: boolean): void {
     const c = g!.ctx,
       t = c.currentTime;
     crossfade(nightF, cross);
     const q = quiet ? QUIET_GAIN : 1;
     const isl = nearest(boat.x, boat.z, near);
-    const bg = isl ? beachGain(near.dist) : 0;
-    if (isl) {
-      // shoreline tangent: perpendicular to centre -> shore
-      let nx = near.shoreX - near.centerX,
-        nz = near.shoreZ - near.centerZ;
-      const l = Math.hypot(nx, nz) || 1;
-      nx /= l;
-      nz /= l;
-      for (let i = 0; i < emP.length; i++) {
-        // arc: points on the circle of the island around the shore point
-        const ang = BEACH_OFFSETS[i]! / Math.max(near.radius, 20),
-          c = Math.cos(ang),
-          sn = Math.sin(ang);
-        const dx = (nx * c - nz * sn) * near.radius,
-          dz = (nz * c + nx * sn) * near.radius;
-        setPos(emP[i]!, near.centerX + dx - ox, BEACH_Y, near.centerZ + dz - oz, t, 0.05);
-      }
+    // keep slots sticky to islands: swap when the nearest/second order flips
+    const isl2 = isl && nearest(boat.x, boat.z, near2, near);
+    let s0 = near,
+      s1 = near2,
+      on0 = isl,
+      on1 = isl2;
+    if (
+      (isl && near.centerX === last1X && near.centerZ === last1Z) ||
+      (isl2 && near2.centerX === last0X && near2.centerZ === last0Z)
+    ) {
+      s0 = near2;
+      s1 = near;
+      on0 = isl2;
+      on1 = isl;
     }
-    for (let i = 0; i < emP.length; i++) {
-      day.mix[i]!.gain.setTargetAtTime(BEACH_GAIN * BEACH_EM_GAIN * bg * cross.a * q, t, 1.2);
-      night.mix[i]!.gain.setTargetAtTime(BEACH_GAIN * BEACH_EM_GAIN * bg * cross.b * q, t, 1.2);
-    }
-    const sg = isl ? shoreGain(near.dist) : 0,
-      lg = isl ? lifeGain(near.dist, near.hasTrees) : 0;
-    if (shore) {
-      shore.g.gain.setTargetAtTime(SHORE_GAIN * sg, t, 0.5);
-      if (isl) setPos(shore.p, near.shoreX - ox, 0, near.shoreZ - oz, t, 0.05);
-    }
+    last0X = on0 ? s0.centerX : NaN;
+    last0Z = on0 ? s0.centerZ : NaN;
+    last1X = on1 ? s1.centerX : NaN;
+    last1Z = on1 ? s1.centerZ : NaN;
+    place(0, on0, s0, shore, t, q, ox, oz);
+    place(1, on1, s1, shore2, t, q, ox, oz);
+    const lg = isl ? lifeGain(near.dist, near.hasTrees) : 0;
     if (birds) {
       birds.g.gain.setTargetAtTime(LIFE_GAIN * lg * cross.a, t, 1);
       if (isl) setPos(birds.p, near.treesX - ox, 8, near.treesZ - oz, t, 0.05);

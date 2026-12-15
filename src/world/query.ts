@@ -38,13 +38,14 @@ export function setLiveIslands(list: readonly IslandInfo[]): void {
 /** The live set (do not mutate). */
 export const liveIslands = (): readonly IslandInfo[] => live;
 
-/** Nearest island to (x, z) within NEAREST_RANGE of its shoreline; false (out untouched) when none. */
-export function nearestIsland(x: number, z: number, out: NearestIsland): boolean {
+/** Nearest island to (x, z) within NEAREST_RANGE of its shoreline (skipping the one centred like `except`); false (out untouched) when none. */
+export function nearestIsland(x: number, z: number, out: NearestIsland, except?: NearestIsland): boolean {
   let best: IslandInfo | null = null,
     bestD = NEAREST_RANGE,
     bestC = 0;
   for (let i = 0; i < live.length; i++) {
     const o = live[i]!;
+    if (except && o.x === except.centerX && o.z === except.centerZ) continue;
     const c = Math.hypot(x - o.x, z - o.z);
     const sr = o.r * SHORE; // waterline radius
     const d = Math.max(0, c - sr);
