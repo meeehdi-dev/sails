@@ -1,6 +1,6 @@
-/** Poems: the stampbook's third tab. One page per poem heard: the city and its theme, the opener, the verses solved so far in ink, the one being sought faded (with a plainer hint once the poem has stirred), the closer and a gold stamp once the lanterns are found. */
+/** Poems: the stampbook's third tab. One page per poem heard: the city and its theme, the opener, the verses solved so far in ink, the one being sought faded (the finale line, once every step is solved; with a plainer hint once the poem has stirred), the closer and a gold stamp once the lantern is found. */
 import { wobble } from '../stamps/layout.ts';
-import type { ThemeId } from '../world/themes.ts';
+import { THEMES, type ThemeId } from '../world/themes.ts';
 import { el } from './shell.ts';
 import { stampSvg } from './stamp-art.ts';
 
@@ -13,7 +13,7 @@ export interface PoemEntry {
   opener: string;
   /** Solved verses, in order. */
   verses: string[];
-  /** The verse being sought (null once every step is solved). */
+  /** The verse being sought; the finale line once every step is solved but not found; null once found. */
   current: string | null;
   /** Plainer hint for the current verse, once nudged. */
   hint: string | null;
@@ -39,7 +39,12 @@ export function poemPage(poems: readonly PoemEntry[], i: number): HTMLElement {
   p.setAttribute('aria-label', `Poem of ${e.name}`);
   p.dataset.theme = e.theme;
   const head = el('div', 'fb-head');
-  head.append(el('h2', 'sb-title fb-name', e.name), el('span', 'fb-theme', e.label));
+  const chip = el('span', 'fb-chip');
+  chip.style.background = THEMES[e.theme].stamp.ink; // same ink the map draws this poem's legs in
+  chip.setAttribute('aria-hidden', 'true');
+  const row = el('div', 'fb-row');
+  row.append(chip, el('h2', 'sb-title fb-name', e.name));
+  head.append(row, el('span', 'fb-theme', e.label));
   if (e.found) {
     const stamp = el('div', 'fb-stamp');
     stamp.setAttribute('role', 'img');

@@ -635,6 +635,18 @@
   flex-direction: column;
   gap: 2px;
 }
+.fb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fb-chip {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 55% 45% 60% 40% / 45% 60% 40% 55%;
+  opacity: 0.9;
+}
 .fb-name {
   font-size: clamp(26px, 3.6vw, 40px);
 }
