@@ -542,7 +542,7 @@ const loadStampSounds = (): Promise<void> =>
 const bookOpts = {
   play(name: 'stamp' | 'page-turn'): void {
     const buf = stampSounds[name];
-    if (buf) audio.playOneShot(buf, { gain: 0.8 });
+    if (buf) audio.playOneShot(buf, { gain: 0.8, bus: 'ui' });
   },
   canOpen: () =>
     (shell.state === 'playing' || shell.state === 'paused' || shell.state === 'title') &&
@@ -662,7 +662,7 @@ const plantFocus = createPlantFocus({
   onToggle: (on) => cabin.focusPlant(on),
   canOpen: () => shell.state === 'paused' || shell.state === 'title',
   onWater() {
-    if (dripBuf) audio.playOneShot(dripBuf, { gain: 0.9, rate: 1.1 });
+    if (dripBuf) audio.playOneShot(dripBuf, { gain: 0.9, rate: 1.1, bus: 'ui' });
   },
 });
 

@@ -18,7 +18,8 @@ export interface Volumes {
   sfx: number;
   music: number;
 }
-export type Bus = 'ambience' | 'sfx';
+/** 'ui' = cabin/UI sounds: follow the sfx volume, bypass the muffle. */
+export type Bus = 'ambience' | 'sfx' | 'ui';
 export interface SoundOpts {
   bus?: Bus;
   gain?: number;
@@ -114,7 +115,7 @@ function radioBed(c: AudioContext): AudioBuffer {
 
 export function createAudio(): AudioEngine {
   let ctx: AudioContext | null = null;
-  let master: GainNode, ambience: GainNode, sfx: GainNode, music: GainNode;
+  let master: GainNode, ambience: GainNode, sfx: GainNode, ui: GainNode, music: GainNode;
   let muffle: BiquadFilterNode, muffleGain: GainNode, musicPause: GainNode, radioGain: GainNode, bedGain: GainNode;
   let paused = false;
   let underwater = false;
@@ -138,6 +139,7 @@ export function createAudio(): AudioEngine {
     master.gain.setTargetAtTime(curve(vols.master), t, TC);
     ambience.gain.setTargetAtTime(curve(vols.ambience), t, TC);
     sfx.gain.setTargetAtTime(curve(vols.sfx), t, TC);
+    ui.gain.setTargetAtTime(curve(vols.sfx), t, TC);
     music.gain.setTargetAtTime(curve(vols.music), t, TC);
     bedGain.gain.setTargetAtTime(BED_GAIN * curve(vols.music), t, TC);
     uwVol.gain.setTargetAtTime(curve(vols.ambience), t, TC);
@@ -198,10 +200,12 @@ export function createAudio(): AudioEngine {
     master = c.createGain();
     ambience = c.createGain();
     sfx = c.createGain();
+    ui = c.createGain();
     music = c.createGain();
     master.gain.value = curve(vols.master);
     ambience.gain.value = curve(vols.ambience);
     sfx.gain.value = curve(vols.sfx);
+    ui.gain.value = curve(vols.sfx);
     music.gain.value = curve(vols.music);
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -18;
@@ -222,6 +226,7 @@ export function createAudio(): AudioEngine {
     sfx.connect(muffle);
     muffle.connect(muffleGain);
     muffleGain.connect(master);
+    ui.connect(master);
     music.connect(musicPause);
     // music (open + radio) shares one low-pass that only closes underwater
     musicLp = c.createBiquadFilter();
@@ -324,7 +329,7 @@ export function createAudio(): AudioEngine {
     return (musicEl = el);
   }
 
-  const bus = (b: Bus | undefined): GainNode => (b === 'ambience' ? ambience : sfx);
+  const bus = (b: Bus | undefined): GainNode => (b === 'ambience' ? ambience : b === 'ui' ? ui : sfx);
 
   function route(src: AudioBufferSourceNode, o: SoundOpts): AudioNode[] {
     const c = ctx!;
