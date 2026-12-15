@@ -31,6 +31,8 @@ export interface SoundOpts {
 export interface AudioEngine {
   unlock(): Promise<void>;
   setPaused(paused: boolean): void;
+  /** Camera below the water surface: muffles everything (music too) and fades in a rumble + bubbles layer. */
+  setUnderwater(under: boolean): void;
   setVolumes(v: Volumes): void;
   update(state: AudioState, dt: number): void;
   setListener(
@@ -71,7 +73,22 @@ const MUFFLE_HZ = 900,
   BED_GAIN = 0.02, // radio hiss level at full music volume
   RADIO_TC = 0.45, // crossfade time constant between the open music and the radio
   RADIO_GAIN = 0.3,
+  UNDER_HZ = 450,
+  UNDER_GAIN = 0.55,
+  UNDER_TC = 0.15,
+  PAUSE_TC = 0.3,
+  RUMBLE_GAIN = 0.5,
   RADIO_PAN = 0.3; // slightly right: that is where the radio sits on the desk
+
+/** 4 s of looping brown noise (leaky integrator, normalised); the lowpass hides the loop seam. */
+function brownNoise(c: AudioContext): AudioBuffer {
+  const len = Math.floor(c.sampleRate * 4),
+    buf = c.createBuffer(1, len, c.sampleRate),
+    d = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) d[i] = (last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02) * 3.5;
+  return buf;
+}
 
 /** tanh-style soft clip for the radio's little speaker. */
 function softClip(): Float32Array<ArrayBuffer> {
@@ -100,6 +117,13 @@ export function createAudio(): AudioEngine {
   let master: GainNode, ambience: GainNode, sfx: GainNode, music: GainNode;
   let muffle: BiquadFilterNode, muffleGain: GainNode, musicPause: GainNode, radioGain: GainNode, bedGain: GainNode;
   let paused = false;
+  let underwater = false;
+  let musicLp: BiquadFilterNode, uwVol: GainNode, uwGain: GainNode;
+  let appliedHz = -1,
+    appliedGain = -1,
+    appliedUw = false,
+    appliedPaused = false;
+  let bubbleIn = 0; // seconds until the next bubble blip
   let musicEl: HTMLAudioElement | null = null,
     musicFade: GainNode | null = null;
   let musicCb: () => void = () => {};
@@ -116,6 +140,57 @@ export function createAudio(): AudioEngine {
     sfx.gain.setTargetAtTime(curve(vols.sfx), t, TC);
     music.gain.setTargetAtTime(curve(vols.music), t, TC);
     bedGain.gain.setTargetAtTime(BED_GAIN * curve(vols.music), t, TC);
+    uwVol.gain.setTargetAtTime(curve(vols.ambience), t, TC);
+  }
+
+  const muffleTarget = (): { hz: number; gain: number } => ({
+    hz: Math.min(paused ? MUFFLE_HZ : OPEN_HZ, underwater ? UNDER_HZ : OPEN_HZ),
+    gain: Math.min(paused ? MUFFLE_GAIN : 1, underwater ? UNDER_GAIN : 1),
+  });
+
+  /** Moves the muffle filters to the strictest of the paused / underwater targets; no-op when nothing changed. */
+  function applyMuffle(): void {
+    if (!ctx) return;
+    const { hz, gain } = muffleTarget(),
+      t = ctx.currentTime;
+    const tc = paused !== appliedPaused ? PAUSE_TC : UNDER_TC;
+    appliedPaused = paused;
+    if (hz !== appliedHz || gain !== appliedGain) {
+      appliedHz = hz;
+      appliedGain = gain;
+      muffle.frequency.cancelScheduledValues(t);
+      muffle.frequency.setTargetAtTime(hz, t, tc);
+      muffleGain.gain.cancelScheduledValues(t);
+      muffleGain.gain.setTargetAtTime(gain, t, tc);
+    }
+    if (underwater !== appliedUw) {
+      appliedUw = underwater;
+      musicLp.frequency.setTargetAtTime(underwater ? UNDER_HZ : OPEN_HZ, t, UNDER_TC);
+    }
+    uwGain.gain.setTargetAtTime(underwater && !paused ? RUMBLE_GAIN : 0, t, 0.1); // ~0.3 s to settle
+  }
+
+  /** A short rising sine chirp, only created on the event. */
+  function bubble(): void {
+    const c = ctx!,
+      t = c.currentTime,
+      o = c.createOscillator(),
+      g = c.createGain(),
+      f = 300 + Math.random() * 500,
+      d = 0.05 + Math.random() * 0.07;
+    o.frequency.setValueAtTime(f, t);
+    o.frequency.exponentialRampToValueAtTime(f * 2.2, t + d);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.12, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g);
+    g.connect(uwGain);
+    o.onended = () => {
+      o.disconnect();
+      g.disconnect();
+    };
+    o.start(t);
+    o.stop(t + d + 0.02);
   }
 
   function build(): AudioContext {
@@ -138,9 +213,9 @@ export function createAudio(): AudioEngine {
     muffle = c.createBiquadFilter();
     muffle.type = 'lowpass';
     muffle.Q.value = 0.5;
-    muffle.frequency.value = paused ? MUFFLE_HZ : OPEN_HZ;
+    muffle.frequency.value = muffleTarget().hz;
     muffleGain = c.createGain();
-    muffleGain.gain.value = paused ? MUFFLE_GAIN : 1;
+    muffleGain.gain.value = muffleTarget().gain;
     musicPause = c.createGain();
     musicPause.gain.value = paused ? 0 : 1; // the open (dry) music
     ambience.connect(muffle);
@@ -148,7 +223,13 @@ export function createAudio(): AudioEngine {
     muffle.connect(muffleGain);
     muffleGain.connect(master);
     music.connect(musicPause);
-    musicPause.connect(master);
+    // music (open + radio) shares one low-pass that only closes underwater
+    musicLp = c.createBiquadFilter();
+    musicLp.type = 'lowpass';
+    musicLp.Q.value = 0.5;
+    musicLp.frequency.value = underwater ? UNDER_HZ : OPEN_HZ;
+    musicLp.connect(master);
+    musicPause.connect(musicLp);
     // the cabin radio, a small old set: no bass (two stacked steep high-passes), a resonant 1-2 kHz band, highs above ~3 kHz gone,
     // a little soft saturation, mono, faint hiss + crackle, quieter, slightly right. Built once; radioGain crossfades it.
     const hp1 = c.createBiquadFilter(),
@@ -196,10 +277,28 @@ export function createAudio(): AudioEngine {
     bedGain.connect(radioGain);
     bed.start();
     radioGain.connect(pan);
-    pan.connect(master);
+    pan.connect(musicLp);
+    // underwater layer: brown-noise rumble (bypasses the muffle) + bubble blips, follows the ambience volume
+    const rumble = c.createBufferSource(),
+      rumbleLp = c.createBiquadFilter();
+    rumble.buffer = brownNoise(c);
+    rumble.loop = true;
+    rumbleLp.type = 'lowpass';
+    rumbleLp.frequency.value = 160;
+    uwGain = c.createGain();
+    uwGain.gain.value = underwater && !paused ? RUMBLE_GAIN : 0;
+    uwVol = c.createGain();
+    uwVol.gain.value = curve(vols.ambience);
+    rumble.connect(rumbleLp);
+    rumbleLp.connect(uwGain);
+    uwGain.connect(uwVol);
+    uwVol.connect(master);
+    rumble.start();
     master.connect(comp);
     comp.connect(c.destination);
     ctx = c;
+    bubbleIn = 0; // bubbles start right away if already underwater
+    applyMuffle();
     layers = createLayers(c, ambience);
     return c;
   }
@@ -259,19 +358,26 @@ export function createAudio(): AudioEngine {
       paused = p;
       if (!ctx) return;
       const t = ctx.currentTime;
-      muffle.frequency.cancelScheduledValues(t);
-      muffle.frequency.setTargetAtTime(p ? MUFFLE_HZ : OPEN_HZ, t, 0.3);
-      muffleGain.gain.cancelScheduledValues(t);
-      muffleGain.gain.setTargetAtTime(p ? MUFFLE_GAIN : 1, t, 0.3);
+      applyMuffle();
       musicPause.gain.setTargetAtTime(p ? 0 : 1, t, RADIO_TC);
       radioGain.gain.setTargetAtTime(p ? RADIO_GAIN : 0, t, RADIO_TC);
+    },
+    setUnderwater(u) {
+      if (u === underwater) return;
+      underwater = u;
+      applyMuffle();
     },
     setVolumes(v) {
       vols = v;
       applyVolumes();
     },
     update(state, dt) {
-      if (layers && ctx && ctx.state === 'running') layers.update(state, dt);
+      if (!layers || !ctx || ctx.state !== 'running') return;
+      layers.update(state, dt);
+      if (underwater && !paused && (bubbleIn -= dt) <= 0) {
+        bubbleIn = 0.4 + Math.random() * 2.6;
+        bubble();
+      }
     },
     setListener(px, py, pz, fx, fy, fz, ux, uy, uz) {
       if (!ctx) return;

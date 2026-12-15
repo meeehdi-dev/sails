@@ -1,4 +1,5 @@
 import {
+  DoubleSide,
   Mesh,
   NotEqualStencilFunc,
   PlaneGeometry,
@@ -16,6 +17,8 @@ import { G } from '../uniforms.ts';
 import { CALM_L, WA, WB, WP } from './waves.ts';
 import { WAKE_N } from './wake.ts';
 
+/** World Y of the sea floor plane. */
+export const SEABED_Y = -9;
 const SIZE = 400,
   SEGMENTS = 200;
 
@@ -62,6 +65,7 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
       },
       vertexShader: WATER_V,
       fragmentShader: WATER_F,
+      side: DoubleSide,
       // skip pixels the boat's water mask stenciled (hull interior); keep ops = no stencil writes
       stencilWrite: true,
       stencilRef: 1,
@@ -74,7 +78,7 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
 
   // Sandy seabed that follows the boat (open water floor at y=-9).
   const seabed = new Mesh(
-    new PlaneGeometry(420, 420).rotateX(-Math.PI / 2).translate(0, -9, 0),
+    new PlaneGeometry(420, 420).rotateX(-Math.PI / 2).translate(0, SEABED_Y, 0),
     toonMat(0xe0cc92, { caus: 1 }),
   );
   seabed.frustumCulled = false;

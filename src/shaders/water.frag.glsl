@@ -43,6 +43,14 @@ void main(){
   vec2 pn=(vec2(fbm3(q1),fbm3(q1+31.7))-0.5)*0.55+(vec2(fbm3(q2),fbm3(q2+17.3))-0.5)*0.35;
   N=normalize(N+vec3(pn.x,0.0,pn.y));
   vec3 V=normalize(cameraPosition-vW);
+  if(!gl_FrontFacing){                                                            // seen from below: Snell's window + total internal reflection
+    float cw=dot(-V,N);                                                           // cos of the angle from the surface normal (N points up)
+    float win=smoothstep(0.62,0.7,cw);                                            // refraction cone is ~48.6 deg: cos 0.66
+    vec3 skyU=mix(uFogColor,uZenith,smoothstep(0.66,1.0,cw))*1.1;
+    vec3 dark=DEEP*0.6*(uAmbient+uSunCol*0.15+uMoonCol*0.1)*0.8;
+    gl_FragColor=vec4(mix(dark,skyU,win),1.0);
+    return;
+  }
   vec3 lamp=lampLight(vW,vec3(0.0,0.6,0.0)+N*0.4)*1.8;   // water is dark: boosted; a mostly-up normal keeps the pool smooth over the facets
   float shW=shadowAt(vW,vec3(0.0,1.0,0.0)); vec2 shd=shadowTerms(shW);
   vec3 lit=(uAmbient+uSunCol*tb(dot(N,uSunDir))*shd.x+uMoonCol*tb(dot(N,uMoonDir))*shd.y)*0.8+lamp;

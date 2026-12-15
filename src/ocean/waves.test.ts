@@ -9,6 +9,7 @@ import {
   WAVE_COUNT,
   calmAt,
   calmCount,
+  depthBelow,
   gerstner,
   setCalmSources,
   setWaveHeading,
@@ -127,4 +128,10 @@ test('setWaveHeading rotates the dominant swell onto the heading, keeping relati
     assert.ok(Math.abs(waveHeight(10, 20, 3)) <= WAVE_AMP_SUM);
   }
   setWaveHeading(0.35);
+});
+
+test('depthBelow is positive under the surface, negative above', () => {
+  const h = waveHeight(3, 4, 1.5);
+  assert.ok(Math.abs(depthBelow(3, h - 1, 4, 1.5) - 1) < 1e-9);
+  assert.ok(Math.abs(depthBelow(3, h + 1, 4, 1.5) + 1) < 1e-9);
 });

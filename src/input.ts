@@ -35,7 +35,7 @@ export interface Input {
 import './ui/joystick.css';
 import { DEAD, dead, stickHeading, stickVector, steerToward, throttleToward, type StickVec } from './stick.ts';
 
-const MIN_PITCH = 0.05,
+export const MIN_PITCH = -0.6,
   MAX_PITCH = 1.3;
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 export const DEFAULT_PITCH = 0.3;

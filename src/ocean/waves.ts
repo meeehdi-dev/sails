@@ -193,6 +193,9 @@ export function waveHeight(x: number, z: number, t: number): number {
   return _s.dy;
 }
 
+/** Metres the point is below the wave surface (> 0 = underwater). */
+export const depthBelow = (x: number, y: number, z: number, t: number): number => waveHeight(x, z, t) - y;
+
 /** Same height from local coordinates + the origin phase offsets (what the GPU computes). */
 export function waveHeightLocal(lx: number, lz: number, phase: ArrayLike<number>): number {
   solveRest(lx, lz, 0, _s, waveStrength(), phase);

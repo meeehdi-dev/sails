@@ -5,6 +5,8 @@ type U<T> = { value: T };
 /** Uniforms shared by every material (spread into each material's uniforms; the objects are shared by reference). */
 export interface SharedUniforms {
   uTime: U<number>;
+  /** CPU wave height at the camera (local Y); camera is underwater when below it. */
+  uWaterY: U<number>;
   /** Floating-origin noise offset: origin mod NOISE_PERIOD (exact in float). */
   uNoiseOff: U<Vector2>;
   uWaveStr: U<number>;
@@ -66,6 +68,7 @@ export interface SharedUniforms {
 
 export const G: SharedUniforms = {
   uTime: { value: 0 },
+  uWaterY: { value: 0 },
   uNoiseOff: { value: new Vector2() },
   uWaveStr: { value: 1 },
   uSunDir: { value: new Vector3(0, 1, 0) },

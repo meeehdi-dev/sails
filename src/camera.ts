@@ -1,12 +1,12 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import type { BoatState } from './boat/physics.ts';
 import type { Input } from './input.ts';
-import { DEFAULT_PITCH } from './input.ts';
-import { waveHeight } from './ocean/waves.ts';
+import { DEFAULT_PITCH, MAX_PITCH, MIN_PITCH } from './input.ts';
+import { SEABED_Y } from './ocean/ocean.ts';
 
 export interface ChaseCamera {
   heading: number;
-  /** Positions are LOCAL (world - origin): (ox, oz) is the origin used to convert the boat and sample waves. */
+  /** Positions are LOCAL (world - origin): (ox, oz) is the origin used to convert the boat to local space. */
   update(dt: number, t: number, boat: BoatState, boatY: number, input: Input, ox: number, oz: number): void;
   /** The origin moved by (dx, dz): shift the smoothed state so nothing pops. */
   shift(dx: number, dz: number): void;
@@ -47,7 +47,7 @@ export function createChaseCamera(camera: PerspectiveCamera, yaw: number): Chase
         input.orbitYaw = wrap(input.orbitYaw) * Math.exp(-dt * 0.8); // shortest way back, not unwinding full turns
         input.orbitPitch += (DEFAULT_PITCH - input.orbitPitch) * (1 - Math.exp(-dt * 0.8));
       }
-      input.orbitPitch = clamp(input.orbitPitch, 0.05, 1.3);
+      input.orbitPitch = clamp(input.orbitPitch, MIN_PITCH, MAX_PITCH);
       const a = cam.heading + input.orbitYaw,
         cp = Math.cos(input.orbitPitch),
         d = input.camDist;
@@ -60,10 +60,7 @@ export function createChaseCamera(camera: PerspectiveCamera, yaw: number): Chase
         camera.position.copy(want);
         init = true;
       } else camera.position.lerp(want, 1 - Math.exp(-dt * 6));
-      camera.position.y = Math.max(
-        camera.position.y,
-        waveHeight(camera.position.x + ox, camera.position.z + oz, t) + 0.9,
-      );
+      camera.position.y = Math.max(camera.position.y, SEABED_Y + 1);
       camera.lookAt(target);
       camera.rotateZ(boat.roll * 0.3);
     },

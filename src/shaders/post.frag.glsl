@@ -4,20 +4,56 @@ uniform sampler2D tDiffuse,tRays,tBloom,tDepth;
 uniform vec3 uRayCol,uCamR,uCamU,uCamF,uCamPos,uHi,uSh; uniform vec2 uSatCon;
 uniform vec2 uLight; uniform float uFlare,uRayStr,uHaze,uBloom,uGrade,uVig,uGrain,uDepthOn;
 uniform vec2 uRes; uniform float uTime,uFogDens;
-uniform vec3 uSunDir,uSunCol,uFogColor,uZenith;
+uniform vec3 uSunDir,uSunCol,uFogColor,uZenith,uMoonDir,uMoonCol,uAmbient; uniform float uWaterY;
 varying vec2 vUv;
 const vec3 LW=vec3(0.299,0.587,0.114);
 float linZ(float d){ return 2.0*Z_NEAR*Z_FAR/((Z_FAR+Z_NEAR)-(d*2.0-1.0)*(Z_FAR-Z_NEAR)); }
 float ign(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); } // sin-free hash (Dave Hoskins)
+// underwater light shafts: stripes around the light axis (integer cell counts, so the angle wraps cleanly)
+float shafts(vec3 rd,vec3 L){
+  vec3 t1=normalize(cross(L,vec3(0.0,0.0,1.0))), t2=cross(L,t1), a=rd-L*dot(rd,L);
+  float an=atan(dot(a,t2),dot(a,t1)+1e-6)/6.2831853;
+  float g=an*48.0+uTime*0.6, i0=floor(g), f=fract(g); f=f*f*(3.0-2.0*f);
+  float n=mix(ign(vec2(mod(i0,48.0),3.0)),ign(vec2(mod(i0+1.0,48.0),3.0)),f);
+  g=an*17.0-uTime*0.35; i0=floor(g); f=fract(g); f=f*f*(3.0-2.0*f);
+  float m=mix(ign(vec2(mod(i0,17.0),9.0)),ign(vec2(mod(i0+1.0,17.0),9.0)),f);
+  return smoothstep(0.35,0.85,n*0.65+m*0.35);
+}
 
 void main(){
   float asp=uRes.x/uRes.y;
-  vec3 c=texture2D(tDiffuse,vUv).rgb;
-  c=clamp(c,0.0,1.0);
   vec2 q=vUv*2.0-1.0;
   vec3 ray=uCamR*q.x+uCamU*q.y+uCamF;
   vec3 rd=normalize(ray);
-  if(uDepthOn>0.5 && uHaze>0.0){
+  bool uw=uCamPos.y+ray.y*Z_NEAR<uWaterY;                                // per pixel: a real waterline when the near plane straddles the surface
+  vec2 suv=uw?vUv+vec2(sin(vUv.y*40.0+uTime*1.6),sin(vUv.x*34.0-uTime*1.3))*0.0015:vUv;
+  vec3 c=texture2D(tDiffuse,suv).rgb;
+  c=clamp(c,0.0,1.0);
+  if(uw){
+    float dep=max(uWaterY-uCamPos.y,0.0), d=24.0;                          // low quality (no depth): fixed distance
+    if(uDepthOn>0.5){
+      float d0=texture2D(tDepth,vUv).r;
+      if(d0<0.99999) d=linZ(d0)*length(ray);
+      else d=rd.y>0.01?dep/rd.y:Z_FAR;                                     // sky = the surface seen from below (no ocean in the under pass)
+      d=min(d,Z_FAR);
+    }
+    vec3 light=uAmbient+uSunCol*0.35+uMoonCol*0.2;
+    vec3 waterCol=vec3(0.04,0.26,0.4)*light*exp(-dep*0.03)*1.4;
+    c=mix(c*vec3(0.55,0.85,0.95),waterCol,1.0-exp(-d*0.08));
+    // shafts toward the sun (or the moon, dimmer), strongest at mid distance, fading with depth
+    bool sunUp=uSunDir.y>-0.02;
+    vec3 L=sunUp?uSunDir:uMoonDir;
+    float lk=sunUp?smoothstep(-0.02,0.15,uSunDir.y)*max(uSunCol.r,max(uSunCol.g,uSunCol.b)):0.25*smoothstep(-0.02,0.15,uMoonDir.y)*max(uMoonCol.r,max(uMoonCol.g,uMoonCol.b))*2.0;
+    if(L.y>0.0&&lk>0.01){
+      vec3 Lr=normalize(vec3(L.x*0.75,L.y,L.z*0.75));                      // refracted: bent toward the vertical
+      float al=max(dot(rd,Lr),0.0);
+      float k=(al*(0.15+shafts(rd,Lr))*0.8+pow(al,16.0)*0.6)*smoothstep(0.0,0.3,rd.y+0.25);
+      float dist=(1.0-exp(-d*0.06))*exp(-d*0.012);
+      vec3 lc=sunUp?uSunCol/max(max(uSunCol.r,max(uSunCol.g,uSunCol.b)),1e-3):vec3(0.6,0.75,1.0);
+      c+=mix(lc,vec3(0.4,0.9,0.9),0.4)*k*dist*lk*exp(-dep*0.05)*1.1;
+    }
+  }
+  if(!uw && uDepthOn>0.5 && uHaze>0.0){
     float d0=texture2D(tDepth,vUv).r, sd=-1.0;                           // metres along the view ray; -1 = sky
     if(d0<0.99999) sd=linZ(d0)*length(ray);
     else if(rd.y<-0.01&&uCamPos.y>0.0) sd=min(uCamPos.y/-rd.y,Z_FAR);   // open sea

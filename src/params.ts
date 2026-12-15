@@ -33,6 +33,8 @@ export interface Params {
   pitch: number | null;
   /** Camera orbit yaw (screenshots; also freezes the orbit decay). */
   camyaw: number | null;
+  /** Camera orbit pitch in rad (screenshots; negative looks up from below). */
+  campitch: number | null;
   /** Camera orbit distance (screenshots). */
   dist: number | null;
   /** Dev override of the saved quality setting. */
@@ -105,6 +107,7 @@ export function parseParams(search: string): Params {
     yaw: num('yaw'),
     pitch: num('pitch'),
     camyaw: num('camyaw'),
+    campitch: num('campitch'),
     dist: num('dist'),
     seed: q.get('seed')?.trim() ? parseSeed(q.get('seed')!) : null,
     boat: isBoatId(q.get('boat')) ? q.get('boat') : null,

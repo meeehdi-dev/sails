@@ -208,9 +208,10 @@ export function createRenderer(container: HTMLElement): Renderer {
       warm = smooth(e, -0.06, 0.04) * (1 - smooth(e, 0.12, 0.4)), // golden hour / sunrise bell
       night = 1 - smooth(e, -0.16, 0.06);
     u['uDepthOn']!.value = hi ? 1 : 0;
-    u['uHaze']!.value = hi ? f.haze : 0;
+    const air = camera.position.y >= G.uWaterY.value; // haze / flare / godrays assume air
+    u['uHaze']!.value = hi && air ? f.haze : 0;
     u['uBloom']!.value = hi ? f.bloom : 0;
-    u['uFlare']!.value = hi ? flareK * f.flare : 0; // needs the depth for occlusion
+    u['uFlare']!.value = hi && air ? flareK * f.flare : 0; // needs the depth for occlusion
     u['uGrade']!.value = f.grade;
     u['uVig']!.value = f.vignette;
     u['uGrain']!.value = f.grain;
@@ -262,6 +263,10 @@ export function createRenderer(container: HTMLElement): Renderer {
       uSunCol: G.uSunCol,
       uFogColor: G.uFogColor,
       uZenith: G.uZenith,
+      uMoonDir: G.uMoonDir,
+      uMoonCol: G.uMoonCol,
+      uAmbient: G.uAmbient,
+      uWaterY: G.uWaterY,
     },
     defines: { Z_NEAR: NEAR.toFixed(2), Z_FAR: FAR.toFixed(1) },
     depthTest: false,
@@ -474,7 +479,7 @@ export function createRenderer(container: HTMLElement): Renderer {
         ocean.visible = true;
       }
       const lit = quality !== 'low' && !api.cabin ? prepareGod() : (flareK = 0); // also feeds the flare
-      const rays = api.godrays > 0 ? lit * api.godrays : 0;
+      const rays = api.godrays > 0 && camera.position.y >= G.uWaterY.value ? lit * api.godrays : 0;
       post.uniforms['uRayStr']!.value = rays;
       if (rays > 0) pass(god, raysRT);
       G.uSSR.value = quality !== 'low' && !api.cabin ? api.fx.reflect : 0;

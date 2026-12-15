@@ -26,6 +26,7 @@ import {
   calmAt,
   calmCount,
   setCalmSources,
+  depthBelow,
   waveHeight,
   wavePhase,
 } from './ocean/waves.ts';
@@ -186,6 +187,7 @@ let dropLvl = 0;
 const input = createInput(r.gl.domElement, params.pitch ?? DEFAULT_PITCH);
 if (params.debug && new URLSearchParams(location.search).get('lamp') === '0') input.lampOn = false; // ?debug&lamp=0: start with the lamp off (screenshots)
 if (params.dist !== null) input.camDist = params.dist; // ?dist=<m>: orbit distance
+input.orbitPitch = params.campitch ?? input.orbitPitch;
 input.orbitYaw = params.camyaw ?? 0; // ?camyaw=<rad>: fixed orbit for screenshots
 const cam = createChaseCamera(r.camera, start.yaw);
 // The hour and moon come from the shared world clock; ?hour / ?moon set a fixed debug offset (S22 adds the server offset).
@@ -1191,7 +1193,7 @@ function frame(now: number): void {
   );
 
   // camera
-  if (params.camyaw !== null) input.idle = 0;
+  if (params.camyaw !== null || params.campitch !== null) input.idle = 0;
   cam.update(dt, T, boat, model.group.position.y, input, ox, oz);
   cairnNear = nearestCity(boat.x, boat.z, nearCairn, CAIRN_RANGE);
   if (cairnNear) {
@@ -1234,6 +1236,11 @@ function frame(now: number): void {
   }
   cabin.blendCamera(r.camera, model.group, boat.roll);
   r.cabin = cabin.k > 0;
+  // final camera position (after cairns/cabin moved it)
+  const camPos = r.camera.position;
+  const camDepth = depthBelow(camPos.x + ox, camPos.y, camPos.z + oz, T);
+  G.uWaterY.value = camPos.y + camDepth;
+  const under = camDepth > 0;
   prompt.update();
   if (live) wildlife?.update(dt, T, boat, clock.hour, origin, params.quality ?? settings.quality);
   if (live) {
@@ -1259,6 +1266,7 @@ function frame(now: number): void {
   a.fx = -Math.sin(boat.yaw);
   a.fz = -Math.cos(boat.yaw);
   audio.update(a, dt);
+  audio.setUnderwater(under);
   ambience.update(dt, boat, sky.env.lampFade, ox, oz, dropLvl);
   cityAudio.update(dt, boat.x, boat.z, ox, oz, sky.env.lampFade, festive.near, festive.bursts, world.worldSec);
   const cp = r.camera.position;
