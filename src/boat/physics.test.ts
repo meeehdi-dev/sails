@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waveHeight } from '../ocean/waves.ts';
-import { windAt, windWeather, type Wind } from '../world/wind.ts';
-import { HULL_R, MAX_SPEED, REVERSE, createBoat, stepBoat } from './physics.ts';
+import { alongWind, windAt, windWeather, type Wind } from '../world/wind.ts';
+import { HULL_R, MAX_SPEED, REVERSE, createBoat, sailDrive, settleSails, stepBoat, trimTarget } from './physics.ts';
 
 const DT = 1 / 60;
 const run = (
@@ -77,25 +77,86 @@ test('island: a boat driven straight at it never ends up inside, and slides alon
   assert.ok(side.speed > 1, `kept some speed, ${side.speed}`);
 });
 
-test('wind: following it is faster than sailing against it; upwind is never below cruise', () => {
-  // wind blows toward angle ~0.6 (x/z); forward is (-sin yaw, -cos yaw)
-  const sail = (yaw: number) => {
-    const b = createBoat(0, 0, yaw);
-    b.throttle = 1;
-    b.speed = 7.5;
-    for (let i = 0; i < 60 * 120; i++) stepBoat(b, { throttle: 0, steer: 0 }, DT, () => 0);
-    windAt(b.worldSec, w);
-    return b.speed;
-  };
-  const w: Wind = { x: 0, z: 0, strength: 0 };
-  const down = sail(Math.PI / 2 - 0.6 + Math.PI), // heading = wind direction at t~0
-    up = sail(Math.PI / 2 - 0.6);
-  assert.ok(down > up + 0.3, `down ${down} up ${up}`);
-  assert.ok(up > 7.4, `upwind ${up}`);
-  assert.ok(down <= MAX_SPEED + 1e-6);
-  // dead downwind (yaw aimed along the wind at t~0, wind slowly drifting) adds ~strength * cruise
-  assert.ok(w.strength > 0.2, `strength ${w.strength}`);
-  assert.ok(Math.abs(down / up - (1 + w.strength)) < 0.1, `down ${down} up ${up} strength ${w.strength}`);
+const w: Wind = { x: 0, z: 0, strength: 0 };
+/** Settle at full throttle with the given yaw (and rig type); returns speed plus the wind/drive at the end. */
+const settle = (yaw: number, sails: boolean) => {
+  const b = createBoat(0, 0, yaw);
+  b.sails = sails;
+  b.throttle = 1;
+  b.hoist = 1;
+  b.speed = 7.5;
+  for (let i = 0; i < 60 * 120; i++) stepBoat(b, { throttle: 0, steer: 0 }, DT, () => 0);
+  windAt(b.worldSec, w);
+  return { speed: b.speed, strength: w.strength, along: alongWind(b.yaw, w) };
+};
+// wind blows toward angle ~0.6 (x/z); forward is (-sin yaw, -cos yaw)
+const DOWN = Math.PI / 2 - 0.6 + Math.PI,
+  UP = Math.PI / 2 - 0.6,
+  BEAM = Math.PI / 2 - 0.6 + Math.PI / 2;
+
+test('sailDrive shape: broad reach peaks, never above 1, irons is mildly negative', () => {
+  let best = -Infinity,
+    bestAlong = 0;
+  for (let a = -1; a <= 1.0001; a += 0.01) {
+    const d = sailDrive(a);
+    assert.ok(d <= 1 + 1e-9, `drive ${d} at ${a}`);
+    if (d > best) {
+      best = d;
+      bestAlong = a;
+    }
+  }
+  assert.ok(Math.abs(bestAlong - 0.4) < 0.05, `peak at ${bestAlong}`);
+  assert.ok(sailDrive(-1) > -0.35 && sailDrive(-1) < 0);
+  assert.ok(Math.abs(sailDrive(0)) > 0.8 && sailDrive(0) > sailDrive(1));
+});
+
+test('wind (sails): in irons is slower than cruise but at least 0.7x; beam beats upwind and dead downwind', () => {
+  const up = settle(UP, true),
+    down = settle(DOWN, true),
+    beam = settle(BEAM, true);
+  assert.ok(up.speed < 7.5 && up.speed >= 0.7 * 7.5, `upwind ${up.speed}`);
+  assert.ok(beam.speed > up.speed && beam.speed > down.speed, `beam ${beam.speed} up ${up.speed} down ${down.speed}`);
+  assert.ok(down.speed <= MAX_SPEED + 1e-6 && beam.speed <= MAX_SPEED + 1e-6);
+  assert.ok(down.strength > 0.2, `strength ${down.strength}`);
+  const pred = (r: { strength: number; along: number }) => 1 + r.strength * sailDrive(r.along);
+  assert.ok(Math.abs(down.speed / up.speed - pred(down) / pred(up)) < 0.1, `down ${down.speed} up ${up.speed}`);
+});
+
+test('sails=false (motor boats) keep the old rule: cruise upwind, +strength downwind', () => {
+  const up = settle(UP, false),
+    down = settle(DOWN, false);
+  assert.ok(up.speed > 7.4, `upwind ${up.speed}`);
+  assert.ok(down.speed > up.speed + 0.3 && down.speed <= MAX_SPEED + 1e-6);
+  assert.ok(Math.abs(down.speed / up.speed - (1 + down.strength)) < 0.1);
+  windWeather.cap = 0;
+  try {
+    const speeds = [0, 1, 2, 3, 4].map((y) => settle(y, false).speed);
+    for (const v of speeds) assert.ok(Math.abs(v - 7.5) < 0.05, `calm speed ${v}`);
+  } finally {
+    windWeather.cap = 1;
+  }
+});
+
+test('hoist: 0 at throttle 0 and in reverse, 1 at full throttle', () => {
+  const h = (throttle: number) =>
+    run(60 * 30, { throttle: 0, steer: 0 }, (s) => {
+      s.throttle = throttle;
+      s.hoist = 0.5;
+    }).hoist;
+  assert.ok(h(0) < 0.01, `idle ${h(0)}`);
+  assert.ok(h(REVERSE) < 0.01, `reverse ${h(REVERSE)}`);
+  assert.ok(h(1) > 0.99, `full ${h(1)}`);
+});
+
+test('trimTarget: leeward side, grows close-hauled < beam < run, keeps side near a dead run', () => {
+  const ang = (a: number, sgn: number, cur?: number) => trimTarget(sgn * Math.sin(a), Math.cos(a), cur);
+  const close = ang(0.3, 1),
+    beam = ang(Math.PI / 2, 1),
+    runA = ang(Math.PI * 0.95, 1);
+  assert.ok(close > 0 && close < beam && beam < runA, `${close} ${beam} ${runA}`);
+  assert.ok(Math.abs(close - 0.2) < 0.1 && Math.abs(beam - 0.8) < 0.1 && Math.abs(runA - 1.4) < 0.15);
+  assert.equal(ang(1.2, -1), -ang(1.2, 1));
+  assert.ok(trimTarget(0.01, -1, -0.5) < 0 && trimTarget(-0.01, -1, 0.5) > 0, 'hysteresis');
 });
 
 test('wind follows worldSec, not the local sim time', () => {
@@ -137,4 +198,24 @@ test('island impact speed: head-on ≈ speed, grazing is much less, no contact i
   const graze = run(10 + HULL_R - 0.01, 0, 0.17); // in contact, heading -z angled slightly inward
   assert.ok(graze > 0 && graze < head * 0.2, `graze ${graze}`);
   assert.equal(run(0, 100, 0), 0);
+});
+
+test('settleSails matches what stepBoat converges to', () => {
+  windWeather.cap = 1;
+  for (const [yaw, throttle, ws] of [
+    [0.4, 1, 5000],
+    [-2.3, 0.5, 123],
+    [1.1, 0, 777],
+  ] as const) {
+    const a = createBoat(0, 0, yaw),
+      b = createBoat(0, 0, yaw);
+    for (const s of [a, b]) {
+      s.throttle = throttle;
+      s.worldSec = ws;
+    }
+    settleSails(a);
+    for (let i = 0; i < 60 * 30; i++) stepBoat(b, { throttle: 0, steer: 0 }, DT, () => 0);
+    assert.ok(Math.abs(a.sailPhi - b.sailPhi) < 0.1, `phi ${a.sailPhi} vs ${b.sailPhi}`);
+    assert.ok(Math.abs(a.hoist - b.hoist) < 0.01, `hoist ${a.hoist} vs ${b.hoist}`);
+  }
 });

@@ -18,6 +18,10 @@ export interface BoatState {
   rollV: number;
   sailPhi: number;
   belly: number;
+  /** Sail hoist 0..1 (eased toward the throttle; 0 when stopped or reversing). */
+  hoist: number;
+  /** True for sail boats: wind trims speed by point of sail. False (motor boats) keeps the old downwind bonus. */
+  sails: boolean;
   /** Simulation time, advanced by stepBoat. */
   t: number;
   /** World-clock seconds (shared by all players): the caller sets it each frame, stepBoat advances it. Drives the wind. */
@@ -37,12 +41,39 @@ export interface Circle {
 }
 export type HeightFn = (x: number, z: number, t: number) => number;
 
-/** Full-throttle speed with no tailwind. Wind never slows or pushes the boat; following it only adds speed. */
+/** Full-throttle speed with no tailwind. Sail boats trade speed by point of sail (never above 1 + strength); motor boats only gain from a tailwind. */
 const CRUISE = 7.5;
 /** Downwind top speed (2x cruise at full wind strength); also normalises audio/spray/wake. */
 export const MAX_SPEED = 2 * CRUISE;
 /** Lowest throttle setting: holding S past 0 backs the boat slowly (REVERSE * CRUISE = -1.5 m/s). */
 export const REVERSE = -0.2;
+// sailDrive keypoints: [along, drive]. Irons < 0, close-hauled 0, beam 0.9, broad reach peak 1, dead run 0.7.
+const DRIVE_A = [-1, -0.7, 0, 0.4, 1];
+const DRIVE_V = [-0.25, 0, 0.9, 1, 0.7];
+/** Sail drive (<= 1) by how much the boat runs with the wind: along = 1 downwind, -1 upwind. */
+export function sailDrive(along: number): number {
+  const a = clamp(along, -1, 1);
+  let i = 0;
+  while (i < DRIVE_A.length - 2 && a > DRIVE_A[i + 1]!) i++;
+  const u = smooth(DRIVE_A[i]!, DRIVE_A[i + 1]!, a);
+  return DRIVE_V[i]! + (DRIVE_V[i + 1]! - DRIVE_V[i]!) * u;
+}
+
+/**
+ * Boom angle (rad, + = toward local +X) for wind blowing toward (lx, lz) in boat space (unit, calm factor not applied):
+ * leeward side, ~0.2 close-hauled, ~0.8 beam, ~1.4 dead run. Near a dead run the side of `cur` (current angle) is kept so it doesn't flicker.
+ */
+export function trimTarget(lx: number, lz: number, cur = 0): number {
+  const a = Math.acos(clamp(lz, -1, 1)); // wind's angle off the bow
+  const mag =
+    a < Math.PI / 4
+      ? 0.2
+      : a < Math.PI / 2
+        ? 0.2 + ((a - Math.PI / 4) / (Math.PI / 4)) * 0.6
+        : 0.8 + ((a - Math.PI / 2) / (Math.PI / 2)) * 0.6;
+  const side = Math.abs(lx) < 0.15 && cur !== 0 ? Math.sign(cur) : lx < 0 ? -1 : 1;
+  return side * mag;
+}
 const wind: Wind = { x: 0, z: 0, strength: 0 };
 /** Hull radius used against island circles. */
 export const HULL_R = 1.2;
@@ -67,12 +98,23 @@ export function createBoat(x = 0, z = 0, yaw = 0): BoatState {
     rollV: 0,
     sailPhi: 0.5,
     belly: 0,
+    hoist: smooth(0, 0.35, 0.15),
+    sails: true,
     t: 0,
     worldSec: 0,
   };
 }
 
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
+
+/** Snaps the sail state to what stepBoat converges to at the current throttle, yaw and `worldSec` (debug starts). */
+export function settleSails(s: BoatState): void {
+  windAt(s.worldSec, wind);
+  const sy = Math.sin(s.yaw),
+    cy = Math.cos(s.yaw);
+  s.sailPhi = trimTarget(wind.x * cy - wind.z * sy, wind.x * sy + wind.z * cy) * smooth(0, 0.3, wind.strength);
+  s.hoist = s.throttle > 0 ? smooth(0, 0.35, s.throttle) : 0;
+}
 
 export function stepBoat(
   s: BoatState,
@@ -94,7 +136,9 @@ export function stepBoat(
   const lx = wx * cy - wz * sy; // wind in boat space (unscaled; k applied at use sites)
   const lz = wx * sy + wz * cy;
   const along = alongWind(s.yaw, wind);
-  const target = s.throttle > 0 ? s.throttle * CRUISE * (1 + Math.max(0, along) * wind.strength) : s.throttle * CRUISE;
+  s.hoist += ((s.throttle > 0 ? smooth(0, 0.35, s.throttle) : 0) - s.hoist) * (1 - Math.exp(-dt * 1.2));
+  const gain = s.sails ? wind.strength * k * sailDrive(along) * s.hoist : Math.max(0, along) * wind.strength;
+  const target = s.throttle > 0 ? Math.min(MAX_SPEED, s.throttle * CRUISE * (1 + gain)) : s.throttle * CRUISE;
   s.speed += (target - s.speed) * (1 - Math.exp(-dt * 0.5));
   s.yawRate +=
     (s.steer * 0.7 * (0.3 + 0.7 * Math.min(Math.abs(s.speed) / 3, 1)) - s.yawRate) * (1 - Math.exp(-dt * 1.5));
@@ -104,10 +148,12 @@ export function stepBoat(
   let impact = 0;
   if (islands) for (let i = 0; i < islands.length; i++) impact = Math.max(impact, collide(s, islands[i]!, dt));
 
-  // Sail trims to the wind and billows with lateral wind.
-  s.sailPhi += (clamp(Math.atan2(lx, lz) * 0.6, -1.1, 1.1) * k - s.sailPhi) * (1 - Math.exp(-dt * 1.2));
+  // Boom swings to leeward and billows with lateral wind.
+  s.sailPhi += (trimTarget(lx, lz, s.sailPhi) * k - s.sailPhi) * (1 - Math.exp(-dt * 1.2));
   const lateral =
-    clamp((lx * Math.cos(s.sailPhi) - lz * Math.sin(s.sailPhi)) * k, -1, 1) * (0.5 + 0.5 * Math.max(0, s.throttle));
+    clamp((lx * Math.cos(s.sailPhi) - lz * Math.sin(s.sailPhi)) * k, -1, 1) *
+    (0.5 + 0.5 * Math.max(0, s.throttle)) *
+    s.hoist;
   s.belly += (lateral - s.belly) * (1 - Math.exp(-dt * 2));
 
   // Wave sampling at four hull points -> heave / pitch / roll targets, then springs.
