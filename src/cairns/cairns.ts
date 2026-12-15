@@ -1,6 +1,6 @@
 // Cairns: one stone pile beside each city's dock. Stones are instanced low-poly cel meshes (+ inverted-hull outline), laid out by
 // stack.ts from (cairn id, index) alone, so any number of stones cost the same few draw calls. Far away the pile is one lathe
-// silhouette. You add a stone from the dock prompt (never two in a row); press C or tap the pile to focus it: the camera climbs from
+// silhouette. You add a stone from the dock prompt (never two in a row); while docked (moored), press C or tap the pile to focus it: the camera climbs from
 // the bottom stone to the top, and hovering or tapping a stone names who placed it and when.
 import {
   BufferGeometry,
@@ -24,7 +24,6 @@ import {
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AudioEngine } from '../audio/engine.ts';
 import { SHADOW_LAYER, addOutlined, flat, outlineMat, toonMat } from '../render/toon.ts';
-import { dockTip, DOCK_RANGE, DOCK_SPEED } from '../world/dock.ts';
 import { el } from '../ui/shell.ts';
 import { hash3 } from '../world/rng.ts';
 import type { NearestCity } from '../world/query.ts';
@@ -86,6 +85,8 @@ export interface CairnDeps {
   demo: number | null;
   /** ?debug&cairnfocus=<0..1>: focus starts at once and the climb is held at that fraction. */
   focusDemo: number | null;
+  /** The boat is moored at this city's dock. */
+  docked(): boolean;
 }
 export interface Cairns {
   /** The camera is (or is blending back from) the focus view: steering and other keys stand down. */
@@ -444,6 +445,7 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
   const sweep = (): number => (deps.focusDemo !== null ? deps.focusDemo : Math.min(1, t / sweepS));
   function enter(): void {
     if (focus || !site || !root.visible || !near) return;
+    if (!deps.docked() && deps.focusDemo === null) return;
     focus = true;
     deps.releaseKeys();
     t = 0;
@@ -642,15 +644,8 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
         if (drop > DROP_S + 0.2) drop = -1;
       }
 
-      // dock prompt: on the dock, nearly stopped. E looks at the cairn; in focus E adds a stone (when the last one isn't yours)
-      const tip = vis && city ? dockTip(city.id, deps.getSeed(), deps.force) : null,
-        can =
-          playing &&
-          tip !== null &&
-          stones.length > 0 &&
-          Math.hypot(boat.x - tip.x, boat.z - tip.z) <= DOCK_RANGE &&
-          Math.abs(boat.speed) <= DOCK_SPEED &&
-          deps.slotFree();
+      // dock prompt: moored at the dock. E looks at the cairn; in focus E adds a stone (when the last one isn't yours)
+      const can = playing && vis && stones.length > 0 && deps.docked() && deps.slotFree();
       if (can) {
         deps.showPrompt(
           CAIRN_PROMPT,
@@ -667,6 +662,7 @@ export function createCairns(scene: Scene, deps: CairnDeps): Cairns {
       }
 
       if (!playing && focus) exit();
+      if (focus && !deps.docked() && deps.focusDemo === null) exit();
       if (focus) {
         t += dt;
         angle += dt * 0.16;

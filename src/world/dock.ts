@@ -4,11 +4,6 @@ import { islandById } from './charting.ts';
 import type { Point } from './state.ts';
 import type { ThemeId } from './themes.ts';
 
-/** Within this distance (m) of the dock tip the dock prompt can show. */
-export const DOCK_RANGE = 18;
-/** Slowest-enough speed (m/s) to tie up. */
-export const DOCK_SPEED = 2.5;
-
 /** Height (m, above calm water) of the dock's deck: the GLB's deck top (~1.88 m) sunk by islands.ts DOCK_Y (-1.53). */
 export const DOCK_DECK_Y = 0.35;
 

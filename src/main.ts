@@ -93,7 +93,7 @@ import { createCairns, CAIRN_PROMPT, CAIRN_RANGE } from './cairns/cairns.ts';
 import { createStampbook } from './ui/stampbook.ts';
 import { createPoems } from './poems/poems.ts';
 import { createFinaleLantern } from './poems/finale.ts';
-import { dockOf, dockTip, DOCK_RANGE, DOCK_SPEED } from './world/dock.ts';
+import { dockOf } from './world/dock.ts';
 import { collectStamps } from './stamps/stamps.ts';
 import { demoStamps } from './stamps/demo.ts';
 import { cityById, type AtlasCity } from './world/atlas.ts';
@@ -583,7 +583,7 @@ map.setPoems(poems);
 const finaleLantern = createFinaleLantern(r.scene, poems);
 let finaleDemo = params.debug && params.poems !== null && params.stampbook === null;
 let cityEv: { kind: string; id: string } | null = null; // this frame's discovery event, for poem carry steps
-// Cairns: a stone pile beside each city dock; the dock prompt adds a stone, C (or a tap) focuses the pile.
+// Cairns: a stone pile beside each city dock; the dock prompt adds a stone, C (or a tap) focuses the pile, only while docked (moored).
 const nearCairn = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 const cairns = createCairns(r.scene, {
   canvas: r.gl.domElement,
@@ -604,6 +604,7 @@ const cairns = createCairns(r.scene, {
   notice: (text) => shell.announce(null, text),
   demo: params.cairn,
   focusDemo: params.cairnFocus,
+  docked: () => moor.held,
 });
 // Cairns online: dev seeds, no-save sessions, demo piles, forced themes and debug teleports stay local.
 const cairnsOn = (): boolean =>
@@ -1208,16 +1209,8 @@ function frame(now: number): void {
       : 0;
   if (berth) prompt.show(DOCK_PROMPT, 'Dock');
   else prompt.hide(DOCK_PROMPT);
-  // the poem button: on the dock, nearly stopped, wherever the cairn prompt is (found or not)
-  const dockTipAt = playing && cairnNear && !cairns.focused ? dockTip(nearCairn.id, seed, params.city) : null;
-  prompt.alt(
-    dockTipAt &&
-      Math.hypot(boat.x - dockTipAt.x, boat.z - dockTipAt.z) <= DOCK_RANGE &&
-      Math.abs(boat.speed) <= DOCK_SPEED &&
-      poems.has(nearCairn.id)
-      ? 'Hear the poem'
-      : null,
-  );
+  // the poem button: while moored, wherever the cairn prompt is (found or not)
+  prompt.alt(playing && cairnNear && !cairns.focused && moor.held && poems.has(nearCairn.id) ? 'Hear the poem' : null);
   cairns.update(dt, boat, ox, oz, playing, cairnNear ? nearCairn : null, r.camera);
   cairns.apply(r.camera);
   refreshCairn();
