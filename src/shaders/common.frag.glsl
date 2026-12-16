@@ -1,5 +1,5 @@
 // Fragment-stage helpers: toon bands, lamp pool, fog.
-uniform vec3 uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbient,uZenith,uFogColor,uLampPos,uLampCol; uniform float uTime,uFogDens,uRain,uWet,uSparkle;
+uniform vec3 uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbient,uZenith,uFogColor,uLampPos,uLampCol; uniform float uTime,uFogDens,uRain,uWet,uSparkle,uWaterY;
 float tb(float x){ return 0.55*step(0.02,x)+0.45*step(0.5,x); }
 // Lamp pool: smooth window to 0 at LAMP_R, soft core (no hotspot under the bulb), soft-wrapped N.L. lampWin is also used by the water's scatter band.
 const float LAMP_R=38.0;
@@ -36,7 +36,8 @@ vec3 lampLight(vec3 wp, vec3 n){
   if(c.r+c.g+c.b<0.002) return c;
   return c*lampShadow(wp,n);
 }
-vec3 applyFog(vec3 c, vec3 wp, float mul){ float d=length(cameraPosition-wp)*uFogDens*mul; return mix(c,uFogColor,1.0-exp(-d*d)); }
+// Under water the post pass absorbs instead, so the air fog fades out with camera depth.
+vec3 applyFog(vec3 c, vec3 wp, float mul){ float d=length(cameraPosition-wp)*uFogDens*mul*(1.0-smoothstep(0.0,0.5,uWaterY-cameraPosition.y)); return mix(c,uFogColor,1.0-exp(-d*d)); }
 // Directional shadow map (see render/renderer.ts). shadowAt: 1 = lit .. 1-uShadowStrength = shadowed; 1 outside the map / when off.
 uniform sampler2D uShadowMap; uniform mat4 uShadowMatrix; uniform vec3 uShadowDir,uShadowTexel; uniform float uShadowOn,uShadowStrength,uShadowMoon;
 float shadowAt(vec3 wp, vec3 n){

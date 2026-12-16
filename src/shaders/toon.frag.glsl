@@ -13,7 +13,8 @@ void main(){
   vec3 lit=uAmbient+uSunCol*tb(dot(n,uSunDir))*sh.x+uMoonCol*tb(dot(n,uMoonDir))*sh.y+lampLight(vW,n);
   if(uCaus>0.5 && uCausOn>0.5 && vW.y<-0.1){
     // fade in below the waterline and out with depth, so the shelf stays readable instead of a white web
-    float k=smoothstep(0.1,0.6,-vW.y)*(1.0-smoothstep(1.5,7.0,-vW.y))*caus(vW.xz+uNoiseOff);
+    float uw=smoothstep(0.0,0.5,uWaterY-cameraPosition.y);   // camera under water: reach the seabed, a bit stronger
+    float k=smoothstep(0.1,0.6,-vW.y)*(1.0-smoothstep(1.5,mix(7.0,12.0,uw),-vW.y))*caus(vW.xz+uNoiseOff)*(1.0+0.5*uw);
     lit+=(uSunCol*smoothstep(0.0,0.25,uSunDir.y)*sh.x+uMoonCol*0.35*smoothstep(0.0,0.25,uMoonDir.y)*sh.y)*k*0.35;
   }
   vec3 base=uColor;

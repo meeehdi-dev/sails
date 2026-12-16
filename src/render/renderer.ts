@@ -23,7 +23,7 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import { MASK_LAYER } from '../boat/model.ts';
-import { BLOOM_F, GOD_F, POST_F, POST_V } from '../shaders/index.ts';
+import { BLOOM_F, GOD_F, POST_F, POST_V, UWRAYS_F } from '../shaders/index.ts';
 import type { Quality } from '../settings.ts';
 import { G } from '../uniforms.ts';
 import { smoothstep as smooth } from '../sky/time.ts';
@@ -86,6 +86,8 @@ export interface Renderer {
   cabin: boolean;
   /** Three passes: shadow depth (casters only) -> shadowRT, then the scene without ocean -> underRT, full scene -> MSAA rt, then blit to screen. */
   render(ocean: Mesh): void;
+  /** Surface height change per metre along world x / z at the camera (set before render; the post pass bends the waterline with it). */
+  waterGrad: Vector2;
   /** Cap on devicePixelRatio (re-runs resize). */
   setDprCap(cap: number): void;
   /** high: full-res under pass; medium: half-res; low: no under pass (the water is opaque, see Ocean.setQuality). */
@@ -208,6 +210,7 @@ export function createRenderer(container: HTMLElement): Renderer {
       warm = smooth(e, -0.06, 0.04) * (1 - smooth(e, 0.12, 0.4)), // golden hour / sunrise bell
       night = 1 - smooth(e, -0.16, 0.06);
     u['uDepthOn']!.value = hi ? 1 : 0;
+    u['uSnow']!.value = quality === 'high' && hi ? 1 : 0;
     const air = camera.position.y >= G.uWaterY.value; // haze / flare / godrays assume air
     u['uHaze']!.value = hi && air ? f.haze : 0;
     u['uBloom']!.value = hi ? f.bloom : 0;
@@ -233,6 +236,7 @@ export function createRenderer(container: HTMLElement): Renderer {
     (u['uCamF']!.value as Vector3).set(-m[8]!, -m[9]!, -m[10]!);
   }
 
+  const waterGrad = new Vector2();
   const post = new ShaderMaterial({
     uniforms: {
       tDiffuse: { value: rt.texture },
@@ -267,12 +271,33 @@ export function createRenderer(container: HTMLElement): Renderer {
       uMoonCol: G.uMoonCol,
       uAmbient: G.uAmbient,
       uWaterY: G.uWaterY,
+      uWaterGrad: { value: waterGrad },
+      uSnow: { value: 0 },
+      uUwRays: { value: 0 },
     },
     defines: { Z_NEAR: NEAR.toFixed(2), Z_FAR: FAR.toFixed(1) },
     depthTest: false,
     depthWrite: false,
     vertexShader: POST_V,
     fragmentShader: POST_F,
+  });
+  // Underwater shafts: owns raysRT while the camera is under water (the god pass owns it in air). Shares the camera basis with post.
+  const uwRays = new ShaderMaterial({
+    uniforms: {
+      ...G,
+      tDepth: { value: underRT.depthTexture },
+      uDepthOn: post.uniforms['uDepthOn']!,
+      uSteps: { value: 12 },
+      uCamR: post.uniforms['uCamR']!,
+      uCamU: post.uniforms['uCamU']!,
+      uCamF: post.uniforms['uCamF']!,
+      uCamPos: post.uniforms['uCamPos']!,
+    },
+    defines: { Z_NEAR: NEAR.toFixed(2), Z_FAR: FAR.toFixed(1) },
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: POST_V,
+    fragmentShader: UWRAYS_F,
   });
   const postScene = new Scene();
   const postCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -435,6 +460,7 @@ export function createRenderer(container: HTMLElement): Renderer {
     fx: defaultFx(),
     cabinCam,
     cabin: false,
+    waterGrad,
     setShadowFocus(x, z, ox, oz) {
       fx = x;
       fz = z;
@@ -482,6 +508,14 @@ export function createRenderer(container: HTMLElement): Renderer {
       const rays = api.godrays > 0 && camera.position.y >= G.uWaterY.value ? lit * api.godrays : 0;
       post.uniforms['uRayStr']!.value = rays;
       if (rays > 0) pass(god, raysRT);
+      const uw = camera.position.y < G.uWaterY.value && !api.cabin && api.godrays > 0;
+      post.uniforms['uUwRays']!.value = uw ? api.godrays : 0;
+      if (uw) {
+        camera.updateMatrixWorld();
+        prepareFx(); // camera basis + depth flag for the march
+        uwRays.uniforms['uSteps']!.value = quality === 'high' ? 12 : 8;
+        pass(uwRays, raysRT);
+      }
       G.uSSR.value = quality !== 'low' && !api.cabin ? api.fx.reflect : 0;
       camera.layers.enable(MASK_LAYER);
       gl.setRenderTarget(rt);
@@ -514,6 +548,7 @@ export function createRenderer(container: HTMLElement): Renderer {
       bloomH.dispose();
       bloomV.dispose();
       god.dispose();
+      uwRays.dispose();
       shadowRT?.dispose();
       shadowRT?.depthTexture?.dispose();
       depthMat.dispose();

@@ -230,6 +230,30 @@ export interface RemoteBoat {
   dispose(): void;
 }
 
+/** instantiate() shares toon materials by colour (and gives none caustics): swap in copies with caustics on, so the hull below the waterline gets them. */
+const causMats = new WeakMap<ShaderMaterial, ShaderMaterial>();
+function withCaustics(inst: Instance): Instance {
+  inst.root.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const m = o.material as ShaderMaterial;
+    if (m.side === BackSide) return; // outline
+    let c = causMats.get(m);
+    if (!c) {
+      c = new ShaderMaterial({
+        defines: m.defines,
+        vertexColors: m.vertexColors,
+        uniforms: { ...m.uniforms, uCaus: { value: 1 } },
+        vertexShader: m.vertexShader,
+        fragmentShader: m.fragmentShader,
+        side: m.side,
+      });
+      causMats.set(m, c);
+    }
+    o.material = c;
+  });
+  return inst;
+}
+
 /** A clone of boat `id` for another player; null when its model fails to load (the default boat is tried first). */
 export async function createRemoteBoat(id: string): Promise<RemoteBoat | null> {
   const e = boatEntry(isBoatId(id) ? id : DEFAULT_BOAT),
@@ -237,7 +261,9 @@ export async function createRemoteBoat(id: string): Promise<RemoteBoat | null> {
   if (!key) return null;
   let inst: Instance;
   try {
-    inst = instantiate(await loadModel(key.url), { outline: e.outline, sheet: 'Sail', doubleSided: true });
+    inst = withCaustics(
+      instantiate(await loadModel(key.url), { outline: e.outline, sheet: 'Sail', doubleSided: true }),
+    );
   } catch {
     return e.id === DEFAULT_BOAT ? null : createRemoteBoat(DEFAULT_BOAT);
   }
@@ -329,7 +355,9 @@ export function createBoat(scene: Scene): BoatModel {
       let inst: Instance;
       try {
         if (!key) throw new Error(`no asset "${e.model}"`);
-        inst = instantiate(await loadModel(key.url), { outline: e.outline, sheet: 'Sail', doubleSided: true });
+        inst = withCaustics(
+          instantiate(await loadModel(key.url), { outline: e.outline, sheet: 'Sail', doubleSided: true }),
+        );
       } catch (err) {
         console.warn(`boat "${e.id}" failed to load`, err);
         if (wanted === e.id && e.id !== DEFAULT_BOAT) await this.setBoat(DEFAULT_BOAT);

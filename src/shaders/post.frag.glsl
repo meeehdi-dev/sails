@@ -4,29 +4,23 @@ uniform sampler2D tDiffuse,tRays,tBloom,tDepth;
 uniform vec3 uRayCol,uCamR,uCamU,uCamF,uCamPos,uHi,uSh; uniform vec2 uSatCon;
 uniform vec2 uLight; uniform float uFlare,uRayStr,uHaze,uBloom,uGrade,uVig,uGrain,uDepthOn;
 uniform vec2 uRes; uniform float uTime,uFogDens;
-uniform vec3 uSunDir,uSunCol,uFogColor,uZenith,uMoonDir,uMoonCol,uAmbient; uniform float uWaterY;
+uniform vec3 uSunDir,uSunCol,uFogColor,uZenith,uMoonDir,uMoonCol,uAmbient; uniform float uWaterY,uSnow,uUwRays; uniform vec2 uWaterGrad;
 varying vec2 vUv;
 const vec3 LW=vec3(0.299,0.587,0.114);
 float linZ(float d){ return 2.0*Z_NEAR*Z_FAR/((Z_FAR+Z_NEAR)-(d*2.0-1.0)*(Z_FAR-Z_NEAR)); }
 float ign(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); } // sin-free hash (Dave Hoskins)
-// underwater light shafts: stripes around the light axis (integer cell counts, so the angle wraps cleanly)
-float shafts(vec3 rd,vec3 L){
-  vec3 t1=normalize(cross(L,vec3(0.0,0.0,1.0))), t2=cross(L,t1), a=rd-L*dot(rd,L);
-  float an=atan(dot(a,t2),dot(a,t1)+1e-6)/6.2831853;
-  float g=an*48.0+uTime*0.6, i0=floor(g), f=fract(g); f=f*f*(3.0-2.0*f);
-  float n=mix(ign(vec2(mod(i0,48.0),3.0)),ign(vec2(mod(i0+1.0,48.0),3.0)),f);
-  g=an*17.0-uTime*0.35; i0=floor(g); f=fract(g); f=f*f*(3.0-2.0*f);
-  float m=mix(ign(vec2(mod(i0,17.0),9.0)),ign(vec2(mod(i0+1.0,17.0),9.0)),f);
-  return smoothstep(0.35,0.85,n*0.65+m*0.35);
-}
-
+vec3 hash33(vec3 p){ p=fract(p*0.1031); p+=dot(p,p.zyx+31.32); return fract((p.xxy+p.yzz)*p.zyx); }
+const vec3 SIGMA=vec3(0.30,0.075,0.05);                                  // water absorption per metre: red goes first
 void main(){
   float asp=uRes.x/uRes.y;
   vec2 q=vUv*2.0-1.0;
   vec3 ray=uCamR*q.x+uCamU*q.y+uCamF;
   vec3 rd=normalize(ray);
-  bool uw=uCamPos.y+ray.y*Z_NEAR<uWaterY;                                // per pixel: a real waterline when the near plane straddles the surface
-  vec2 suv=uw?vUv+vec2(sin(vUv.y*40.0+uTime*1.6),sin(vUv.x*34.0-uTime*1.3))*0.0015:vUv;
+  // waterline height at the near plane (m, <0 = under), following the wave slope; its screen gradient gives the distance to the line in px
+  float wl=uCamPos.y+ray.y*Z_NEAR-(uWaterY+Z_NEAR*dot(uWaterGrad,ray.xz));
+  bool uw=wl<0.0;
+  float edge=max(abs(q.x),abs(q.y)), fade=smoothstep(1.0,0.7,edge);
+  vec2 suv=uw?vUv+vec2(sin(vUv.y*40.0+uTime*1.6)+sin(vUv.y*13.0-vUv.x*21.0+uTime*0.9),sin(vUv.x*34.0-uTime*1.3)+sin(vUv.x*17.0+vUv.y*11.0-uTime*1.1))*0.0015*fade:vUv;
   vec3 c=texture2D(tDiffuse,suv).rgb;
   c=clamp(c,0.0,1.0);
   if(uw){
@@ -36,23 +30,34 @@ void main(){
       if(d0<0.99999) d=linZ(d0)*length(ray);
       else d=rd.y>0.01?dep/rd.y:Z_FAR;                                     // sky = the surface seen from below (no ocean in the under pass)
       d=min(d,Z_FAR);
+      if(rd.y>0.01) d=min(d,dep/rd.y);                                    // air beyond the surface does not absorb (Snell window)
     }
     vec3 light=uAmbient+uSunCol*0.35+uMoonCol*0.2;
-    vec3 waterCol=vec3(0.04,0.26,0.4)*light*exp(-dep*0.03)*1.4;
-    c=mix(c*vec3(0.55,0.85,0.95),waterCol,1.0-exp(-d*0.08));
-    // shafts toward the sun (or the moon, dimmer), strongest at mid distance, fading with depth
-    bool sunUp=uSunDir.y>-0.02;
-    vec3 L=sunUp?uSunDir:uMoonDir;
-    float lk=sunUp?smoothstep(-0.02,0.15,uSunDir.y)*max(uSunCol.r,max(uSunCol.g,uSunCol.b)):0.25*smoothstep(-0.02,0.15,uMoonDir.y)*max(uMoonCol.r,max(uMoonCol.g,uMoonCol.b))*2.0;
-    if(L.y>0.0&&lk>0.01){
-      vec3 Lr=normalize(vec3(L.x*0.75,L.y,L.z*0.75));                      // refracted: bent toward the vertical
-      float al=max(dot(rd,Lr),0.0);
-      float k=(al*(0.15+shafts(rd,Lr))*0.8+pow(al,16.0)*0.6)*smoothstep(0.0,0.3,rd.y+0.25);
-      float dist=(1.0-exp(-d*0.06))*exp(-d*0.012);
-      vec3 lc=sunUp?uSunCol/max(max(uSunCol.r,max(uSunCol.g,uSunCol.b)),1e-3):vec3(0.6,0.75,1.0);
-      c+=mix(lc,vec3(0.4,0.9,0.9),0.4)*k*dist*lk*exp(-dep*0.05)*1.1;
+    vec3 T=exp(-d*SIGMA);
+    vec3 inscatter=vec3(0.05,0.3,0.42)*light*exp(-dep*SIGMA)*1.4;          // light at depth has lost its red
+    c=c*T+inscatter*(1.0-T);
+    if(uUwRays>0.0) c+=texture2D(tRays,vUv).r*uUwRays*(uSunCol+uMoonCol*0.6)*vec3(0.45,0.95,1.0)*exp(-dep*SIGMA); // volume shafts (uwrays.frag)
+    if(uSnow>0.5&&uDepthOn>0.5){                                           // marine snow: 3 layers of drifting specks along the view ray
+      float px=2.0*length(uCamU)/uRes.y;                                   // metres per pixel at 1 m
+      for(int i=0;i<3;i++){
+        float D=i==0?2.0:(i==1?5.0:10.0);
+        vec3 p=uCamPos+rd*D;
+        if(D<d&&p.y<uWaterY){
+          p+=vec3(0.04,-0.07,0.03)*uTime*(1.0+float(i)*0.3);
+          float cs=D*0.12; vec3 cell=floor(p/cs), h=hash33(cell+float(i)*17.0);
+          float a=step(0.5,h.x)*(1.0-smoothstep(px*D*0.6,px*D*1.2,length(p-(cell+0.2+0.6*h.yzx)*cs)));
+          c+=a*exp(-D*SIGMA)*light*vec3(0.5,0.8,0.9)*0.9;
+        }
+      }
     }
   }
+  float wpx=wl/max(length(vec2(dFdx(wl),dFdy(wl))),1e-6);                  // signed px to the waterline
+  float mn=1.0-smoothstep(1.0,3.0,abs(wpx));                              // ~3 px meniscus: dark core, light edge
+  if(mn>0.0){                                                              // the near-plane cut only matches the (faceted) mesh to a few cm: draw it only where the image really changes across it (water edge), not over open sky
+    vec2 gd=vec2(dFdx(wl),dFdy(wl)), sd=gd/max(length(gd),1e-9)*5.0/uRes;
+    mn*=smoothstep(0.05,0.12,length(texture2D(tDiffuse,vUv+sd).rgb-texture2D(tDiffuse,vUv-sd).rgb));
+  }
+  if(mn>0.0) c=mix(c,abs(wpx)<1.5?c*0.55:c+vec3(0.12,0.16,0.18),mn);
   if(!uw && uDepthOn>0.5 && uHaze>0.0){
     float d0=texture2D(tDepth,vUv).r, sd=-1.0;                           // metres along the view ray; -1 = sky
     if(d0<0.99999) sd=linZ(d0)*length(ray);

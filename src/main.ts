@@ -1235,6 +1235,10 @@ function frame(now: number): void {
   const camPos = r.camera.position;
   const camDepth = depthBelow(camPos.x + ox, camPos.y, camPos.z + oz, T);
   G.uWaterY.value = camPos.y + camDepth;
+  r.waterGrad.set(
+    depthBelow(camPos.x + ox + 1, camPos.y, camPos.z + oz, T) - camDepth,
+    depthBelow(camPos.x + ox, camPos.y, camPos.z + oz + 1, T) - camDepth,
+  ); // surface slope: the waterline follows the waves
   const under = camDepth > 0;
   prompt.update();
   if (live) wildlife?.update(dt, T, boat, clock.hour, origin, params.quality ?? settings.quality);
