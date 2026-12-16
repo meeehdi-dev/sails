@@ -5,6 +5,7 @@ import { islandsInCell } from '../world/gen.ts';
 import type { VisitRow } from '../shared/discoveries.ts';
 import { createPoems } from './poems.ts';
 import { poemOf } from './poem.ts';
+import { finaleOf } from './verse.ts';
 
 const seed = 7;
 const ids: string[] = [];
@@ -44,5 +45,5 @@ test('every leg has pts; solved-but-unfound entry shows the finale', () => {
   poems.sync([row(`${a}:h`), ...Array.from({ length: n }, (_, i) => row(`${a}:${i}`))]);
   assert.ok(poems.legs().length === n && poems.legs().every((l) => l.pts.length >= 26));
   const e = poems.entries()[0]!;
-  assert.match(e.current ?? '', /^A lantern waits in open water, .* of /);
+  assert.equal(e.current, finaleOf(poemOf(a, seed, null)!));
 });
