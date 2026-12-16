@@ -23,7 +23,7 @@ export const REACH_PAD = 40;
 export const CIRCLE_PAD = 120;
 export const BEARING_RAD = 60;
 export const FINALE_RAD = 25;
-/** Sailing seconds on one step before the plainer hint appears. */
+/** Sailing seconds on one step before the poem stirs (the chart shows a search circle). */
 export const NUDGE_S = 360;
 const MIN_SPEED = 1;
 const MAX_FROM_HOME = 1536;
@@ -303,7 +303,7 @@ export interface PoemState {
   /** Solved prefix length (steps.length = the finale is revealed). */
   solved: number;
   found: boolean;
-  /** The plainer hint is showing for the current step. */
+  /** The poem has stirred for the current step (the chart shows its search circle). */
   nudged: boolean;
   /** Sailing seconds on the current step. */
   stuckS: number;

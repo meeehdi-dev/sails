@@ -5,7 +5,7 @@ import { islandsInCell } from '../world/gen.ts';
 import { THEME_IDS } from '../world/themes.ts';
 import { latLong } from '../ui/mapview.ts';
 import { STEP_TYPES, poemOf, type Poem } from './poem.ts';
-import { anchorOf, closerOf, finaleOf, hintOf, openerOf, pointOf, spanOf, verseOf } from './verse.ts';
+import { anchorOf, closerOf, finaleOf, openerOf, pointOf, spanOf, verseOf } from './verse.ts';
 import { VERSES } from './verses.ts';
 
 const strip = (l: string): string =>
@@ -30,14 +30,12 @@ test('all lines fill with no leftover slots, and are deterministic', () => {
     const lines = [openerOf(f), closerOf(f)];
     f.steps.forEach((s, i) => {
       types.add(s.type);
-      lines.push(verseOf(f, i), hintOf(f, i));
+      lines.push(verseOf(f, i));
       assert.equal(verseOf(f, i), verseOf(f, i));
     });
     for (const l of [...lines, finaleOf(f)])
       assert.ok(l.length > 5 && !/[{}]/.test(l) && !l.includes('  '), `${f.cityId}: ${l}`);
-    for (const l of [...lines.filter((_, k) => k < 2 || k % 2 === 0), finaleOf(f)])
-      assert.ok(!/metres|\d/.test(strip(l)), `${f.cityId}: ${l}`);
-    f.steps.forEach((_, i) => assert.ok(!/metres|\d/.test(hintOf(f, i)), hintOf(f, i)));
+    for (const l of [...lines, finaleOf(f)]) assert.ok(!/metres|\d/.test(strip(l)), `${f.cityId}: ${l}`);
   }
   assert.equal(types.size, STEP_TYPES.length, 'sweep covered every step type');
 });
@@ -103,7 +101,6 @@ const WAYS = {
   E: ['toward the rising sun', 'toward the sunrise', 'with the sunset behind you', 'on a heading of 090°'],
   N: ['toward the pole star', 'toward the north star', 'toward the star of the north', 'on a heading of 000°'],
 } as const;
-const DIRWORD = { W: 'setting sun', E: 'rising sun', N: 'pole star' } as const;
 const ALL = [
   /It lies .* of /,
   /, sail \w+ for /,
@@ -155,15 +152,12 @@ test('every clause form is accurate and reachable; bearings use way phrases', ()
     ways = new Set<string>();
   for (const f of poems) {
     f.steps.forEach((s, i) => {
-      const v = verseOf(f, i),
-        h = hintOf(f, i);
-      assert.equal(/It lies /.test(h), s.type !== 'bearing');
+      const v = verseOf(f, i);
       if (s.type === 'bearing') {
         const w = WAYS[s.dir!].find((p) => v.includes(p));
         assert.ok(w, v);
         ways.add(w);
         assert.ok(!/\d+°\d{2}\.\d′/.test(v) && !/It lies/.test(v), v);
-        assert.ok(h.includes(`the ${DIRWORD[s.dir!]}`), h);
         return;
       }
       const a = i === 0 ? f.city : f.steps[i - 1]!,

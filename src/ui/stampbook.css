@@ -692,15 +692,6 @@
 .pb-later {
   opacity: 0.25;
 }
-.pb-hint {
-  display: block;
-  margin-top: 3px;
-  font:
-    400 12.5px/1.35 Jost,
-    system-ui,
-    sans-serif;
-  color: #5b4a3a;
-}
 .pb-closer {
   margin: auto 0 0;
   font:

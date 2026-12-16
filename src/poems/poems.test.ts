@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { islandsInCell } from '../world/gen.ts';
 import type { VisitRow } from '../shared/discoveries.ts';
 import { createPoems } from './poems.ts';
-import { poemOf } from './poem.ts';
+import { NUDGE_S, poemOf } from './poem.ts';
 import { finaleOf } from './verse.ts';
 
 const seed = 7;
@@ -46,4 +46,19 @@ test('every leg has pts; solved-but-unfound entry shows the finale', () => {
   assert.ok(poems.legs().length === n && poems.legs().every((l) => l.pts.length >= 26));
   const e = poems.entries()[0]!;
   assert.equal(e.current, finaleOf(poemOf(a, seed, null)!));
+});
+
+test('a stirred poem shows a search circle until its step is solved', () => {
+  const [a] = ids as [string];
+  const f = poemOf(a, seed, null)!;
+  const poems = createPoems({ seed: () => seed, enabled: () => true, record: () => {}, announce: () => {} });
+  poems.sync([row(`${a}:h`)]);
+  assert.equal(poems.areas().length, 0);
+  const far = f.steps[0]!.x + 50000;
+  for (let t = 0; t <= NUDGE_S + 1; t++) poems.tick(far, f.steps[0]!.z, 5, 1, null);
+  assert.equal(poems.areas().length, 1);
+  assert.equal(poems.areas()[0]!.cityId, a);
+  assert.equal(poems.areas()[0]!.theme, f.city.theme);
+  poems.sync([row(`${a}:h`), row(`${a}:0`)]);
+  assert.equal(poems.areas().length, 0);
 });

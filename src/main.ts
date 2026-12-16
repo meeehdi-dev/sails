@@ -1092,7 +1092,7 @@ function frame(now: number): void {
     finaleDemo = false;
     const c = islandsNear(boat.x, boat.z, 2500, seed, []).find((i) => i.city);
     if (c) {
-      poems.demo(c.id, params.poems!);
+      poems.demo(c.id, params.poems!, params.stir);
       const f = poems.finales()[0];
       if (f) {
         boat.x = f.x + 26;
@@ -1310,7 +1310,7 @@ void boatLoad.then(() => {
   if (params.plantFocus) plantFocus.open();
   if (params.debug && params.stampbook !== null)
     if (params.poems !== null && nearestCity(boat.x, boat.z, nearCity, 4000)) {
-      poems.demo(nearCity.id, params.poems);
+      poems.demo(nearCity.id, params.poems, params.stir);
       stampbook.open(0, 'poems');
     } else stampbook.open(params.stampbook, params.almanac ? 'almanac' : 'stamps');
   // ?debug&announce=<n>: n demo announcements at once (screenshots)

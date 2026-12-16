@@ -1,12 +1,12 @@
 /**
  * Poems glue: caches `poemOf` per city, rebuilds the tracker from the player's visit rows, runs it each frame, records
- * progress as 'poem' visit rows and announces it. Also the read API the map (legs, finales) and the cabin (found) use.
+ * progress as 'poem' visit rows and announces it. Also the read API the map (legs, areas, finales) and the cabin (found) use.
  *
  *   const poems = createPoems({ seed, enabled, record, announce });
  *   poems.sync(rows)          // after the record loads (or is cleared): heard poems + progress, pending rows included
  *   poems.listen(cityId)      // F at a dock: hears (records `<city>:h` once); false when the city has no poem
  *   poems.tick(x, z, speed, dt, cityEvent)   // once per frame after the sim; cityEvent is the discovery event or null
- *   poems.legs() / finales() / found()   // read API, arrays are rebuilt only when `version` changes
+ *   poems.legs() / areas() / finales() / found()   // read API, arrays are rebuilt only when `version` changes
  */
 import { hash3, seedFromString } from '../world/rng.ts';
 import { THEMES, type ThemeId } from '../world/themes.ts';
@@ -14,14 +14,21 @@ import type { VisitRow } from '../shared/discoveries.ts';
 import type { PoemEntry } from '../ui/poembook.ts';
 import { createPoemTracker, poemOf, type Poem } from './poem.ts';
 import { poemKey, parsePoemKey, progressOf } from './keys.ts';
-import { closerOf, finaleOf, hintOf, openerOf, verseOf } from './verse.ts';
-import { legPath } from './path.ts';
+import { closerOf, finaleOf, openerOf, verseOf } from './verse.ts';
+import { areaPath, legPath } from './path.ts';
 
 /** A solved leg: from the previous target (the city for step 0) to this step's target. */
 export interface PoemLeg {
   cityId: string;
   theme: ThemeId;
   /** Wandering path points, interleaved x,z (from `legPath`). */
+  pts: Float32Array;
+}
+/** The search circle of a stirred poem: about a mile around the current step's target, off-centre. */
+export interface PoemArea {
+  cityId: string;
+  theme: ThemeId;
+  /** Closed loop points, interleaved x,z (from `areaPath`). */
   pts: Float32Array;
 }
 /** The revealed finale: every step solved, not yet found. */
@@ -46,7 +53,7 @@ export interface PoemsDeps {
   announce(kicker: string | null, name: string, sub?: string): void;
 }
 export interface Poems {
-  /** Bumps whenever legs / finales / found / entries change. */
+  /** Bumps whenever legs / areas / finales / found / entries change. */
   readonly version: number;
   /** Does this city tell a poem (and can it be listened to now)? */
   has(cityId: string): boolean;
@@ -55,12 +62,13 @@ export interface Poems {
   sync(rows: readonly VisitRow[]): void;
   tick(x: number, z: number, speed: number, dt: number, cityEvent: { kind: string; id: string } | null): void;
   legs(): readonly PoemLeg[];
+  areas(): readonly PoemArea[];
   finales(): readonly PoemFinale[];
   found(): readonly FoundPoem[];
   /** One book page per heard poem, in the order heard. */
   entries(): PoemEntry[];
   /** Debug (?debug&poems): hears this city's poem with `solved` steps done. */
-  demo(cityId: string, solved: number): void;
+  demo(cityId: string, solved: number, nudged?: boolean): void;
 }
 
 export function createPoems(d: PoemsDeps): Poems {
@@ -74,6 +82,7 @@ export function createPoems(d: PoemsDeps): Poems {
   let legsC: PoemLeg[] = [],
     finalesC: PoemFinale[] = [],
     foundC: FoundPoem[] = [];
+  let areasC: PoemArea[] = [];
 
   function poemFor(cityId: string): Poem | null {
     const seed = d.seed();
@@ -92,6 +101,7 @@ export function createPoems(d: PoemsDeps): Poems {
     builtAt = version;
     legsC = [];
     finalesC = [];
+    areasC = [];
     foundC = [];
     for (const id of order) {
       const s = tracker.stateOf(id);
@@ -103,6 +113,14 @@ export function createPoems(d: PoemsDeps): Poems {
           b = f.steps[i]!;
         const pts = legPath(a.x, a.z, b.x, b.z, hash3(seedFromString(id), i, 0x7a11));
         legsC.push({ cityId: id, theme, pts });
+      }
+      if (s.nudged && s.solved < f.steps.length) {
+        const st = f.steps[s.solved]!;
+        areasC.push({
+          cityId: id,
+          theme,
+          pts: areaPath(st.x, st.z, st.rad, hash3(seedFromString(id), s.solved, 0xa7ea)),
+        });
       }
       if (s.found) foundC.push({ cityId: id, theme });
       else if (s.solved === f.steps.length) finalesC.push({ cityId: id, theme, ...f.finale });
@@ -162,8 +180,8 @@ export function createPoems(d: PoemsDeps): Poems {
       touch();
       const s = tracker.stateOf(ev.cityId)!,
         f = s.poem;
-      if (ev.kind === 'nudge') d.announce(null, 'The poem stirs');
-      else if (ev.kind === 'found') {
+      if (ev.kind === 'nudge') return; // the chart's search circle shows it
+      if (ev.kind === 'found') {
         foundAt.set(ev.cityId, Date.now());
         d.record(poemKey(ev.cityId, 'f'));
         d.announce(`Poem of ${f.city.name}`, 'The lantern sinks', closerOf(f));
@@ -180,6 +198,10 @@ export function createPoems(d: PoemsDeps): Poems {
     legs() {
       if (builtAt !== version) rebuild();
       return legsC;
+    },
+    areas() {
+      if (builtAt !== version) rebuild();
+      return areasC;
     },
     finales() {
       if (builtAt !== version) rebuild();
@@ -205,7 +227,6 @@ export function createPoems(d: PoemsDeps): Poems {
           opener: openerOf(f),
           verses: Array.from({ length: s.solved }, (_, i) => verseOf(f, i)),
           current: cur ? verseOf(f, s.solved) : s.found ? null : finaleOf(f),
-          hint: cur && s.nudged ? hintOf(f, s.solved) : null,
           total: n,
           closer: s.found ? closerOf(f) : null,
           found: s.found,
@@ -213,8 +234,10 @@ export function createPoems(d: PoemsDeps): Poems {
       }
       return out;
     },
-    demo(id, solved) {
-      if (track(id, solved, solved >= 9)) touch();
+    demo(id, solved, nudged = false) {
+      if (!track(id, solved, solved >= 9)) return;
+      if (nudged) tracker.stateOf(id)!.nudged = true; // debug only: the tracker's state is live
+      touch();
     },
   };
 }

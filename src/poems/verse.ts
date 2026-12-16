@@ -2,9 +2,8 @@
 import { hash3 } from '../world/rng.ts';
 import { STEP_TYPES, type Poem } from './poem.ts';
 import { CABLE, MILE, latLong } from '../ui/mapview.ts';
-import { HINTS, ISLES, VERSES } from './verses.ts';
+import { ISLES, VERSES } from './verses.ts';
 
-const DIR_WORDS = { W: 'setting sun', E: 'rising sun', N: 'pole star' } as const;
 const WAYS = {
   W: ['toward the setting sun', 'toward the sunset', 'with the sunrise behind you', 'on a heading of 270°'],
   E: ['toward the rising sun', 'toward the sunrise', 'with the sunset behind you', 'on a heading of 090°'],
@@ -27,7 +26,6 @@ function fill(text: string, f: Poem, i: number): string {
     .replaceAll('{city}', f.city.name)
     .replaceAll('{dest}', s?.dest?.name ?? '')
     .replaceAll('{n}', spanOf((s?.n ?? 0) * 100))
-    .replaceAll('{dir}', s?.dir ? DIR_WORDS[s.dir] : '')
     .replaceAll('{way}', s?.dir ? WAYS[s.dir][pick(f.cityId + '/d', i, 4)]! : '');
 }
 
@@ -112,8 +110,5 @@ export function verseOf(f: Poem, i: number): string {
   const t = STEP_TYPES.indexOf(f.steps[i]!.type);
   return fill(VERSES[f.city.theme][HEAD + t * 2 + pick(f.cityId, i, 2)]!, f, i) + rel(f, i);
 }
-/** The plain hint of step `i` (shown after a nudge). */
-export const hintOf = (f: Poem, i: number): string =>
-  fill(HINTS[STEP_TYPES.indexOf(f.steps[i]!.type)]!, f, i) + (f.steps[i]!.type === 'bearing' ? '' : lies(f, i, 0));
 export const openerOf = (f: Poem): string => fill(VERSES[f.city.theme][0]!, f, -1);
 export const closerOf = (f: Poem): string => fill(VERSES[f.city.theme][1]!, f, -1);

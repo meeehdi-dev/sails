@@ -59,7 +59,7 @@ export interface SailsMap {
   setMarks(layer: MapLayer, list: readonly MapMark[]): void;
   setCities(list: readonly MapCity[]): void;
   /** Poem legs; read each frame (the arrays only change with `version`). */
-  setPoems(src: Pick<Poems, 'legs'>): void;
+  setPoems(src: Pick<Poems, 'legs' | 'areas'>): void;
   addCity(c: MapCity): void;
   /** Opens the full map (animated) as soon as the game is playing; call right after resuming. */
   open(): void;
@@ -148,7 +148,7 @@ export function createMap(): SailsMap {
     ghost: [],
     reveal: [],
   };
-  let poemSrc: Pick<Poems, 'legs'> | null = null;
+  let poemSrc: Pick<Poems, 'legs' | 'areas'> | null = null;
   const cities: MapCity[] = [];
   const byId = new Map<string | number, number>();
 
@@ -308,10 +308,38 @@ export function createMap(): SailsMap {
     return true;
   }
 
+  /** Adds the interleaved x,z world points `p` to the current path. */
+  function tracePts(v: MapView, p: Float32Array): void {
+    for (let j = 0; j < p.length; j += 2) {
+      toScreen(v, p[j]!, p[j + 1]!, pt);
+      if (j === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    }
+  }
+
   // Poems: each leg's wandering path in its theme's stamp ink, dashed; width/alpha vary a little per leg (stable: from the leg's end point).
-  function drawPoems(v: MapView, src: Pick<Poems, 'legs'>): void {
+  function drawPoems(v: MapView, src: Pick<Poems, 'legs' | 'areas'>): void {
     ctx.lineCap = 'round';
     ctx.setLineDash(DASH_LEG);
+    // Search circles of stirred poems: faint wash plus a dashed rim; culled by the loop's centre (midpoint of two opposite points; 1.3 miles leaves headroom over the 1.2 worst case).
+    const areas = src.areas(),
+      reach = 1.3 * MILE * v.scale;
+    for (let i = 0; i < areas.length; i++) {
+      const a = areas[i]!,
+        p = a.pts;
+      const o = p.length / 2; // index of the point opposite the first
+      toScreen(v, (p[0]! + p[o]!) / 2, (p[1]! + p[o + 1]!) / 2, pt);
+      if (!onScreen(pt, reach)) continue;
+      ctx.beginPath();
+      tracePts(v, p);
+      ctx.closePath();
+      ctx.fillStyle = ctx.strokeStyle = THEMES[a.theme].stamp.ink;
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.1;
+      ctx.fill();
+      ctx.globalAlpha = 0.6;
+      ctx.stroke();
+    }
     const legs = src.legs();
     for (let i = 0; i < legs.length; i++) {
       const l = legs[i]!;
@@ -322,11 +350,7 @@ export function createMap(): SailsMap {
       ctx.lineWidth = 1.5 + ((h * 7) % 5) * 0.1;
       ctx.globalAlpha = 0.6 + ((h * 3) % 4) * 0.03;
       ctx.beginPath();
-      for (let j = 0; j < p.length; j += 2) {
-        toScreen(v, p[j]!, p[j + 1]!, pt);
-        if (j === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
-      }
+      tracePts(v, p);
       ctx.stroke();
     }
     ctx.lineCap = 'butt';

@@ -1,4 +1,4 @@
-/** Poems: the stampbook's third tab. One page per poem heard: the city and its theme, the opener, the verses solved so far in ink, the one being sought faded (the finale line, once every step is solved; with a plainer hint once the poem has stirred), the closer and a gold stamp once the lantern is found. */
+/** Poems: the stampbook's third tab. One page per poem heard: the city and its theme, the opener, the verses solved so far in ink, the one being sought faded (the finale line, once every step is solved), the closer and a gold stamp once the lantern is found. */
 import { wobble } from '../stamps/layout.ts';
 import { THEMES, type ThemeId } from '../world/themes.ts';
 import { el } from './shell.ts';
@@ -15,8 +15,6 @@ export interface PoemEntry {
   verses: string[];
   /** The verse being sought; the finale line once every step is solved but not found; null once found. */
   current: string | null;
-  /** Plainer hint for the current verse, once nudged. */
-  hint: string | null;
   total: number;
   closer: string | null;
   found: boolean;
@@ -71,9 +69,7 @@ export function poemPage(poems: readonly PoemEntry[], i: number): HTMLElement {
   const ol = el('ol', 'pb-verses');
   for (const v of e.verses) ol.appendChild(el('li', 'pb-verse', v));
   if (e.current !== null) {
-    const li = el('li', 'pb-verse pb-now', e.current);
-    if (e.hint) li.appendChild(el('span', 'pb-hint', e.hint));
-    ol.appendChild(li);
+    ol.appendChild(el('li', 'pb-verse pb-now', e.current));
     if (e.verses.length + 1 < e.total) ol.appendChild(el('li', 'pb-verse pb-later', '…'));
   }
   p.append(head, el('p', 'pb-opener', e.opener), ol);

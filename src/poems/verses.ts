@@ -198,16 +198,6 @@ export const VERSES: Record<ThemeId, readonly string[]> = {
   ],
 };
 
-/** Plain-voice hints, one per STEP_TYPES entry (reach, thread, circle, lagoon, bearing, carry). */
-export const HINTS: readonly string[] = [
-  'Sail close to {isle}.',
-  'Sail through the gap in {isle}, between two of its islets.',
-  'Sail all the way around {isle}, staying near its shore.',
-  'Sail into the sheltered water inside {isle}.',
-  'Sail {n} toward the {dir} from the last place.',
-  'Sail to the town of {dest} and arrive in its harbour.',
-];
-
 /** Descriptive phrases for unnamed islands, by form (2 each; FORMS order). */
 export const ISLES: Record<Form, readonly string[]> = {
   single: ['the lone island', 'the solitary isle'],
