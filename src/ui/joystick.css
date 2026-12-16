@@ -36,3 +36,33 @@
 body:has(.mp.open) .js {
   display: none;
 }
+/* Anchor button: above the stick (clear of the minimap and speed readout), touch devices only, shown and hidden with it. */
+.js-anchor {
+  position: fixed;
+  right: calc(clamp(16px, 4vw, 40px) + env(safe-area-inset-right) + 40px);
+  bottom: calc(clamp(24px, 6vh, 48px) + env(safe-area-inset-bottom) + 132px + 14px);
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid rgba(233, 241, 243, 0.35);
+  background: rgba(14, 26, 43, 0.18);
+  color: rgba(233, 241, 243, 0.8);
+  font-size: 24px;
+  line-height: 1;
+  z-index: 8;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  display: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  .js-anchor {
+    display: block;
+  }
+}
+.js-anchor.off,
+body:has(.mp.open) .js-anchor {
+  display: none;
+}

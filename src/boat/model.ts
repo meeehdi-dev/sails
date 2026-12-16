@@ -25,6 +25,8 @@ import { G } from '../uniforms.ts';
 import { convexHull, insetConvex, type P2 } from './mask.ts';
 import { DEFAULT_BOAT, boatEntry, isBoatId, type BoatEntry } from './catalog.ts';
 import type { BoatState } from './physics.ts';
+import { waveHeight } from '../ocean/waves.ts';
+import { createAnchor, TIP, type Anchor } from './anchor.ts';
 import { applyRig, attachRig, type Rig } from './rig.ts';
 
 const DARK = 0x6b4a2f;
@@ -73,8 +75,10 @@ export interface BoatModel {
   group: Group;
   /** Update the lamp flicker, bulb glow and the lamp uniforms. */
   updateLamp(on: boolean, t: number, fade: number): void;
-  /** Apply physics state to the transform and sail; (ox, oz) is the floating origin (position is local = world - origin). */
-  apply(s: BoatState, ox: number, oz: number): void;
+  /** Apply physics state to the transform, sail and anchor (dt comes from `s.t`); (ox, oz) is the floating origin (position is local = world - origin). */
+  apply(s: BoatState, ox: number, oz: number): boolean;
+  /** World position where the anchor last hit the water (valid when `apply` returned true). */
+  readonly anchorSplashAt: Vector3;
   /** Id of the boat currently shown ('' until the first load). */
   readonly boatId: string;
   /** Swap the boat. Keeps the current one until the new one is loaded; a failed load falls back to the default boat. */
@@ -138,6 +142,7 @@ interface Current {
   holder: Group;
   mask: Mesh;
   lantern: Lantern;
+  anchor: Anchor;
   inst: Instance;
   rig: Rig | null;
 }
@@ -154,6 +159,8 @@ const underSail = (o: Object3D): boolean => {
 /** What a boat's geometry says about its deck: the hull mask, the lamp post and the deck height under any (x, z). */
 interface Probe {
   gun: number;
+  /** Most forward hull point (boat space), just under the gunwale. */
+  bow: Vector3;
   maskGeo: BufferGeometry;
   deckAt(x: number, z: number): number;
 }
@@ -181,8 +188,13 @@ function probe(e: BoatEntry, inst: Instance, holder: Group): Probe {
     if (o instanceof Mesh && (o.material as ShaderMaterial).side !== BackSide && !underSail(o)) solids.push(o);
   });
   const ray = new Raycaster(new Vector3(0, gun + 1, 0), new Vector3(0, -1, 0));
+  let minZ = Infinity;
+  for (const p of pts) minZ = Math.min(minZ, p[1]);
+  const tip = pts.filter((p) => p[1] < minZ + 0.05),
+    bow = new Vector3(tip.reduce((a, p) => a + p[0], 0) / Math.max(tip.length, 1), gun - 0.15, minZ);
   return {
     gun,
+    bow,
     maskGeo: maskGeometry(pts, gun),
     deckAt(x, z) {
       ray.ray.origin.set(x, gun + 1, z);
@@ -202,7 +214,8 @@ function buildGlb(e: BoatEntry, inst: Instance): Current {
   markShadow(holder, true);
   const lantern = addLantern(holder, new Vector3(lx, footY + LAMP_H, lz), footY);
   markShadow(lantern.root);
-  return { holder, mask, inst, rig, lantern };
+  const anchor = createAnchor(holder, pr.bow);
+  return { holder, mask, inst, rig, lantern, anchor };
 }
 
 // ---- Remote boats: clones that share geometry and materials; a bulb that glows, no light ----
@@ -323,20 +336,29 @@ export function createBoat(scene: Scene): BoatModel {
   let flutterPh = 0,
     lastT = 0; // integrated phase: sin(t * w(speed)) would jump by t*dw whenever the speed changes
 
+  const tip = new Vector3(),
+    splashAt = new Vector3();
+  let armed = false, // one splash per drop: set on a new drop or boat swap, cleared by the splash
+    wasAnchored = false;
+
   function swap(next: Current, nextId: string): void {
     const old = cur;
     cur = next;
     id = nextId;
+    armed = false;
+    wasAnchored = false; // re-arms next frame if the new boat is anchored
     group.add(next.holder);
     if (!old) return;
     old.mask.geometry.dispose(); // (the shared mask material stays)
     disposeInstance(old.inst);
+    old.anchor.dispose();
     disposeTree(old.lantern.root); // GLB geometry/materials are cached: keep them
     old.holder.removeFromParent();
   }
 
   return {
     group,
+    anchorSplashAt: splashAt,
     get boatId() {
       return id;
     },
@@ -350,7 +372,24 @@ export function createBoat(scene: Scene): BoatModel {
         flutterPh += Math.min(Math.max(s.t - lastT, 0), 0.1) * (2 + s.speed * 0.3);
         applyRig(cur.rig, s.sailPhi, s.hoist, a * Math.sin(flutterPh) * 1.5);
       }
+      let hit = false;
+      if (cur) {
+        const a = cur.anchor;
+        a.update(s.anchored, Math.min(Math.max(s.t - lastT, 0), 0.1));
+        a.body.updateMatrixWorld();
+        a.body.localToWorld(tip.set(0, -TIP, 0));
+        if (s.anchored && !wasAnchored) armed = true;
+        wasAnchored = s.anchored;
+        // low gunwales: the stowed tip may already be under water, so fire on the first frame it is at/under
+        const wy = waveHeight(tip.x + ox, tip.z + oz, s.t);
+        if (armed && s.anchored && a.group.visible && tip.y <= wy) {
+          armed = false;
+          hit = true;
+          splashAt.set(tip.x + ox, wy, tip.z + oz);
+        }
+      }
       lastT = s.t;
+      return hit;
     },
     async setBoat(next) {
       wanted = isBoatId(next) ? next : DEFAULT_BOAT;

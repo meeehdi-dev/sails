@@ -14,6 +14,8 @@ export interface Input {
   /** Seconds since the last drag ended / was active. */
   idle: number;
   lampOn: boolean;
+  /** Set true on an anchor tap (Space, LB, the on-screen ⚓ button); the consumer resets it to false. */
+  anchorTap: boolean;
   /** When false (menus, pause) keys are ignored. */
   enabled: boolean;
   /** When false, drag-orbit and zoom are ignored. */
@@ -94,6 +96,7 @@ export function createInput(canvas: HTMLElement, initialPitch: number): Input {
     dragging: false,
     idle: 0,
     lampOn: true,
+    anchorTap: false,
     enabled: true,
     stickBlocked: false,
     cameraEnabled: true,
@@ -106,11 +109,15 @@ export function createInput(canvas: HTMLElement, initialPitch: number): Input {
       input.steer = has('KeyA', 'ArrowLeft') - has('KeyD', 'ArrowRight');
       if (pads > 0) pollPad();
       if (!input.enabled) {
-        if (!joy.classList.contains('off')) joy.classList.add('off');
+        if (!joy.classList.contains('off')) {
+          joy.classList.add('off');
+          anchorBtn.classList.add('off');
+        }
         releaseStick();
         return;
       }
       joy.classList.remove('off');
+      anchorBtn.classList.remove('off');
       if (stickActive && input.stickBlocked) releaseStick(); // hidden mid-press (map open): capture can end without events
       if (stickActive && input.throttle === 0 && input.steer === 0) {
         if (latchPending) {
@@ -131,6 +138,22 @@ export function createInput(canvas: HTMLElement, initialPitch: number): Input {
   knob.className = 'js-knob';
   joy.appendChild(knob);
   document.body.appendChild(joy);
+  // touch-only anchor button beside the stick; its own element, so it never starts the stick or a camera drag
+  const anchorBtn = document.createElement('button');
+  anchorBtn.className = 'js-anchor';
+  anchorBtn.type = 'button';
+  anchorBtn.textContent = '⚓';
+  anchorBtn.setAttribute('aria-label', 'Drop or raise the anchor');
+  anchorBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (input.enabled) input.anchorTap = true;
+  });
+  // keyboard activation (Enter/Space) arrives as a click with detail 0; real taps already fired on pointerdown
+  anchorBtn.addEventListener('click', (e) => {
+    if (e.detail === 0 && input.enabled) input.anchorTap = true;
+  });
+  document.body.appendChild(anchorBtn);
   let stickId = -1,
     stickActive = false,
     latchPending = false,
@@ -212,6 +235,7 @@ export function createInput(canvas: HTMLElement, initialPitch: number): Input {
     if (input.enabled) {
       if (input.throttle === 0) input.throttle = clamp(trig - ly, -1, 1);
       if (input.steer === 0) input.steer = -lx;
+      if (edge(BTN.LB)) input.anchorTap = true;
       if (edge(BTN.X)) input.lampOn = !input.lampOn;
       if (edge(BTN.A)) tap('KeyE');
       if (edge(BTN.RB)) tap('KeyF'); // the prompt's second button
@@ -244,6 +268,14 @@ export function createInput(canvas: HTMLElement, initialPitch: number): Input {
     if (e.isTrusted) setDevice('keyboard');
     if (!input.enabled) return;
     if (e.code === 'KeyL' && !e.repeat) input.lampOn = !input.lampOn;
+    if (
+      e.code === 'Space' &&
+      !e.repeat &&
+      !(e.target as Element | null)?.closest?.('button,input,textarea,select,[contenteditable]')
+    ) {
+      input.anchorTap = true;
+      e.preventDefault();
+    }
     if (KEY.test(e.code)) {
       (document.activeElement as HTMLElement | null)?.blur?.();
       keys.add(e.code);

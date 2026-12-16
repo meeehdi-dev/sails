@@ -253,6 +253,8 @@ applySettings(settings);
 
 // The next position fix may jump (first fix, load, teleport): the server accepts that once a minute.
 let tpPending = true;
+let anchoredPrev = false, // last seen boat.anchored: a change plays the anchor sounds
+  anchorSfxAt = 0; // T at which the follow-up knock plays (0: none)
 let resetting = false; // a world reset is reloading the page: nothing may write the old position
 let started = false; // false until the first start: nothing to save yet
 bindSession({
@@ -268,6 +270,8 @@ bindSession({
     boat.yaw = s.yaw;
     boat.speed = boat.slip = 0;
     boat.yawRate = 0;
+    boat.anchored = anchoredPrev = false;
+    anchorSfxAt = 0;
     recenter(origin, s.x, s.z);
     wake.t.fill(-1e9);
     islands.setWorld(seed, WORLD_SPAWN);
@@ -313,10 +317,14 @@ function startMusic(): void {
   runMusic(music.start(musicT, clock.hour));
 }
 let thudBuf: AudioBuffer | null = null,
-  knockBuf: AudioBuffer | null = null;
+  knockBuf: AudioBuffer | null = null,
+  splashBuf: AudioBuffer | null = null,
+  creakDropBuf: AudioBuffer | null = null;
+const creakRaiseBufs: AudioBuffer[] = [];
 let bumpLoading = false;
 const loadBumpSounds = (): void => {
-  if (bumpLoading || (thudBuf && knockBuf)) return;
+  if (bumpLoading || (thudBuf && knockBuf && splashBuf && creakDropBuf && creakRaiseBufs.filter(Boolean).length === 4))
+    return;
   bumpLoading = true;
   const load = (name: string, set: (b: AudioBuffer) => void): Promise<void> =>
     audio
@@ -326,6 +334,11 @@ const loadBumpSounds = (): void => {
   void Promise.all([
     thudBuf ? null : load('thud', (b) => void (thudBuf = b)),
     knockBuf ? null : load('knock', (b) => void (knockBuf = b)),
+    splashBuf ? null : load('splash-big', (b) => void (splashBuf = b)),
+    creakDropBuf ? null : load('rope-creak-c', (b) => void (creakDropBuf = b)),
+    ...[1, 2, 3, 4].map((n) =>
+      creakRaiseBufs[n - 1] ? null : load(`rope-creak-b-${n}`, (b) => void (creakRaiseBufs[n - 1] = b)),
+    ),
   ]).finally(() => void (bumpLoading = false));
 };
 // Collision sounds: only on contact onset, and not again within BUMP_GAP s.
@@ -568,7 +581,10 @@ const prompt = createPrompt({
   enabled: () => shell.state === 'playing' && !stampbook.isOpen && !map.isOpen,
   use: (id) => {
     if (id !== DOCK_PROMPT) cairns.use();
-    else if (berth) moorAt(moor, boat, berth);
+    else if (berth) {
+      boat.anchored = false; // weigh anchor before mooring
+      moorAt(moor, boat, berth);
+    }
   },
   useAlt: () => {
     const page = poems.listen(nearCairn.id);
@@ -950,6 +966,10 @@ function frame(now: number): void {
   // input → fixed-step sim (world coordinates)
   input.stickBlocked = map.isOpen;
   input.poll(boat.yaw, boat.throttle, cam.heading);
+  if (input.anchorTap) {
+    input.anchorTap = false;
+    if (playing && !moor.held) boat.anchored = !boat.anchored;
+  }
   // paused: the boat keeps sailing at its set throttle (controls idle, so it holds course). title: bobs in place
   acc += dt;
   const ctl = playing ? input : IDLE;
@@ -993,6 +1013,21 @@ function frame(now: number): void {
     }
     landHit = landV > 0;
     boatHit = boatV > 0;
+  }
+  if (boat.anchored !== anchoredPrev) {
+    anchoredPrev = boat.anchored;
+    anchorSfxAt = 0;
+    if (playing) {
+      const raise = creakRaiseBufs.filter(Boolean);
+      const creak = anchoredPrev ? creakDropBuf : raise[(Math.random() * raise.length) | 0];
+      // creak-c is ~-34 LUFS, creak-b ~-29, splash-big -20, knock -25: gains level them out
+      if (creak) audio.playOneShot(creak, { gain: anchoredPrev ? 2 : 1.4 });
+      if (!anchoredPrev && knockBuf) anchorSfxAt = T + 0.8;
+    }
+  }
+  if (anchorSfxAt > 0 && T >= anchorSfxAt) {
+    anchorSfxAt = 0;
+    if (playing && knockBuf) audio.playOneShot(knockBuf, { gain: 0.6 });
   }
   if (title) {
     boat.x = hx;
@@ -1120,7 +1155,11 @@ function frame(now: number): void {
   G.uNoiseOff.value.set(mod(ox, NOISE_PERIOD), mod(oz, NOISE_PERIOD));
   pushWake(wake, boat.x, boat.z, boat.yaw, boat.speed, T);
   packWake(wake, T, ocean.wake, ox, oz);
-  model.apply(boat, ox, oz);
+  if (model.apply(boat, ox, oz)) {
+    const p = model.anchorSplashAt;
+    bowSpray.plop(p.x, p.y, p.z);
+    if (playing && splashBuf) audio.playOneShot(splashBuf, { gain: 0.35 });
+  }
   bowSpray.update(dt, boat, dropLvl, ox, oz);
   const flash = remotes.selfFlash(now);
   remotes.update({

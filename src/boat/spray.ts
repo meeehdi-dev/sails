@@ -12,6 +12,8 @@ const BOW_Z = -1.85,
   DROP_N = 34;
 
 export interface BowSpray {
+  /** Anchor plop: a short crown of droplets at world (x, y, z). */
+  plop(x: number, y: number, z: number): void;
   /** `drop` = 0..1 landing level this frame. */
   update(dt: number, boat: BoatState, drop: number, ox: number, oz: number): void;
 }
@@ -45,6 +47,23 @@ export function createBowSpray(scene: Scene): BowSpray {
     );
   }
   return {
+    plop(x, y, z) {
+      for (let i = 0; i < 30; i++) {
+        const a = Math.random() * Math.PI * 2,
+          out = 0.4 + Math.random() * 1.1;
+        spray.emit(
+          x + Math.cos(a) * 0.05,
+          y + 0.02,
+          z + Math.sin(a) * 0.05,
+          Math.cos(a) * out,
+          1.8 + Math.random() * 2,
+          Math.sin(a) * out,
+          0.5 + Math.random() * 0.4,
+          0.022 + Math.random() * 0.03,
+          9.8,
+        );
+      }
+    },
     update(dt, b, drop, ox, oz) {
       t = b.t;
       const sp = Math.min(1, Math.abs(b.speed) / MAX_SPEED),

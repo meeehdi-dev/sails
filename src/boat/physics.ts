@@ -28,6 +28,8 @@ export interface BoatState {
   t: number;
   /** World-clock seconds (shared by all players): the caller sets it each frame, stepBoat advances it. Drives the wind. */
   worldSec: number;
+  /** Anchor down: the boat stops, ignores steering, drops the sail and weathervanes bow-into-wind. Any throttle input raises it. */
+  anchored: boolean;
 }
 export interface BoatInput {
   /** -1..1 (S..W): changes the throttle setting. */
@@ -105,11 +107,14 @@ export function createBoat(x = 0, z = 0, yaw = 0): BoatState {
     sails: true,
     t: 0,
     worldSec: 0,
+    anchored: false,
   };
 }
 
 /** Sail hoist change per second. */
 const HOIST_RATE = 0.8;
+/** Extra exponential speed/slip decay per second while anchored. */
+const ANCHOR_DRAG = 1.2;
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 
 /** Snaps the sail state to what stepBoat converges to at the current throttle, yaw and `worldSec` (debug starts). */
@@ -129,8 +134,10 @@ export function stepBoat(
   islands?: readonly Circle[],
 ): number {
   const t = s.t;
-  s.throttle = clamp(s.throttle + input.throttle * 0.5 * dt, REVERSE, 1);
-  s.steer += (input.steer + 0.04 * Math.sin(t * 0.2) - s.steer) * (1 - Math.exp(-dt * 3));
+  if (s.anchored && input.throttle !== 0) s.anchored = false;
+  if (s.anchored) s.throttle = 0;
+  else s.throttle = clamp(s.throttle + input.throttle * 0.5 * dt, REVERSE, 1);
+  s.steer += ((s.anchored ? 0 : input.steer + 0.04 * Math.sin(t * 0.2)) - s.steer) * (1 - Math.exp(-dt * 3));
 
   const sy = Math.sin(s.yaw),
     cy = Math.cos(s.yaw);
@@ -148,8 +155,15 @@ export function stepBoat(
   s.speed += (target - s.speed) * (1 - Math.exp(-dt * (Math.abs(target) > Math.abs(s.speed) ? 0.5 : 0.8)));
   s.speed *= 1 - Math.abs(s.yawRate) * 0.15 * dt; // turns cost speed
   s.speed -= Math.sin(s.pitch) * 2 * dt * Math.min(1, Math.abs(s.speed) / 2); // surf: pitch > 0 is bow up, so downhill (< 0) speeds up; no push on a stopped boat
-  s.yawRate +=
-    (s.steer * 0.7 * (0.3 + 0.7 * Math.min(Math.abs(s.speed) / 3, 1)) - s.yawRate) * (1 - Math.exp(-dt * 1.5));
+  let yawTarget = s.steer * 0.7 * (0.3 + 0.7 * Math.min(Math.abs(s.speed) / 3, 1));
+  if (s.anchored) {
+    // Bow into the wind: forward (-sin yaw, -cos yaw) = -wind, so the upwind yaw is atan2(wx, wz). Faded out in a calm.
+    const diff = Math.atan2(wx, wz) - s.yaw;
+    yawTarget = clamp(Math.atan2(Math.sin(diff), Math.cos(diff)) * 0.3, -0.25, 0.25) * k;
+    s.speed *= Math.exp(-ANCHOR_DRAG * dt);
+    s.slip *= Math.exp(-ANCHOR_DRAG * dt);
+  }
+  s.yawRate += (yawTarget - s.yawRate) * (1 - Math.exp(-dt * 1.5));
   s.yaw += s.yawRate * dt;
   s.slip += s.speed * s.yawRate * 0.4 * dt; // momentum carries the hull to the outside of the turn
   s.slip *= Math.exp(-2.5 * dt); // keel grip

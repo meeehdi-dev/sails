@@ -291,3 +291,36 @@ test('speed response is asymmetric: closing the same gap downward is faster than
     windWeather.cap = 1;
   }
 });
+
+test('anchor: stops, drops the sail, steer is ignored, bow swings into the wind', () => {
+  windWeather.cap = 1;
+  const hold = (steer: number, n: number) =>
+    run(n, { throttle: 0, steer }, (s) => {
+      s.anchored = true;
+      s.speed = 7;
+      s.throttle = 1;
+      s.hoist = 1;
+      s.worldSec = 5000;
+    });
+  const b = hold(0, 60 * 5);
+  assert.ok(Math.abs(b.speed) < 0.3, `speed ${b.speed}`);
+  assert.equal(b.throttle, 0);
+  assert.equal(hold(0, 60 * 3).hoist, 0);
+  const a = hold(0, 60 * 20),
+    c = hold(1, 60 * 20);
+  assert.equal(a.yaw, c.yaw);
+  const long = hold(1, 60 * 60);
+  windAt(long.worldSec, w);
+  assert.ok(w.strength > 0.2, `strength ${w.strength}`);
+  assert.ok(alongWind(long.yaw, w) < -0.95, `along ${alongWind(long.yaw, w)}`);
+});
+
+test('anchor: throttle input raises it', () => {
+  const b = createBoat();
+  b.anchored = true;
+  stepBoat(b, { throttle: 0, steer: 0 }, DT, () => 0);
+  assert.equal(b.anchored, true);
+  stepBoat(b, { throttle: 1, steer: 0 }, DT, () => 0);
+  assert.equal(b.anchored, false);
+  assert.ok(b.throttle > 0);
+});
