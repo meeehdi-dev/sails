@@ -1,5 +1,5 @@
 // Other players' boats: a pool of the nearest SHOWN_MAX, interpolated 200 ms behind, sitting on the waves.
-// Name tag and gesture bubbles are DOM labels (textContent only). Boats appear and vanish by rising from / sinking into the sea.
+// Name tag and gesture bubbles are DOM labels (textContent only). Boats arrive by rising from the sea (RISE_S) and leave by sinking bow-down with a list (SINK_S); the water mask is off while the deck is under.
 import { PerspectiveCamera, Vector3, type Scene } from 'three';
 import type { Hull } from '../boat/bump.ts';
 import { createRemoteBoat, type RemoteBoat } from '../boat/model.ts';
@@ -24,7 +24,10 @@ const ANCHOR_R = 15,
   ANCHOR_LEAVE = 30;
 const FLASH_S = 2.4,
   BUBBLE_S = 3,
-  FADE_S = 1.2,
+  RISE_S = 2.5,
+  SINK_S = 3,
+  /** Depth (m) of a boat at fade 0: below the tallest mast. */
+  DEPTH = 7,
   /** A player missing from this many ms of snapshots is gone. */
   GONE_MS = 1500;
 const ICON: Partial<Record<GestureKind, string>> = { wave: '👋', anchor: '⚓' };
@@ -42,6 +45,12 @@ interface Label {
   x: number;
   y: number;
 }
+/** ±0.25 rad from a hash of the id. */
+const hashList = (id: string): number => {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) | 0;
+  return ((h & 1023) / 1023 - 0.5) * 0.5;
+};
 const label = (cls: string): Label => {
   const node = el('p', cls);
   node.setAttribute('aria-hidden', 'true');
@@ -69,6 +78,8 @@ interface Remote {
   loading: boolean;
   /** 0..1 rise from the sea; `leaving` takes it back to 0 and drops the entry. */
   fade: number;
+  /** Sink list side and size (rad), from the id. */
+  list: number;
   leaving: boolean;
   heave: number;
   pitch: number;
@@ -167,6 +178,7 @@ export function createRemotes(o: RemotesOpts): Remotes {
       boat: null,
       loading: false,
       fade: 0,
+      list: hashList(id),
       leaving: false,
       heave: 0,
       pitch: 0,
@@ -203,7 +215,6 @@ export function createRemotes(o: RemotesOpts): Remotes {
       r.boat?.dispose();
       r.boat = b;
       r.builtId = want;
-      b.group.scale.setScalar(0.001);
       o.scene.add(b.group);
       r.lampShown = !r.lamp; // force the first setLamp
     });
@@ -275,8 +286,8 @@ export function createRemotes(o: RemotesOpts): Remotes {
       hullCount = 0;
       for (const r of all.values()) {
         if (!r.leaving && f.nowMs - r.seen > GONE_MS) r.leaving = true;
-        if (r.leaving || !r.shown) r.fade = Math.max(0, r.fade - f.dt / FADE_S);
-        else if (r.boat) r.fade = Math.min(1, r.fade + f.dt / FADE_S);
+        if (r.leaving || !r.shown) r.fade = Math.max(0, r.fade - f.dt / SINK_S);
+        else if (r.boat) r.fade = Math.min(1, r.fade + f.dt / RISE_S);
         if (r.shown && !r.leaving) ensureBoat(r);
         if (!r.boat) {
           if (r.leaving && !r.loading) drop(r);
@@ -297,7 +308,7 @@ export function createRemotes(o: RemotesOpts): Remotes {
         sampleTrack(r.track, f.nowMs, r.pose);
         const { x, z, yaw } = r.pose;
         r.dist = Math.hypot(x - f.x, z - f.z);
-        if (!r.leaving && r.fade > 0.5) {
+        if (!r.leaving && r.fade > 0.7) {
           const h = hulls[hullCount] ?? (hulls[hullCount] = { x: 0, z: 0, yaw: 0 });
           h.x = x;
           h.z = z;
@@ -319,9 +330,10 @@ export function createRemotes(o: RemotesOpts): Remotes {
         r.roll += (Math.atan2(h3 - h2, 1.6) * 0.9 - r.roll) * k;
         const e = r.fade * r.fade * (3 - 2 * r.fade); // smoothstep
         const g = r.boat.group;
-        g.position.set(x - f.ox, r.heave + 0.1 - (1 - e) * 1.5, z - f.oz);
-        g.rotation.set(r.pitch, yaw, r.roll, 'YXZ');
-        g.scale.setScalar(0.001 + 0.999 * e);
+        const u = 1 - r.fade; // one curve both ways: sinking is it forwards (ease-in), rising backwards (ease-out)
+        g.position.set(x - f.ox, r.heave + 0.1 - DEPTH * u * u, z - f.oz);
+        g.rotation.set(r.pitch - 0.35 * u, yaw, r.roll + r.list * u, 'YXZ'); // -x pitch = bow down (boats face -Z)
+        r.boat.setMask(DEPTH * u * u < 0.7); // deck ~0.3 m under: no hole in the sea
         const fl = flashOn(f.nowMs, r.flashAt),
           lamp = fl >= 0 ? fl === 1 : r.lamp;
         stepRemoteRig(r.rig, f.dt, yaw, r.pose.speed, _wind.x, _wind.z, _wind.strength, r.fixHoist);

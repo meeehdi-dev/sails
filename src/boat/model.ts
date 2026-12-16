@@ -224,6 +224,8 @@ export interface RemoteBoat {
   /** Place it: position and rotation belong to the caller. */
   group: Group;
   setLamp(on: boolean): void;
+  /** The water mask cuts the sea out of the hull: turn it off while the hull is submerged. */
+  setMask(on: boolean): void;
   /** Boom angle (rad, + = leeward) and hoist 0..1; no-op for boats without a rig. */
   setRig(phi: number, hoist: number): void;
   /** Frees per-instance data; geometry and materials are shared and stay. */
@@ -281,7 +283,7 @@ export async function createRemoteBoat(id: string): Promise<RemoteBoat | null> {
     inst.root.position.y = e.y ?? 0;
     holder.add(inst.root);
   }
-  addWaterMask(holder, shape.maskGeo);
+  const mask = addWaterMask(holder, shape.maskGeo);
   const { lamp, foot } = shape;
   lampGeo ??= { bulb: new IcosahedronGeometry(0.17, 1), cap: new ConeGeometry(0.22, 0.2, 6) };
   const post = new Mesh(new CylinderGeometry(0.04, 0.05, lamp.y - 0.15 - (foot - 0.06), 5), postMat);
@@ -296,6 +298,9 @@ export async function createRemoteBoat(id: string): Promise<RemoteBoat | null> {
     group,
     setLamp(on) {
       bulb.material = on ? bulbOn : bulbOff;
+    },
+    setMask(on) {
+      mask.visible = on;
     },
     setRig(phi, hoist) {
       if (rig) applyRig(rig, phi, hoist, 0);
