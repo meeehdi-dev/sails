@@ -28,7 +28,7 @@ export interface Ocean {
   seabed: Mesh;
   /** Uniform array for the wake (WAKE_N * 4 floats). */
   wake: Float32Array;
-  /** Follow the boat (LOCAL coordinates), snapped to the grid step (divides the rebase, so facets never swim). */
+  /** Follow the boat (LOCAL coordinates), snapped to the grid step (divides the rebase, so the waves never swim). */
   follow(x: number, z: number): void;
   /** Number of valid uCalm entries (see setCalmSources). */
   setCalmCount(n: number): void;

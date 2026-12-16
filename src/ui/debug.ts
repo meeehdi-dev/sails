@@ -205,9 +205,6 @@ export function createDebugUI(
   slider('Crest foam', 0, 2, 0.05, 1, (v) => {
     G.uCrest.value = v;
   });
-  slider('Facets', 0, 1, 0.05, 0.6, (v) => {
-    G.uFacets.value = v;
-  });
   slider('Refraction', 0, 1, 0.05, 0.5, (v) => {
     G.uRefr.value = v;
   });

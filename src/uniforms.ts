@@ -29,7 +29,6 @@ export interface SharedUniforms {
   uSparkle: U<number>;
   uCausOn: U<number>;
   uCrest: U<number>;
-  uFacets: U<number>;
   uRefr: U<number>;
   /** 0..2 screen-space water reflections (0 = off; renderer sets it, 0 on low quality / in the cabin). */
   uSSR: U<number>;
@@ -95,7 +94,6 @@ export const G: SharedUniforms = {
   uSparkle: { value: 1 },
   uCausOn: { value: 1 },
   uCrest: { value: 1 },
-  uFacets: { value: 0.6 },
   uRefr: { value: 0.5 },
   uSSR: { value: 0 },
   uRain: { value: 0 },

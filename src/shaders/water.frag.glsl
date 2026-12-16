@@ -1,5 +1,5 @@
 uniform vec4 uWake[32]; uniform vec2 uOceanC,uBoatC,uRes,uNF,uNoiseOff; uniform sampler2D tUnder,tDepth;  // uNoiseOff: origin mod 16384 (see noise.glsl)
-uniform mat4 projectionMatrix; uniform vec2 uSSRq; uniform float uSSR; uniform float uUnder; uniform float uTransp,uScatter,uCrest,uFacets,uRefr;
+uniform mat4 projectionMatrix; uniform vec2 uSSRq; uniform float uSSR; uniform float uUnder; uniform float uTransp,uScatter,uCrest,uRefr;
 varying vec3 vW; varying vec2 vB; varying float vH; varying float vJ; varying vec3 vNs; varying float vCalm;
 const vec3 DEEP=vec3(0.05,0.24,0.42), SHAL=vec3(0.16,0.62,0.68), CLEAR=vec3(0.42,0.88,0.80), FOAM=vec3(0.95,0.98,1.0), TEAL=vec3(0.55,0.92,0.88);
 float eyeZ(float d){ float z=d*2.0-1.0; return 2.0*uNF.x*uNF.y/((uNF.y+uNF.x)-z*(uNF.y-uNF.x)); }
@@ -90,8 +90,7 @@ float wakeZ(vec2 wp,vec2 nb,float tex){
 }
 void main(){
   vec2 nb=vB+uNoiseOff;                                                           // noise coordinates, continuous across rebases
-  vec3 Nf=normalize(cross(dFdx(vW),dFdy(vW))); if(Nf.y<0.0) Nf=-Nf;                // faceted normal
-  vec3 N=normalize(mix(normalize(vNs),Nf,uFacets));
+  vec3 N=normalize(vNs);
   // two scrolling fbm layers perturb the normal so the light bands break up organically
   vec2 q1=nb*0.33+vec2(uTime*0.07,uTime*0.03), q2=nb*0.8-vec2(uTime*0.05,uTime*0.09);
   vec2 pn=(vec2(fbm3(q1),fbm3(q1+31.7))-0.5)*0.55+(vec2(fbm3(q2),fbm3(q2+17.3))-0.5)*0.35;
@@ -140,7 +139,7 @@ void main(){
     gl_FragColor=vec4(col,1.0);
     return;
   }
-  vec3 lamp=lampLight(vW,vec3(0.0,0.6,0.0)+N*0.4)*1.8;   // water is dark: boosted; a mostly-up normal keeps the pool smooth over the facets
+  vec3 lamp=lampLight(vW,vec3(0.0,0.6,0.0)+N*0.4)*1.8;   // water is dark: boosted; a mostly-up normal keeps the pool smooth
   float shW=shadowAt(vW,vec3(0.0,1.0,0.0)); vec2 shd=shadowTerms(shW);
   vec3 lit=(uAmbient+uSunCol*tb(dot(N,uSunDir))*shd.x+uMoonCol*tb(dot(N,uMoonDir))*shd.y)*0.8+lamp;
 
