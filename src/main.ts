@@ -266,7 +266,7 @@ bindSession({
     boat.x = s.x;
     boat.z = s.z;
     boat.yaw = s.yaw;
-    boat.speed = 0;
+    boat.speed = boat.slip = 0;
     boat.yawRate = 0;
     recenter(origin, s.x, s.z);
     wake.t.fill(-1e9);
@@ -998,7 +998,7 @@ function frame(now: number): void {
     boat.x = hx;
     boat.z = hz;
     boat.yaw = hy;
-    boat.speed = 0;
+    boat.speed = boat.slip = 0;
     boat.yawRate = 0;
   } // bob in place: heave/pitch/roll still run
   if (acc > STEP) acc = 0; // dropped frames: don't spiral

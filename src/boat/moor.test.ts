@@ -24,8 +24,16 @@ const dock: Dock = { x: 100, z: 50, yaw: 0.7 };
 const spotOf = (b: MoorBoat, side = dockSide(dock, b.x, b.z)): MoorSpot =>
   moorSpot(dock, side, b.yaw, { x: 0, z: 0, yaw: 0 });
 const boatNear = (over: Partial<MoorBoat> = {}): MoorBoat => {
-  const s = spotOf({ x: dock.x + 9, z: dock.z - 3, yaw: dock.yaw + Math.PI, speed: 0, yawRate: 0, throttle: 0 });
-  return { x: s.x + 4, z: s.z + 3, yaw: s.yaw + 0.3, speed: 0.5, yawRate: 0.1, throttle: 0.15, ...over };
+  const s = spotOf({
+    x: dock.x + 9,
+    z: dock.z - 3,
+    yaw: dock.yaw + Math.PI,
+    speed: 0,
+    slip: 0,
+    yawRate: 0,
+    throttle: 0,
+  });
+  return { x: s.x + 4, z: s.z + 3, yaw: s.yaw + 0.3, speed: 0.5, slip: 0, yawRate: 0.1, throttle: 0.15, ...over };
 };
 const NONE: Hull[] = [];
 const run = (

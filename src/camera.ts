@@ -1,5 +1,5 @@
 import { PerspectiveCamera, Vector3 } from 'three';
-import type { BoatState } from './boat/physics.ts';
+import { MAX_SPEED, type BoatState } from './boat/physics.ts';
 import type { Input } from './input.ts';
 import { DEFAULT_PITCH, MAX_PITCH, MIN_PITCH } from './input.ts';
 import { SEABED_Y } from './ocean/ocean.ts';
@@ -24,6 +24,7 @@ const target = new Vector3(),
 /** Heading starts at the boat yaw so screenshots are deterministic. */
 export function createChaseCamera(camera: PerspectiveCamera, yaw: number): ChaseCamera {
   let init = false;
+  let spd = 0; // eased 0..1 speed fraction
   const cam: ChaseCamera = {
     heading: yaw,
     shift(dx, dz) {
@@ -34,10 +35,12 @@ export function createChaseCamera(camera: PerspectiveCamera, yaw: number): Chase
     },
     snap(yaw) {
       init = false;
+      spd = 0;
       cam.heading = yaw;
     },
     update(dt, t, boat, boatY, input, ox, oz) {
-      cam.heading += wrap(boat.yaw - cam.heading) * (1 - Math.exp(-dt * 1.4));
+      spd += (clamp(Math.abs(boat.speed) / MAX_SPEED, 0, 1) - spd) * (1 - Math.exp(-dt * 1.2));
+      cam.heading += wrap(boat.yaw - cam.heading) * (1 - Math.exp(-dt * 1.4 * (1 - 0.5 * spd)));
       tmp.set(boat.x - ox, boatY + 1.4, boat.z - oz);
       if (!init) target.copy(tmp);
       else target.lerp(tmp, 1 - Math.exp(-dt * 3.5));
@@ -50,7 +53,7 @@ export function createChaseCamera(camera: PerspectiveCamera, yaw: number): Chase
       input.orbitPitch = clamp(input.orbitPitch, MIN_PITCH, MAX_PITCH);
       const a = cam.heading + input.orbitYaw,
         cp = Math.cos(input.orbitPitch),
-        d = input.camDist;
+        d = input.camDist * (1 + 0.15 * spd);
       want.set(
         target.x + Math.sin(a) * cp * d + Math.sin(t * 0.4) * 0.25,
         target.y + Math.sin(input.orbitPitch) * d + Math.sin(t * 0.55) * 0.2,

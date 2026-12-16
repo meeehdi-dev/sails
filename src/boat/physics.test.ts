@@ -131,7 +131,8 @@ test('sails=false (motor boats) keep the old rule: cruise upwind, +strength down
   windWeather.cap = 0;
   try {
     const speeds = [0, 1, 2, 3, 4].map((y) => settle(y, false).speed);
-    for (const v of speeds) assert.ok(Math.abs(v - 7.5) < 0.05, `calm speed ${v}`);
+    // 0.1: turn cost from the built-in steer wobble
+    for (const v of speeds) assert.ok(Math.abs(v - 7.5) < 0.1, `calm speed ${v}`);
   } finally {
     windWeather.cap = 1;
   }
@@ -146,6 +147,54 @@ test('hoist: 0 at throttle 0 and in reverse, 1 at full throttle', () => {
   assert.ok(h(0) < 0.01, `idle ${h(0)}`);
   assert.ok(h(REVERSE) < 0.01, `reverse ${h(REVERSE)}`);
   assert.ok(h(1) > 0.99, `full ${h(1)}`);
+});
+
+test('hoist follows the throttle linearly and drops from 1 to 0 at a constant rate', () => {
+  const half = run(60 * 10, { throttle: 0, steer: 0 }, (s) => {
+    s.throttle = 0.5;
+  });
+  assert.ok(Math.abs(half.hoist - 0.5) < 1e-9, `half ${half.hoist}`);
+  const drop = run(80, { throttle: 0, steer: 0 }, (s) => {
+    s.hoist = 1;
+  });
+  assert.equal(drop.hoist, 0);
+});
+
+test('turning costs speed', () => {
+  const go = (steer: number) => {
+    const b = createBoat(0, 0, 0);
+    b.speed = 5;
+    b.throttle = 0.7;
+    for (let i = 0; i < 240; i++) stepBoat(b, { throttle: 0, steer }, DT, () => 0); // flat sea: no surf noise
+    return b.speed;
+  };
+  assert.ok(go(1) < go(0) - 0.05, `${go(1)} vs ${go(0)}`);
+});
+
+test('surfing: a boat on a downhill slope ends up faster than on an uphill one', () => {
+  const go = (slope: number) => {
+    const b = createBoat(0, 0, 0);
+    b.speed = 4;
+    b.throttle = 0.5;
+    for (let i = 0; i < 180; i++) stepBoat(b, { throttle: 0, steer: 0 }, DT, (_x, z) => slope * z); // + slope: bow (-z) is lower
+    return b.speed;
+  };
+  assert.ok(go(0.2) > go(-0.2) + 0.1, `${go(0.2)} vs ${go(-0.2)}`);
+});
+
+test('sideslip: a hard turn kicks slip out, the keel kills it, and it is deterministic', () => {
+  const a = run(120, { throttle: 0, steer: 1 }, (s) => {
+    s.speed = 6;
+    s.throttle = 0.8;
+  });
+  assert.ok(Math.abs(a.slip) > 0.05, `slip ${a.slip}`);
+  const b = run(60 * 5, { throttle: 0, steer: 0 }, (s) => {
+    s.slip = a.slip;
+    s.steer = 0;
+    s.speed = 6;
+    s.throttle = 0.8;
+  });
+  assert.ok(Math.abs(b.slip) < 0.05, `decayed ${b.slip}`);
 });
 
 test('trimTarget: leeward side, grows close-hauled < beam < run, keeps side near a dead run', () => {
@@ -217,5 +266,28 @@ test('settleSails matches what stepBoat converges to', () => {
     for (let i = 0; i < 60 * 30; i++) stepBoat(b, { throttle: 0, steer: 0 }, DT, () => 0);
     assert.ok(Math.abs(a.sailPhi - b.sailPhi) < 0.1, `phi ${a.sailPhi} vs ${b.sailPhi}`);
     assert.ok(Math.abs(a.hoist - b.hoist) < 0.01, `hoist ${a.hoist} vs ${b.hoist}`);
+  }
+});
+
+test('speed response is asymmetric: closing the same gap downward is faster than upward', () => {
+  windWeather.cap = 0; // calm: target speed is exactly throttle * CRUISE
+  try {
+    const time = (from: number) => {
+      const b = createBoat(0, 0, 0);
+      b.sails = false;
+      b.throttle = 0.5;
+      b.speed = from;
+      let n = 0;
+      while (Math.abs(b.speed - 3.75) > 0.3 && n < 60 * 60) {
+        stepBoat(b, { throttle: 0, steer: 0 }, DT, () => 0);
+        n++;
+      }
+      return n;
+    };
+    const down = time(5.25),
+      up = time(2.25);
+    assert.ok(down < up * 0.8, `down ${down} up ${up}`);
+  } finally {
+    windWeather.cap = 1;
   }
 });

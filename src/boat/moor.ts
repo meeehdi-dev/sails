@@ -69,6 +69,7 @@ export interface MoorBoat {
   z: number;
   yaw: number;
   speed: number;
+  slip: number;
   yawRate: number;
   throttle: number;
 }
@@ -127,6 +128,6 @@ export function stepMoor(
   boat.x += dx * c;
   boat.z += dz * c;
   boat.yaw += wrap(spot.yaw - boat.yaw) * k;
-  boat.speed = boat.yawRate = 0;
+  boat.speed = boat.slip = boat.yawRate = 0;
   return true;
 }

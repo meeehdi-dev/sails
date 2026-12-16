@@ -7,6 +7,8 @@ export interface BoatState {
   z: number;
   yaw: number;
   speed: number;
+  /** Sideways speed (m/s, + = local +X): kicked out by turns, killed by the keel. */
+  slip: number;
   yawRate: number;
   throttle: number;
   steer: number;
@@ -18,7 +20,7 @@ export interface BoatState {
   rollV: number;
   sailPhi: number;
   belly: number;
-  /** Sail hoist 0..1 (eased toward the throttle; 0 when stopped or reversing). */
+  /** Sail hoist 0..1 (follows the throttle at a constant rate; 0 when stopped or reversing). */
   hoist: number;
   /** True for sail boats: wind trims speed by point of sail. False (motor boats) keeps the old downwind bonus. */
   sails: boolean;
@@ -87,6 +89,7 @@ export function createBoat(x = 0, z = 0, yaw = 0): BoatState {
     z,
     yaw,
     speed: 0,
+    slip: 0,
     yawRate: 0,
     throttle: 0,
     steer: 0,
@@ -105,6 +108,8 @@ export function createBoat(x = 0, z = 0, yaw = 0): BoatState {
   };
 }
 
+/** Sail hoist change per second. */
+const HOIST_RATE = 0.8;
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 
 /** Snaps the sail state to what stepBoat converges to at the current throttle, yaw and `worldSec` (debug starts). */
@@ -113,7 +118,7 @@ export function settleSails(s: BoatState): void {
   const sy = Math.sin(s.yaw),
     cy = Math.cos(s.yaw);
   s.sailPhi = trimTarget(wind.x * cy - wind.z * sy, wind.x * sy + wind.z * cy) * smooth(0, 0.3, wind.strength);
-  s.hoist = s.throttle > 0 ? smooth(0, 1, s.throttle) : 0;
+  s.hoist = clamp(s.throttle, 0, 1);
 }
 
 export function stepBoat(
@@ -136,15 +141,20 @@ export function stepBoat(
   const lx = wx * cy - wz * sy; // wind in boat space (unscaled; k applied at use sites)
   const lz = wx * sy + wz * cy;
   const along = alongWind(s.yaw, wind);
-  s.hoist += ((s.throttle > 0 ? smooth(0, 1, s.throttle) : 0) - s.hoist) * (1 - Math.exp(-dt * 1.2));
+  const dh = clamp(s.throttle, 0, 1) - s.hoist; // constant rate: the sail tracks the throttle and arrives exactly
+  s.hoist += clamp(dh, -HOIST_RATE * dt, HOIST_RATE * dt);
   const gain = s.sails ? wind.strength * k * sailDrive(along) * s.hoist : Math.max(0, along) * wind.strength;
   const target = s.throttle > 0 ? Math.min(MAX_SPEED, s.throttle * CRUISE * (1 + gain)) : s.throttle * CRUISE;
-  s.speed += (target - s.speed) * (1 - Math.exp(-dt * 0.5));
+  s.speed += (target - s.speed) * (1 - Math.exp(-dt * (Math.abs(target) > Math.abs(s.speed) ? 0.5 : 0.8)));
+  s.speed *= 1 - Math.abs(s.yawRate) * 0.15 * dt; // turns cost speed
+  s.speed -= Math.sin(s.pitch) * 2 * dt * Math.min(1, Math.abs(s.speed) / 2); // surf: pitch > 0 is bow up, so downhill (< 0) speeds up; no push on a stopped boat
   s.yawRate +=
     (s.steer * 0.7 * (0.3 + 0.7 * Math.min(Math.abs(s.speed) / 3, 1)) - s.yawRate) * (1 - Math.exp(-dt * 1.5));
   s.yaw += s.yawRate * dt;
-  s.x -= Math.sin(s.yaw) * s.speed * dt;
-  s.z -= Math.cos(s.yaw) * s.speed * dt;
+  s.slip += s.speed * s.yawRate * 0.4 * dt; // momentum carries the hull to the outside of the turn
+  s.slip *= Math.exp(-2.5 * dt); // keel grip
+  s.x += Math.cos(s.yaw) * s.slip * dt - Math.sin(s.yaw) * s.speed * dt;
+  s.z -= Math.sin(s.yaw) * s.slip * dt + Math.cos(s.yaw) * s.speed * dt;
   let impact = 0;
   if (islands) for (let i = 0; i < islands.length; i++) impact = Math.max(impact, collide(s, islands[i]!, dt));
 
@@ -202,5 +212,6 @@ function collide(s: BoatState, c: Circle, dt: number): number {
   const diff = Math.atan2(-tx, -tz) - s.yaw;
   s.yaw += Math.atan2(Math.sin(diff), Math.cos(diff)) * Math.min(1, 4 * dt);
   s.speed *= 1 + into * 0.9 * dt;
+  s.slip *= 1 + into * 0.9 * dt;
   return impact;
 }

@@ -8,7 +8,8 @@ test('hoistScale never reaches 0 or exceeds 1', () => {
   assert.equal(hoistScale(0), MIN_HOIST);
   assert.equal(hoistScale(-1), MIN_HOIST);
   assert.equal(hoistScale(2), 1);
-  assert.equal(hoistScale(0.5), 0.5);
+  assert.ok(Math.abs(hoistScale(0.5) - 0.6) < 1e-12);
+  assert.equal(hoistScale(1), 1);
 });
 
 test('jibAxis: tack = lowest forward vertex, head = highest', () => {

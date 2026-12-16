@@ -43,6 +43,7 @@ export function bumpBoats(s: BoatState, others: readonly Hull[], n: number, dt: 
     if (into < 0) {
       impact = Math.max(impact, -into * Math.abs(s.speed));
       s.speed *= 1 + into * DRAG * dt;
+      s.slip *= 1 + into * DRAG * dt;
     }
   }
   return impact;

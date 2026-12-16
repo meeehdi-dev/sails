@@ -9,8 +9,8 @@ export interface RigData {
 }
 
 /** The sail always keeps this fraction of its height for display, so it never disappears when slow or stopped. */
-export const MIN_HOIST = 0.35;
-export const hoistScale = (h: number): number => Math.max(MIN_HOIST, Math.min(1, h));
+export const MIN_HOIST = 0.2;
+export const hoistScale = (h: number): number => MIN_HOIST + (1 - MIN_HOIST) * Math.min(1, Math.max(0, h));
 
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 
@@ -135,6 +135,6 @@ export function applyRig(r: Rig, phi: number, hoist: number, flutter: number): v
       .copy(r.jibQ)
       .multiply(_q.setFromAxisAngle(Y, clamp(phi, -r.maxTrim, r.maxTrim) * 0.8 * h + flutter));
     r.jibFurl.scale.set(h, 1, h);
-    r.jibFurl.rotation.y = (1 - h) * 0.6; // ~0.4 rad at the floor: stays along the stay
+    r.jibFurl.rotation.y = (1 - h) * 0.6; // 0.6 * (1 - MIN_HOIST) = 0.48 rad at the floor: stays along the stay
   }
 }
