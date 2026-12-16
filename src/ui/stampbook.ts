@@ -35,6 +35,8 @@ export interface Stampbook {
   close(): boolean;
   toggle(): void;
   markNew(key: string): void;
+  /** Re-reads stamps and poems and repaints; no-op while closed. */
+  refresh(): void;
   destroy(): void;
 }
 
@@ -257,6 +259,17 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     });
     if (shell.isOpen) landNew();
   }
+  function refresh(): void {
+    if (!shell.isOpen) return;
+    pages = layoutPages(o.getStamps());
+    poems = o.getPoems();
+    shell.setSpread(Math.min(shell.spread, spreadCount() - 1));
+    // A turn's final repaint picks up the fresh data; the almanac has its own ticker.
+    if (turning || tab === 'almanac') return;
+    clearTimers();
+    repaint();
+    landNew();
+  }
   const close = (): boolean => shell.close();
 
   // B opens from anywhere (closing is a shell key, so it works while the book has focus)
@@ -286,6 +299,7 @@ export function createStampbook(o: StampbookOptions): Stampbook {
     close,
     toggle: () => (shell.isOpen ? close() : o.canOpen() && open()),
     markNew: (key) => void fresh.add(key),
+    refresh,
     destroy() {
       removeEventListener('keydown', onKey, true);
       stopTick();

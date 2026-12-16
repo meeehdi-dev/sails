@@ -403,6 +403,7 @@ const clearVisits = (): void => {
   shared = emptyShared();
   chartsFetchCell = '';
   applyCharts();
+  stampbook.refresh();
 };
 /** Rebuilds everything the map and the arrival detectors know from `charts`, `shared` and `myVisits`. */
 function applyCharts(): void {
@@ -466,6 +467,7 @@ function loadVisits(): void {
         .list()
         .flatMap((p) => (p.kind === 'poem' ? [{ kind: p.kind, key: p.key, at: 0, hour: 0, moon: 0 }] : [])),
     ]);
+    stampbook.refresh();
     for (const p of pendingVisits.list()) record(p.kind, p.key, p.apply, p.fanfare); // posted before a drop: send again
   });
 }
@@ -1003,22 +1005,22 @@ function frame(now: number): void {
   // bow vertical speed (bow is 2.2 m ahead); at rest a wave only laps the hull, so the splash scales with speed
   dropLvl = drop.step(dt, boat.heaveV + boat.pitchV * 2.2) * (0.12 + 0.88 * Math.min(1, Math.abs(boat.speed) / 4)); // 4 m/s: a typical cruise
   islands.update(boat.x, boat.z); // no-op unless the boat changed cell
-  if (live) {
-    if (discoverySeed !== seed) {
-      discoverySeed = seed;
-      pendingVisits.clear();
-      clearVisits();
-      if (params.chartsDemo) {
-        charts = demoCharts(seed, boat.x, boat.z);
-        applyCharts();
-        map.setCities(
-          charts.visited.map((id) => cityById(id, seed, params.city)).filter((c): c is AtlasCity => c !== null),
-        );
-      }
+  if (discoverySeed !== seed) {
+    discoverySeed = seed;
+    pendingVisits.clear();
+    clearVisits();
+    if (params.chartsDemo) {
+      charts = demoCharts(seed, boat.x, boat.z);
+      applyCharts();
+      map.setCities(
+        charts.visited.map((id) => cityById(id, seed, params.city)).filter((c): c is AtlasCity => c !== null),
+      );
     }
-    if (online.status !== 'online' && visitsLoaded) clearVisits(); // offline shows nothing, and says so
-    map.setOffline(sharedOn() && !visitsLoaded);
-    loadVisits();
+  }
+  if (online.status !== 'online' && visitsLoaded) clearVisits(); // offline shows nothing, and says so
+  map.setOffline(sharedOn() && !visitsLoaded);
+  loadVisits();
+  if (live) {
     const ev = discovery.update(nearestCity(boat.x, boat.z, nearCity, REARM_DIST) ? nearCity : null);
     cityEv = ev;
     if (ev?.kind === 'left') shell.announce(null, 'Open sea');
