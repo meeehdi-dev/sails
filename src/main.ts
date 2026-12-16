@@ -1326,3 +1326,10 @@ void boatLoad.then(() => {
       for (const d of demo.slice(0, demoAnn)) shell.announce(...d);
     }, 1500);
 });
+
+// A hidden tab stops the frame loop's inputs but not the boat: park it instead of letting it sail on unseen.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  boat.throttle = 0;
+  boat.speed = boat.slip = boat.yawRate = 0;
+});
