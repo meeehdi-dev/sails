@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { headingAngle, latLong, lerpView, toScreen, toWorld, zoomAt, type MapView } from './mapview.ts';
+import {
+  headingAngle,
+  latLong,
+  lerpView,
+  scaleStep,
+  toScreen,
+  MILE,
+  toWorld,
+  zoomAt,
+  type MapView,
+} from './mapview.ts';
 
 const mk = (): MapView => ({ cx: 400, cy: 300, wx: 50, wz: -20, scale: 2 });
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
@@ -62,4 +72,20 @@ test('latLong: rounds to tenths first so minutes carry instead of showing 60.0�
 test('latLong: hemisphere flips across 0°', () => {
   assert.equal(latLong(0, 40 * 60 * 1852 + 1852 * 0.5), '0°00.5′ S  20°00.0′ W');
   assert.equal(latLong(20 * 60 * 1852 + 1852 * 1.5, 0), '40°00.0′ N  0°01.5′ E');
+});
+
+test('scaleStep picks the largest nautical step that fits', () => {
+  assert.equal(scaleStep(0.02, 180).label, '2 miles'); // 1852*.02=37, 5mi=185 > 180
+  assert.equal(scaleStep(0.8, 180).label, '1 cable'); // 5 cables = 740px, 1 cable = 148px
+  assert.equal(scaleStep(5, 180).label, '1 cable'); // nothing fits: smallest
+  assert.equal(scaleStep(0.09, 180).ticks, 10); // 1 mile = 167px
+  assert.equal(scaleStep(0.09, 180).label, '1 mile');
+});
+
+test('scaleStep upper steps and the <= boundary', () => {
+  assert.equal(scaleStep(180 / (5 * MILE), 180).label, '5 miles');
+  assert.equal(scaleStep(180 / (5 * MILE) + 1e-6, 180).label, '2 miles');
+  assert.equal(scaleStep(0.0019, 180).label, '50 miles'); // 176 px
+  assert.equal(scaleStep(0.0019, 180).ticks, 5);
+  assert.equal(scaleStep(0.004, 180).label, '20 miles'); // 148 px; 50 miles = 370 px
 });

@@ -1,7 +1,7 @@
 // PURE verse fill: turns a Poem into poem lines. Deterministic from the poem (cityId + step data), no randomness.
 import { hash3 } from '../world/rng.ts';
 import { STEP_TYPES, type Poem } from './poem.ts';
-import { latLong } from '../ui/mapview.ts';
+import { CABLE, MILE, latLong } from '../ui/mapview.ts';
 import { HINTS, ISLES, VERSES } from './verses.ts';
 
 const DIR_WORDS = { W: 'setting sun', E: 'rising sun', N: 'pole star' } as const;
@@ -46,8 +46,6 @@ const pos = (x: number, z: number): string => latLong(x, z).replace('  ', ', ');
 
 const NUM = ['', 'a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const num = (k: number): string => NUM[k] ?? String(k); // shortcut: digits past ten (never reached by poem legs)
-const CABLE = 185.2,
-  MILE = 1852;
 /** A distance in sailor's words: half cables under 0.975 nm (min a cable), half miles above. */
 export function spanOf(m: number): string {
   const cab = m < 0.975 * MILE;

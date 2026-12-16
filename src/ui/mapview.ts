@@ -1,3 +1,7 @@
+/** Nautical units in metres. */
+export const CABLE = 185.2,
+  MILE = 1852;
+
 /** Pure north-up map transform: screen x = world x, screen y = world z (forward at yaw 0 is -z, up). */
 export interface MapView {
   cx: number;
@@ -63,4 +67,31 @@ export function latLong(x: number, z: number): string {
   const lat = ORIGIN_LAT + Math.round(-z / M_PER_TENTH);
   const lon = -ORIGIN_LON + Math.round(x / M_PER_TENTH);
   return `${dm(lat, 'N', 'S')}  ${dm(lon, 'E', 'W')}`;
+}
+
+export interface ScaleStep {
+  m: number;
+  label: string;
+  ticks: number;
+}
+
+const STEPS: readonly ScaleStep[] = [
+  { m: CABLE, label: '1 cable', ticks: 1 },
+  { m: 2 * CABLE, label: '2 cables', ticks: 2 },
+  { m: 5 * CABLE, label: '5 cables', ticks: 5 },
+  { m: MILE, label: '1 mile', ticks: 10 },
+  { m: 2 * MILE, label: '2 miles', ticks: 2 },
+  { m: 5 * MILE, label: '5 miles', ticks: 5 },
+  { m: 10 * MILE, label: '10 miles', ticks: 10 },
+  { m: 20 * MILE, label: '20 miles', ticks: 4 },
+  { m: 50 * MILE, label: '50 miles', ticks: 5 },
+];
+
+/** Largest nautical scale-bar length that fits in maxPx (smallest if none fits). Returns a shared entry: do not mutate. */
+export function scaleStep(pxPerM: number, maxPx: number): ScaleStep {
+  let best = STEPS[0]!;
+  for (let i = 1; i < STEPS.length; i++) {
+    if (STEPS[i]!.m * pxPerM <= maxPx) best = STEPS[i]!;
+  }
+  return best;
 }

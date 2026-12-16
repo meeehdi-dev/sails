@@ -4,7 +4,19 @@ import { CHARTS, CHART_PATHS, ICONS } from './map-icons.ts';
 import { MENU_ICONS } from './shell-icons.ts';
 import { THEMES, type ThemeId } from '../world/themes.ts';
 import type { Poems } from '../poems/poems.ts';
-import { headingAngle, latLong, lerpView, toScreen, toWorld, zoomAt, type MapView, type Pt } from './mapview.ts';
+import {
+  CABLE,
+  MILE,
+  headingAngle,
+  latLong,
+  lerpView,
+  scaleStep,
+  toScreen,
+  toWorld,
+  zoomAt,
+  type MapView,
+  type Pt,
+} from './mapview.ts';
 
 export interface MapCity {
   id: string | number;
@@ -69,6 +81,7 @@ const BG = 'rgba(14,26,43,.55)';
 const INK = '#0e1a2b';
 const LINE = 'rgba(233,241,243,.22)';
 const FOAM = '#e9f1f3';
+const CAPTION = `1 cable = ${Math.round(CABLE)} m · 1 mile = ${MILE} m`;
 const HALO = 'rgba(14,26,43,.45)';
 const LAMP = '#ffbe6b';
 
@@ -148,6 +161,7 @@ export function createMap(): SailsMap {
   let H = 0;
   let dpr = 1;
   let maxR = 0;
+  let barY = 0; // scale bar baseline, px
   let R = 110; // minimap radius, px; set in layout() and exported as --mp-r
   // Measures env(safe-area-inset-*) in px (not readable from JS otherwise).
   const inset = document.createElement('div');
@@ -182,6 +196,8 @@ export function createMap(): SailsMap {
     const cs = getComputedStyle(inset);
     const left = Math.min(40, Math.max(16, W * 0.03)) + (parseFloat(cs.paddingLeft) || 0);
     const bottom = Math.min(32, Math.max(14, H * 0.03)) + (parseFloat(cs.paddingBottom) || 0);
+    // narrow screens: bar at top centre, below the close button and offline note (bottom corners are busy)
+    barY = W < 660 ? (parseFloat(cs.paddingTop) || 0) + Math.min(32, Math.max(14, H * 0.03)) + 98 : H - bottom; // 98 = note top 48 + note ~22 + gap 10 + bar label 18
     mini.cx = left + R;
     mini.cy = H - bottom - R;
     full.cx = W / 2;
@@ -396,6 +412,38 @@ export function createMap(): SailsMap {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  function drawScaleBar(scale: number, e: number): void {
+    const st = scaleStep(scale, W < 660 ? 120 : 180);
+    const w = st.m * scale;
+    const x0 = Math.round(W / 2 - w / 2) + 0.5;
+    const y = Math.round(barY - 18) - 0.5; // bar top; caption sits on the baseline
+    const h = 5;
+    ctx.globalAlpha = e;
+    ctx.fillStyle = FOAM;
+    ctx.strokeStyle = FOAM;
+    ctx.lineWidth = 1;
+    const sw = w / st.ticks;
+    for (let i = 0; i < st.ticks; i += 2) ctx.fillRect(x0 + i * sw, y, sw, h);
+    ctx.strokeRect(x0, y, w, h);
+    ctx.beginPath();
+    ctx.moveTo(x0, y - 3);
+    ctx.lineTo(x0, y + h + 3);
+    ctx.moveTo(x0 + w, y - 3);
+    ctx.lineTo(x0 + w, y + h + 3);
+    ctx.stroke();
+    ctx.font = '300 13px Jost, "Avenir Next", system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('0', x0 - 6, y + h);
+    ctx.textAlign = 'left';
+    ctx.fillText(st.label, x0 + w + 6, y + h);
+    ctx.globalAlpha = 0.6 * e;
+    ctx.font = '300 11px Jost, "Avenir Next", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(CAPTION, W / 2, y + h + 16);
+    ctx.globalAlpha = 1;
+  }
+
   function draw(yaw: number, e: number): void {
     const closed = progress === 0;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -472,6 +520,8 @@ export function createMap(): SailsMap {
       }
       ctx.globalAlpha = 1;
     }
+
+    if (e > 0.05) drawScaleBar(v.scale, e);
 
     // boat
     toScreen(v, boatX, boatZ, pt);
