@@ -1,4 +1,4 @@
-// PURE chart paths: a gently wandering line between two points (solved legs) and a wobbly closed search loop (current poem steps). No three import.
+// PURE chart paths: a gently wandering line between two points (solved legs) and a wobbly closed search zone (current poem steps). No three import.
 import { mulberry32 } from '../world/rng.ts';
 import { MILE } from '../ui/mapview.ts';
 
@@ -33,7 +33,7 @@ export function legPath(x0: number, z0: number, x1: number, z1: number, seed: nu
 }
 
 /**
- * Closed wobbly loop (48 x,z pairs, not repeating the first point) of about half a mile radius (or `r`) around a step's target: the
+ * Closed wobbly loop, an invisible trigger zone (48 x,z pairs, not repeating the first point) of about half a mile radius (or `r`) around a step's target: the
  * centre is offset by a seeded amount so the target (and its solve zone `rad`) stays inside but is not the middle.
  */
 export function areaPath(x: number, z: number, rad: number, seed: number, r = 0.5 * MILE): Float32Array {

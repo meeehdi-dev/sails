@@ -48,7 +48,7 @@ test('every leg has pts; solved-but-unfound entry shows the finale', () => {
   assert.equal(e.current, finaleOf(poemOf(a, seed, null)!));
 });
 
-test('a heard poem shows a search circle at once, until all steps are solved', () => {
+test('a heard poem has a search zone at once, until all steps are solved', () => {
   const [a] = ids as [string];
   const f = poemOf(a, seed, null)!;
   const poems = createPoems({ seed: () => seed, enabled: () => true, record: () => {}, announce: () => {} });
@@ -57,6 +57,6 @@ test('a heard poem shows a search circle at once, until all steps are solved', (
   assert.equal(poems.areas()[0]!.cityId, a);
   assert.equal(poems.areas()[0]!.theme, f.city.theme);
   assert.equal(poems.areas()[0]!.inner.length, 96);
-  poems.sync([row(`${a}:h`), ...f.steps.map((_, i) => row(`${a}:${i}`))]); // all steps solved: no circle left
+  poems.sync([row(`${a}:h`), ...f.steps.map((_, i) => row(`${a}:${i}`))]); // all steps solved: no zone left
   assert.equal(poems.areas().length, 0);
 });

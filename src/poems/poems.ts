@@ -25,13 +25,13 @@ export interface PoemLeg {
   /** Wandering path points, interleaved x,z (from `legPath`). */
   pts: Float32Array;
 }
-/** The search circle of a current step: about half a mile around its target, off-centre. */
+/** The hidden search zone of a current step: about half a mile around its target, off-centre. Never drawn; it only decides when `inner` shows. */
 export interface PoemArea {
   cityId: string;
   theme: ThemeId;
-  /** Closed loop points, interleaved x,z (from `areaPath`). */
+  /** Closed loop points, interleaved x,z (from `areaPath`); the invisible trigger zone. */
   pts: Float32Array;
-  /** 2-cable loop near the target, shown only while the boat is inside `pts`. */
+  /** 2-cable loop near the target, the only loop drawn, shown only while the boat is inside `pts`. */
   inner: Float32Array;
 }
 /** The revealed finale: every step solved, not yet found. */

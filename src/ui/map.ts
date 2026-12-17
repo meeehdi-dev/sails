@@ -358,7 +358,7 @@ export function createMap(): SailsMap {
   function drawPoems(v: MapView, src: Pick<Poems, 'legs' | 'areas'>): void {
     ctx.lineCap = 'round';
     ctx.setLineDash(DASH_LEG);
-    // Search circles of current poem steps (plus the 2-cable loop when the boat is inside either loop; the inner one can poke out of the big one): faint wash plus a dashed rim; culled by the loop's centre (midpoint of two opposite points; 0.65 mile leaves headroom over the 0.6 worst case).
+    // Current poem steps: the big loop is never drawn, it is only the trigger zone. The 2-cable inner loop (faint wash plus a dashed rim) shows when the boat is inside either loop (the inner one can poke out of the big one); culled by the big loop's centre (midpoint of two opposite points; 0.65 mile leaves headroom over the 0.6 worst case).
     const areas = src.areas(),
       reach = 0.65 * MILE * v.scale;
     for (let i = 0; i < areas.length; i++) {
@@ -367,19 +367,12 @@ export function createMap(): SailsMap {
       const o = p.length / 2; // index of the point opposite the first
       toScreen(v, (p[0]! + p[o]!) / 2, (p[1]! + p[o + 1]!) / 2, pt);
       if (!onScreen(pt, reach)) continue;
-      ctx.beginPath();
-      tracePts(v, p);
-      ctx.closePath();
-      ctx.fillStyle = ctx.strokeStyle = THEMES[a.theme].stamp.ink;
-      ctx.lineWidth = 1.5;
-      ctx.globalAlpha = 0.1;
-      ctx.fill();
-      ctx.globalAlpha = 0.6;
-      ctx.stroke();
       if (insideLoop(p, boatX, boatZ) || insideLoop(a.inner, boatX, boatZ)) {
         ctx.beginPath();
         tracePts(v, a.inner);
         ctx.closePath();
+        ctx.fillStyle = ctx.strokeStyle = THEMES[a.theme].stamp.ink;
+        ctx.lineWidth = 1.5;
         ctx.globalAlpha = 0.1;
         ctx.fill();
         ctx.globalAlpha = 0.6;
