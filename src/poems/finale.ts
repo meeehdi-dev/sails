@@ -12,7 +12,9 @@ import type { Poems, PoemFinale } from './poems.ts';
 const SHOW_R = 800,
   SINK_S = 6,
   SINK_Y = 2.5, // m
-  SINK_TILT = 0.3; // rad
+  SINK_TILT = 0.3, // rad
+  SLOPE_D = 1.5, // m, half the span the surface slope is sampled over (about the lantern's size)
+  SLOPE_K = 0.6; // share of the wave slope the lantern follows (a little less than the water: it has weight)
 
 export interface FinaleLantern {
   update(dt: number, T: number, bx: number, bz: number, ox: number, oz: number, night: number): void;
@@ -92,12 +94,17 @@ export function createFinaleLantern(scene: Scene, poems: Poems): FinaleLantern {
         e = k * k * (3 - 2 * k); // smoothstep
       tint.copy(glow).multiplyScalar((0.15 + 0.85 * night) * (1 - e));
       (light.uniforms['uEmissive']!.value as Color).copy(tint);
-      root.position.set(
-        nx - ox,
-        waveHeight(nx, nz, T) * farFlat(nx, nz, bx, bz) + Math.sin(T * 1.3) * 0.08 - SINK_Y * e,
-        nz - oz,
+      const flat = farFlat(nx, nz, bx, bz),
+        k2 = (SLOPE_K * flat) / (2 * SLOPE_D),
+        sx = (waveHeight(nx + SLOPE_D, nz, T) - waveHeight(nx - SLOPE_D, nz, T)) * k2,
+        sz = (waveHeight(nx, nz + SLOPE_D, T) - waveHeight(nx, nz - SLOPE_D, T)) * k2;
+      root.position.set(nx - ox, waveHeight(nx, nz, T) * flat + Math.sin(T * 1.3) * 0.08 - SINK_Y * e, nz - oz);
+      // tilt with the surface: up leans toward the normal (-dh/dx, 1, -dh/dz)
+      root.rotation.set(
+        Math.sin(T * 0.7) * 0.03 + SINK_TILT * e - Math.atan(sz),
+        Math.sin(T * 0.25) * 0.2,
+        Math.sin(T * 0.9) * 0.04 + Math.atan(sx),
       );
-      root.rotation.set(Math.sin(T * 0.7) * 0.03 + SINK_TILT * e, Math.sin(T * 0.25) * 0.2, Math.sin(T * 0.9) * 0.04);
     },
     dispose() {
       disposed = true;
