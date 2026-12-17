@@ -53,12 +53,15 @@ test('a stirred poem shows a search circle until its step is solved', () => {
   const f = poemOf(a, seed, null)!;
   const poems = createPoems({ seed: () => seed, enabled: () => true, record: () => {}, announce: () => {} });
   poems.sync([row(`${a}:h`)]);
+  assert.equal(poems.areas().length, 1); // sync shows the circle at once
+  poems.sync([]);
+  poems.listen(a); // a newly heard poem waits for sailing
   assert.equal(poems.areas().length, 0);
   const far = f.steps[0]!.x + 50000;
   for (let t = 0; t <= NUDGE_S + 1; t++) poems.tick(far, f.steps[0]!.z, 5, 1, null);
   assert.equal(poems.areas().length, 1);
   assert.equal(poems.areas()[0]!.cityId, a);
   assert.equal(poems.areas()[0]!.theme, f.city.theme);
-  poems.sync([row(`${a}:h`), row(`${a}:0`)]);
+  poems.sync([row(`${a}:h`), ...f.steps.map((_, i) => row(`${a}:${i}`))]); // all steps solved: no circle left
   assert.equal(poems.areas().length, 0);
 });

@@ -80,7 +80,11 @@ export function createOcean(scene: Scene, underRT: WebGLRenderTarget): Ocean {
   // Flat far sea out to ~2.9 km, so the plane's edge never shows once the fog lifts. A child: follows the plane, and is hidden with it in the under pass.
   const far = new Mesh(
     new RingGeometry(198, 2900, 96, 4).rotateX(-Math.PI / 2),
-    new ShaderMaterial({ uniforms: { ...G }, vertexShader: TOON_V, fragmentShader: SEA_FAR_F }),
+    new ShaderMaterial({
+      uniforms: { ...G, uWA: { value: WA }, uWP: { value: WP } },
+      vertexShader: TOON_V,
+      fragmentShader: SEA_FAR_F,
+    }),
   );
   far.frustumCulled = false;
   far.renderOrder = OCEAN_ORDER;

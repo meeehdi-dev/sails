@@ -233,6 +233,16 @@ export function dolphinPod(res: Res, c: Ctx, n: number, near: boolean): Actor | 
         } else {
           dx = c.fx * bv + (c.bx + c.fx * p.along + c.rx * p.side - p.x) * 0.45;
           dz = c.fz * bv + (c.bz + c.fz * p.along + c.rz * p.side - p.z) * 0.45;
+          // boat stopped: circle it instead of hovering at the side slot
+          const still = 1 - smooth(0.3, 1.5, Math.abs(c.speed));
+          if (still > 0) {
+            const ax = p.x - c.bx,
+              az = p.z - c.bz,
+              l = Math.hypot(ax, az) || 1,
+              pull = (Math.abs(p.side) + 4 - l) * 0.45;
+            dx += ((-az / l) * podSide * 3.5 + (ax / l) * pull - dx) * still;
+            dz += ((ax / l) * podSide * 3.5 + (az / l) * pull - dz) * still;
+          }
         }
         let l = Math.hypot(dx, dz);
         if (l > 11) {

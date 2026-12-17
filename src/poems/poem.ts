@@ -24,7 +24,7 @@ export const CIRCLE_PAD = 120;
 export const BEARING_RAD = 60;
 export const FINALE_RAD = 25;
 /** Sailing seconds on one step before the poem stirs (the chart shows a search circle). */
-export const NUDGE_S = 360;
+export const NUDGE_S = 60;
 const MIN_SPEED = 1;
 const MAX_FROM_HOME = 1536;
 const REACH_FORMS: readonly Form[] = ['twin', 'cove', 'chain', 'atoll', 'crescent', 'ring', 'cluster'];
@@ -319,7 +319,7 @@ export interface PoemTracker {
   /** Listening: starts tracking this poem from step 0 (no-op if already tracked). */
   hear(f: Poem): void;
   /** Rebuild from stored progress (also starts tracking): `solved` steps done, `found` the finale reached. */
-  setProgress(f: Poem, solved: number, found: boolean): void;
+  setProgress(f: Poem, solved: number, found: boolean, stirred?: boolean): void;
   /** Forget everything (seed change). */
   reset(): void;
   /** Live state of a heard poem, or null (do not mutate). */
@@ -388,7 +388,7 @@ export function createPoemTracker(): PoemTracker {
     hear(f) {
       if (!byId.has(f.cityId)) this.setProgress(f, 0, false);
     },
-    setProgress(f, solved, found) {
+    setProgress(f, solved, found, stirred = false) {
       let s = byId.get(f.cityId);
       if (!s) {
         s = {
@@ -409,7 +409,7 @@ export function createPoemTracker(): PoemTracker {
       s.poem = f;
       s.solved = Math.max(0, Math.min(f.steps.length, solved));
       s.found = found && s.solved === f.steps.length;
-      s.nudged = false;
+      s.nudged = stirred && !s.found && s.solved < f.steps.length;
       s.stuckS = 0;
       s.wind = 0;
       s.inRing = false;

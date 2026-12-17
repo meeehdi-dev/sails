@@ -2,5 +2,6 @@
 uniform vec2 uNoiseOff; varying vec3 vW;
 void main(){
   float f=1.0-exp(-pow(length(cameraPosition-vW)*uFogDens,2.0));
-  gl_FragColor=vec4(mix(farSea(vW,vW.xz+uNoiseOff,max(fwidth(vW.x),fwidth(vW.z))),uFogColor,f),1.0);
+  float px=max(fwidth(vW.x),fwidth(vW.z));
+  gl_FragColor=vec4(mix(farSea(vW,vW.xz+uNoiseOff,px,farN(vW,px)),uFogColor,f),1.0);
 }

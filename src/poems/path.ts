@@ -33,13 +33,13 @@ export function legPath(x0: number, z0: number, x1: number, z1: number, seed: nu
 }
 
 /**
- * Closed wobbly loop (48 x,z pairs, not repeating the first point) of about one mile around a step's target: the
+ * Closed wobbly loop (48 x,z pairs, not repeating the first point) of about half a mile radius around a step's target: the
  * centre is offset by a seeded amount so the target (and its solve zone `rad`) stays inside but is not the middle.
  */
 export function areaPath(x: number, z: number, rad: number, seed: number): Float32Array {
   const rnd = mulberry32(seed),
     ang = rnd() * Math.PI * 2,
-    off = rnd() * Math.max(0, Math.min(0.5 * MILE, 0.8 * MILE - rad)),
+    off = rnd() * Math.max(0, Math.min(0.25 * MILE, 0.4 * MILE - rad)),
     cx = x + Math.cos(ang) * off,
     cz = z + Math.sin(ang) * off,
     p1 = rnd() * Math.PI * 2,
@@ -48,7 +48,7 @@ export function areaPath(x: number, z: number, rad: number, seed: number): Float
     out = new Float32Array(AREA_PTS * 2);
   for (let k = 0; k < AREA_PTS; k++) {
     const t = (k / AREA_PTS) * Math.PI * 2,
-      r = MILE * (1 + 0.06 * Math.sin(2 * t + p1) + 0.04 * Math.sin(3 * t + p2) + 0.03 * Math.sin(5 * t + p3));
+      r = 0.5 * MILE * (1 + 0.06 * Math.sin(2 * t + p1) + 0.04 * Math.sin(3 * t + p2) + 0.03 * Math.sin(5 * t + p3));
     out[k * 2] = cx + Math.cos(t) * r;
     out[k * 2 + 1] = cz + Math.sin(t) * r;
   }

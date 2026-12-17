@@ -12,13 +12,14 @@ void main(){
     calm=min(calm,0.12+0.88*t*t*(3.0-2.0*t));
   }
   vCalm=calm;
-  calm*=1.0-smoothstep(160.0,190.0,length(base.xz-uOceanC));  // waves fade out toward the plane edge, where the flat far ring takes over (CPU height unaffected)
+  // height fades out over a long ramp toward the plane edge (flat far ring takes over; CPU height unaffected). The normal keeps the un-faded amplitude, so shading shows the wave pattern up to the edge.
+  float calmN=calm; calm*=1.0-smoothstep(90.0,190.0,length(base.xz-uOceanC));
   for(int i=0;i<4;i++){
-    vec4 w=uWA[i]; float a=w.w*uWaveStr*calm;
+    vec4 w=uWA[i]; float a=w.w*uWaveStr*calm, an=w.w*uWaveStr*calmN;
     float ph=w.z*(w.x*base.x+w.y*base.z)+uWP[i], c=cos(ph), s=sin(ph), q=uWB[i].y*a*w.z;
     d.xz+=w.xy*(uWB[i].y*a*c); d.y+=a*s;
     dxx-=q*s*w.x*w.x; dzz-=q*s*w.y*w.y; dxz-=q*s*w.x*w.y;          // horizontal displacement partials
-    dyx+=a*w.z*c*w.x; dyz+=a*w.z*c*w.y;                            // height slopes
+    dyx+=an*w.z*c*w.x; dyz+=an*w.z*c*w.y;                            // height slopes
   }
   vJ=(1.0+dxx)*(1.0+dzz)-dxz*dxz;                                  // Gerstner Jacobian: <1 where the surface folds
   vNs=normalize(cross(vec3(dxz,dyz,1.0+dzz),vec3(1.0+dxx,dyx,dxz)));

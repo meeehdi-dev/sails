@@ -197,7 +197,7 @@ test('carry fires on the discovery event at the destination only', () => {
   assert.equal(t.update(0, 0, 3, 1, { kind: 'discovered', id: 'd' })?.kind, 'step');
 });
 
-test('nudge after ~6 min of sailing, once; drifting does not count; setProgress restores', () => {
+test('nudge after ~1 min of sailing, once; drifting does not count; setProgress restores', () => {
   const f = mk([{ type: 'reach', parts: [{ x: 5000, z: 0, r: 10 }] }]);
   const t = createPoemTracker();
   t.hear(f);
@@ -210,8 +210,23 @@ test('nudge after ~6 min of sailing, once; drifting does not count; setProgress 
   assert.deepEqual(kinds, ['nudge']);
   t.setProgress(f, 1, false);
   assert.equal(t.stateOf('c')?.solved, 1);
+  t.setProgress(f, 0, false, true);
+  assert.equal(t.stateOf('c')?.nudged, true);
+  t.setProgress(f, 1, false);
   assert.equal(t.update(1000, 0, 3, 1, null)?.kind, 'found');
   assert.equal(t.update(1000, 0, 3, 1, null), null);
+});
+
+test('solving the current step clears its nudge', () => {
+  const f = mk([
+    { type: 'reach', parts: [{ x: 5000, z: 0, r: 10 }] },
+    { type: 'reach', parts: [{ x: 9000, z: 0, r: 10 }] },
+  ]);
+  const t = createPoemTracker();
+  t.setProgress(f, 0, false, true);
+  assert.equal(t.stateOf('c')?.nudged, true);
+  assert.equal(t.update(5000, 0, 3, 1, null)?.kind, 'step');
+  assert.equal(t.stateOf('c')?.nudged, false);
 });
 
 test('two poems solving on the same frame both emit, one frame apart', () => {

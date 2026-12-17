@@ -88,27 +88,33 @@ void main(){
   vec3 c = mix(uColor, vec3(1.0), core * 0.35) * (core * 2.0 + halo) * uA;
   gl_FragColor = vec4(c * T, 1.0);
 }`;
-// Beam: a soft horizontal cone. A ribbon around its (near-horizontal) axis that faces the camera: x across -1..1, y along 0..1.
+const BEAM_PITCH = (2.5 * Math.PI) / 180,
+  COS_E = Math.cos(BEAM_PITCH),
+  SIN_E = Math.sin(BEAM_PITCH);
+// Beam: a soft near-horizontal cone. A ribbon around its (near-horizontal) axis that faces the camera: x across -1..1, y along 0..1.
 const BEAM_V = /* glsl */ `
 uniform vec3 uPos, uDir; uniform float uLen, uW0, uW1;
-varying vec2 vP; varying float vD;
+varying vec2 vP; varying float vD; varying vec3 vV;
 void main(){
   vec3 c = uPos + uDir * (position.y * uLen);
   vec3 view = c - cameraPosition;
   vec3 sx = cross(uDir, view);
   vec3 side = dot(sx, sx) < 1e-6 ? vec3(0.0, 1.0, 0.0) : normalize(sx);
   vP = position.xy; vD = length(view);
+  vV = view;
   vec3 w = c + side * position.x * (uW0 + uW1 * position.y);
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
 const BEAM_F = /* glsl */ `
 uniform vec3 uColor; uniform float uA, uFogDens, uFogMul;
-varying vec2 vP; varying float vD;
+varying vec2 vP; varying float vD; varying vec3 vV;
+uniform vec3 uDir;
 void main(){
+  float vS = length(cross(uDir, normalize(vV))); // 0 when the beam points at the camera
   float across = 1.0 - abs(vP.x);
   across = across * across * (3.0 - 2.0 * across); // soft edges, no hard rim
   across *= across;                                 // brighter along the axis, a faint haze at the edge
-  float along = (1.0 - smoothstep(0.05, 1.0, vP.y)) * smoothstep(0.0, 0.04, vP.y) * smoothstep(6.0, 40.0, vD);
+  float along = (1.0 - smoothstep(0.05, 1.0, vP.y)) * smoothstep(0.0, 0.04, vP.y) * smoothstep(6.0, 40.0, vD) * smoothstep(0.05, 0.25, vS); // end-on: fade out, the glow flash covers it
   float T = exp(-vD * uFogDens * uFogMul);
   gl_FragColor = vec4(uColor * (across * along * uA * T), 1.0);
 }`;
@@ -439,7 +445,7 @@ export function createBeacons(
         s.beamA.value = bA;
         if (bA > 0.01) {
           const ang = beamAzimuth(b, t);
-          s.dir.set(Math.cos(ang), 0, Math.sin(ang)); // dead level from the lantern: it passes over a boat at sea
+          s.dir.set(Math.cos(ang) * COS_E, SIN_E, Math.sin(ang) * COS_E); // slight upward pitch: it stays above the horizon and clears a boat at sea
           s.beam.visible = true;
         }
         if (s.tower < 0 && dist < TOWER_R) claim(s, i);

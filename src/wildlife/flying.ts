@@ -252,6 +252,16 @@ export function createFlying(
       ty = 12 + (b.i % 4) * 1.5 + Math.sin(c.T * 0.3 + b.w) * 2;
       tvx = c.fx * c.speed;
       tvz = c.fz * c.speed;
+      // boat stopped: circle it (same orbit speed as an island flock) instead of hovering
+      const still = phase === 'leave' || phase === 'away' ? 0 : 1 - smooth(0.3, 1.5, Math.abs(c.speed));
+      if (still > 0) {
+        const R = 25,
+          a = c.T * (ORBIT_SPEED / R) * g.side + b.i * 0.5;
+        tx += (c.bx + Math.cos(a) * R - tx) * still;
+        tz += (c.bz + Math.sin(a) * R - tz) * still;
+        tvx += (-Math.sin(a) * g.side * ORBIT_SPEED - tvx) * still;
+        tvz += (Math.cos(a) * g.side * ORBIT_SPEED - tvz) * still;
+      }
     }
   }
 

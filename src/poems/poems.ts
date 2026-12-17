@@ -24,7 +24,7 @@ export interface PoemLeg {
   /** Wandering path points, interleaved x,z (from `legPath`). */
   pts: Float32Array;
 }
-/** The search circle of a stirred poem: about a mile around the current step's target, off-centre. */
+/** The search circle of a stirred poem: about half a mile around the current step's target, off-centre. */
 export interface PoemArea {
   cityId: string;
   theme: ThemeId;
@@ -130,10 +130,10 @@ export function createPoems(d: PoemsDeps): Poems {
   const touch = (): void => {
     version++;
   };
-  function track(cityId: string, solved: number, found: boolean): boolean {
+  function track(cityId: string, solved: number, found: boolean, stirred: boolean): boolean {
     const f = poemFor(cityId);
     if (!f) return false;
-    tracker.setProgress(f, solved, found);
+    tracker.setProgress(f, solved, found, stirred);
     if (!order.includes(cityId)) order.push(cityId);
     return true;
   }
@@ -147,7 +147,7 @@ export function createPoems(d: PoemsDeps): Poems {
       const f = poemFor(id);
       if (!f || !d.enabled()) return -1;
       if (!tracker.stateOf(id)) {
-        track(id, 0, false);
+        track(id, 0, false, false);
         d.record(poemKey(id, 'h'));
         touch();
       }
@@ -169,7 +169,7 @@ export function createPoems(d: PoemsDeps): Poems {
       }
       for (const id of ids) {
         const p = progressOf(rows, id);
-        if (p.heard) track(id, p.solved, p.found);
+        if (p.heard) track(id, p.solved, p.found, true);
       }
       touch();
     },
@@ -235,7 +235,7 @@ export function createPoems(d: PoemsDeps): Poems {
       return out;
     },
     demo(id, solved, nudged = false) {
-      if (!track(id, solved, solved >= 9)) return;
+      if (!track(id, solved, solved >= 9, false)) return;
       if (nudged) tracker.stateOf(id)!.nudged = true; // debug only: the tracker's state is live
       touch();
     },

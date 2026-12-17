@@ -196,9 +196,9 @@ export function waveHeight(x: number, z: number, t: number): number {
 /** Metres the point is below the wave surface (> 0 = underwater). */
 export const depthBelow = (x: number, y: number, z: number, t: number): number => waveHeight(x, z, t) - y;
 
-/** 1 near the ocean centre (cx,cz), 0 beyond 190 m: the GPU waves fade flat there (water.vert.glsl). Multiply render-only floaters by it. */
+/** 1 within 90 m of the ocean centre (cx,cz), 0 beyond 190 m, smoothstep between: the GPU height fade (water.vert.glsl). Multiply render-only floaters by it. */
 export function farFlat(x: number, z: number, cx: number, cz: number): number {
-  const t = Math.min(1, Math.max(0, (Math.hypot(x - cx, z - cz) - 160) / 30));
+  const t = Math.min(1, Math.max(0, (Math.hypot(x - cx, z - cz) - 90) / 100));
   return 1 - t * t * (3 - 2 * t);
 }
 

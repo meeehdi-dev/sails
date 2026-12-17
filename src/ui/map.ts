@@ -180,6 +180,7 @@ export function createMap(): SailsMap {
   let pendingOpen = new URLSearchParams(location.search).has('map');
   let openAnimated = false;
   let lastSpeed = -1;
+  let needleDeg = 0; // unwrapped needle angle, so the CSS transition turns the short way
   let wasClosed = false;
   let clipDirty = true;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -321,9 +322,9 @@ export function createMap(): SailsMap {
   function drawPoems(v: MapView, src: Pick<Poems, 'legs' | 'areas'>): void {
     ctx.lineCap = 'round';
     ctx.setLineDash(DASH_LEG);
-    // Search circles of stirred poems: faint wash plus a dashed rim; culled by the loop's centre (midpoint of two opposite points; 1.3 miles leaves headroom over the 1.2 worst case).
+    // Search circles of stirred poems: faint wash plus a dashed rim; culled by the loop's centre (midpoint of two opposite points; 0.65 mile leaves headroom over the 0.6 worst case).
     const areas = src.areas(),
-      reach = 1.3 * MILE * v.scale;
+      reach = 0.65 * MILE * v.scale;
     for (let i = 0; i < areas.length; i++) {
       const a = areas[i]!,
         p = a.pts;
@@ -643,7 +644,8 @@ export function createMap(): SailsMap {
         const text = `${String(deg).padStart(3, '0')}°`;
         if (hdgText.textContent !== text) {
           hdgText.textContent = text;
-          needle.style.transform = `rotate(${deg}deg)`;
+          needleDeg += ((((deg - needleDeg) % 360) + 540) % 360) - 180; // short way round, no spin at 359→0
+          needle.style.transform = `rotate(${needleDeg}deg)`;
         }
         const pos = latLong(x, z);
         if (posText.textContent !== pos) posText.textContent = pos;

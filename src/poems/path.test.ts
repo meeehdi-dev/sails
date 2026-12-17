@@ -28,7 +28,7 @@ test('legPath: point count is clamped', () => {
   assert.equal(legPath(0, 0, 100000, 0, 1).length / 2, 49);
 });
 
-test('areaPath: closed ~1 mile loop, deterministic, seed-sensitive, target inside', () => {
+test('areaPath: closed ~half-mile-radius loop, deterministic, seed-sensitive, target inside', () => {
   const a = areaPath(100, -50, 40, 3);
   assert.equal(a.length, 96);
   assert.deepEqual(areaPath(100, -50, 40, 3), a);
@@ -43,12 +43,12 @@ test('areaPath: closed ~1 mile loop, deterministic, seed-sensitive, target insid
       cz += p[k * 2 + 1]! / 48;
     }
     if (Math.hypot(cx - 100, cz + 50) > 1) offsetSeen = true;
-    assert.ok(Math.hypot(cx - 100, cz + 50) <= 0.5 * MILE + 1);
+    assert.ok(Math.hypot(cx - 100, cz + 50) <= 0.25 * MILE + 1);
     for (let k = 0; k < 48; k++) {
       const r = Math.hypot(p[k * 2]! - cx, p[k * 2 + 1]! - cz);
-      assert.ok(r >= 0.87 * MILE - 1 && r <= 1.13 * MILE + 1, `radius ${r} (seed ${seed})`);
+      assert.ok(r >= 0.435 * MILE - 1 && r <= 0.565 * MILE + 1, `radius ${r} (seed ${seed})`);
     }
-    assert.ok(Math.hypot(cx - 100, cz + 50) + 40 < 0.87 * MILE, 'target and zone inside'); // r_min bounds the loop
+    assert.ok(Math.hypot(cx - 100, cz + 50) + 40 < 0.435 * MILE, 'target and zone inside'); // r_min bounds the loop
   }
   assert.ok(offsetSeen);
 });

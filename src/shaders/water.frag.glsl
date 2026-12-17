@@ -257,7 +257,7 @@ void main(){
   // hide the plane edge: blend into the flat far ring's colour, then fog as usual
   float eo=length(vW.xz-uOceanC);
   if(eo>199.0) discard;
-  if(eo>150.0) col=mix(col,farSea(vW,nb,max(fwx.x,fwx.y)),smoothstep(150.0,190.0,eo));
+  if(eo>150.0) col=mix(col,farSea(vW,nb,max(fwx.x,fwx.y),farN(vW,max(fwx.x,fwx.y))),smoothstep(150.0,190.0,eo));
   float f=1.0-exp(-pow(length(cameraPosition-vW)*uFogDens,2.0));
   gl_FragColor=vec4(mix(col,uFogColor,f),1.0);
 }

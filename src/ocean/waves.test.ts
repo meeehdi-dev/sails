@@ -137,8 +137,10 @@ test('depthBelow is positive under the surface, negative above', () => {
   assert.ok(Math.abs(depthBelow(3, h + 1, 4, 1.5) + 1) < 1e-9);
 });
 
-test('farFlat: 1 inside 160 m, 0 beyond 190 m, monotone between', () => {
-  assert.equal(farFlat(100, 0, 0, 0), 1);
+test('farFlat: smoothstep(90,190) fade, 1 inside 90 m, 0 from 190 m', () => {
+  assert.equal(farFlat(90, 0, 0, 0), 1);
   assert.equal(farFlat(0, 190, 0, 0), 0);
-  assert.ok(farFlat(175, 0, 0, 0) > 0 && farFlat(175, 0, 0, 0) < 1);
+  assert.ok(Math.abs(farFlat(140, 0, 0, 0) - 0.5) < 1e-12);
+  assert.ok(Math.abs(farFlat(100, 0, 0, 0) - 0.972) < 1e-12);
+  assert.ok(Math.abs(farFlat(0, 175, 0, 0) - 0.06075) < 1e-9);
 });
