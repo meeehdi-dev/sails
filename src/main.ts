@@ -263,7 +263,6 @@ bindSession({
     seed = s.seed;
     seedWind();
     beacons.setSeed(seed);
-    map.setSeed(seed);
     festive.setSeed(seed);
     tpPending = true;
     boat.x = s.x;
@@ -371,7 +370,6 @@ const discovery = createDiscovery();
 const nearCity = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 let discoverySeed = -1;
 const map = createMap();
-map.setSeed(seed);
 const charting = createCharting();
 let charts: Charts = emptyCharts();
 const CHARTING_DT = 0.25; // charting checks run at ~4 Hz
@@ -1065,11 +1063,11 @@ function frame(now: number): void {
       const first = ev.kind === 'discovered' && (visitsLoaded || params.chartsDemo);
       if (first) {
         const wasGhost = charts.ghost.includes(ev.id);
-        const { id, x, z } = { id: ev.id, x: nearCity.x, z: nearCity.z };
+        const { id, x, z, radius: r } = { id: ev.id, x: nearCity.x, z: nearCity.z, radius: nearCity.radius };
         const name = ev.name,
           theme = ev.theme;
         const apply = (): void => {
-          map.addCity({ id, name, theme, x, z });
+          map.addCity({ id, name, theme, x, z, r });
           if (applyVisit(charts, { kind: 'visit', key: id })) {
             if (wasGhost) dropGhostMark(id);
             addChartMark('visited', id);

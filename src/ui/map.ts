@@ -3,8 +3,7 @@ import './map.css';
 import { insideLoop } from '../poems/path.ts';
 import { CHARTS, CHART_PATHS, ICONS } from './map-icons.ts';
 import { MENU_ICONS } from './shell-icons.ts';
-import { CELL, islandsInCell } from '../world/gen.ts';
-import { coastline } from '../world/shore.ts';
+import { SHORE, coastline } from '../world/shore.ts';
 import { THEMES, type ThemeId } from '../world/themes.ts';
 import type { Poems } from '../poems/poems.ts';
 import {
@@ -27,6 +26,8 @@ export interface MapCity {
   theme: ThemeId;
   x: number;
   z: number;
+  /** Waterline radius in metres (island r * SHORE). */
+  r: number;
 }
 
 /** A chart mark; `r` (m) is an optional radius. */
@@ -73,8 +74,6 @@ export interface SailsMap {
   update(playing: boolean, x: number, z: number, yaw: number, speedMs: number): void;
   /** Offline (or not yet loaded): the full map says so instead of silently showing nothing. */
   setOffline(offline: boolean): void;
-  /** World seed for the island outlines (clears the cache). */
-  setSeed(seed: number): void;
 }
 
 const MINI_RADIUS_M = 1500;
@@ -90,15 +89,6 @@ const CAPTION = `1 cable = ${Math.round(CABLE)} m · 1 mile = ${MILE} m`;
 const HALO = 'rgba(14,26,43,.45)';
 const LAMP = '#ffbe6b';
 const SAND_TINT = 'rgba(233,214,170,.14)';
-const ISLAND_MIN_SCALE = 0.03; // px/m: below this the outlines are specks
-const ISLAND_MARGIN = 200; // m: an island reaches this far outside its cell (lobes, shore wobble)
-const CELL_CACHE_MAX = 4096;
-
-interface MapIsland {
-  x: number;
-  z: number;
-  path: Path2D;
-}
 
 const ICON_MINI = 18; // px on the minimap
 const ICON_FULL = 26; // px on the full map
@@ -165,6 +155,7 @@ export function createMap(): SailsMap {
   };
   let poemSrc: Pick<Poems, 'legs' | 'areas'> | null = null;
   const cities: MapCity[] = [];
+  const outlines: Path2D[] = []; // coastline per city (local metres), built once in addCity
   const byId = new Map<string | number, number>();
 
   const mini: MapView = { cx: 0, cy: 0, wx: 0, wz: 0, scale: 1 };
@@ -172,27 +163,6 @@ export function createMap(): SailsMap {
   const cur: MapView = { cx: 0, cy: 0, wx: 0, wz: 0, scale: 1 };
   const pt: Pt = { x: 0, y: 0 };
   const pt2: Pt = { x: 0, y: 0 };
-  let seed = 0;
-  const cellCache = new Map<number, MapIsland[]>();
-  const cellKey = (cx: number, cz: number): number => (cx + 32768) * 65536 + (cz + 32768);
-
-  /** Cached outline paths (local metres) for one world cell. */
-  function cellIslands(cx: number, cz: number): MapIsland[] {
-    const key = cellKey(cx, cz);
-    let l = cellCache.get(key);
-    if (l) return l;
-    if (cellCache.size >= CELL_CACHE_MAX) cellCache.clear();
-    l = islandsInCell(cx, cz, seed).map((i) => {
-      const c = coastline(i.x, i.z, i.r),
-        path = new Path2D();
-      path.moveTo(c[0]!, c[1]!);
-      for (let j = 2; j < c.length; j += 2) path.lineTo(c[j]!, c[j + 1]!);
-      path.closePath();
-      return { x: i.x, z: i.z, path };
-    });
-    cellCache.set(key, l);
-    return l;
-  }
   let W = 0;
   let H = 0;
   let dpr = 1;
@@ -397,33 +367,21 @@ export function createMap(): SailsMap {
     ctx.globalAlpha = 1;
   }
 
-  // Faint sand fill + foam line for every island; `rad` px is the visible radius around the view centre.
-  function drawIslands(v: MapView, rad: number): void {
+  // Faint sand fill + foam line for each discovered city island.
+  function drawIslands(v: MapView): void {
     const s = v.scale;
-    if (s < ISLAND_MIN_SCALE) return;
-    toWorld(v, Math.max(0, v.cx - rad), Math.max(0, v.cy - rad), pt);
-    toWorld(v, Math.min(W, v.cx + rad), Math.min(H, v.cy + rad), pt2);
-    const x0 = Math.floor((pt.x - ISLAND_MARGIN) / CELL),
-      x1 = Math.floor((pt2.x + ISLAND_MARGIN) / CELL),
-      z0 = Math.floor((pt.y - ISLAND_MARGIN) / CELL),
-      z1 = Math.floor((pt2.y + ISLAND_MARGIN) / CELL);
-    if ((x1 - x0 + 1) * (z1 - z0 + 1) > CELL_CACHE_MAX) return; // would thrash the cache every frame
     ctx.fillStyle = SAND_TINT;
     ctx.strokeStyle = FOAM;
     ctx.lineWidth = 1 / s;
     ctx.globalAlpha = 0.8;
-    for (let cz = z0; cz <= z1; cz++)
-      for (let cx = x0; cx <= x1; cx++) {
-        const l = cellIslands(cx, cz);
-        for (let i = 0; i < l.length; i++) {
-          const o = l[i]!;
-          toScreen(v, o.x, o.z, pt);
-          if (!onScreen(pt, 120 * s + 4)) continue;
-          ctx.setTransform(dpr * s, 0, 0, dpr * s, pt.x * dpr, pt.y * dpr);
-          ctx.fill(o.path);
-          ctx.stroke(o.path);
-        }
-      }
+    for (let i = 0; i < cities.length; i++) {
+      const c = cities[i]!;
+      toScreen(v, c.x, c.z, pt);
+      if (!onScreen(pt, 1.3 * c.r * s + 4)) continue; // shore wobble reaches past the waterline radius
+      ctx.setTransform(dpr * s, 0, 0, dpr * s, pt.x * dpr, pt.y * dpr);
+      ctx.fill(outlines[i]!);
+      ctx.stroke(outlines[i]!);
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
   }
@@ -583,7 +541,7 @@ export function createMap(): SailsMap {
     ctx.globalAlpha = 1;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    drawIslands(v, R + (maxR - R) * e);
+    drawIslands(v);
     const k = (ICON_MINI + (ICON_FULL - ICON_MINI) * e) / 24;
     drawUnder(v, k);
 
@@ -651,16 +609,13 @@ export function createMap(): SailsMap {
     setOffline(offline) {
       note.hidden = !offline;
     },
-    setSeed(s) {
-      seed = s;
-      cellCache.clear();
-    },
     setMarks(layer, list) {
       marks[layer] = list;
       buildLegend();
     },
     setCities(list) {
       cities.length = 0;
+      outlines.length = 0;
       byId.clear();
       for (let i = 0; i < list.length; i++) this.addCity(list[i]!);
     },
@@ -668,11 +623,20 @@ export function createMap(): SailsMap {
       poemSrc = src;
     },
     addCity(c) {
+      const pts = coastline(c.x, c.z, c.r / SHORE),
+        path = new Path2D();
+      path.moveTo(pts[0]!, pts[1]!);
+      for (let j = 2; j < pts.length; j += 2) path.lineTo(pts[j]!, pts[j + 1]!);
+      path.closePath();
       const i = byId.get(c.id);
       if (i === undefined) {
         byId.set(c.id, cities.length);
         cities.push(c);
-      } else cities[i] = c;
+        outlines.push(path);
+      } else {
+        cities[i] = c;
+        outlines[i] = path;
+      }
     },
     get isOpen() {
       return target === 1;
