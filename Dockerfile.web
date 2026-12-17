@@ -4,7 +4,7 @@
 # git-ignored source downloads), so a git-based Coolify build never has them. Either:
 #   - set build arg ASSETS_URL to a .tar.gz of the public/assets directory (extracted to dist/assets), or
 #   - leave it empty: the client builds, but model/audio requests 404 until the owner picks a shipping option.
-FROM node:26-bookworm-slim AS build
+FROM node:26.15.1-bookworm-slim AS build
 RUN npm install -g pnpm@10.33.3
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./

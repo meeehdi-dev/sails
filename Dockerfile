@@ -1,5 +1,5 @@
 # API server (Coolify app 1). Node runs the TypeScript directly (type stripping); no build step.
-FROM node:26-bookworm-slim
+FROM node:26.15.1-bookworm-slim
 RUN npm install -g pnpm@10.33.3
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
