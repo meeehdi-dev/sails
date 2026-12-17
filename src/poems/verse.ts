@@ -96,7 +96,9 @@ const lies = (f: Poem, i: number, t: number): string => {
   return ' ' + clause(CLAUSES[t]!, a.x, a.z, b.x, b.z, anchorOf(f, i));
 };
 const rel = (f: Poem, i: number): string =>
-  f.steps[i]!.type === 'bearing' ? '' : lies(f, i, pick(f.cityId + '/w', i, 8));
+  f.steps[i]!.type === 'bearing'
+    ? ` Measure the distance from ${anchorOf(f, i)}.`
+    : lies(f, i, pick(f.cityId + '/w', i, 8));
 
 /** The revealed finale line, relative to the last step. */
 export function finaleOf(f: Poem): string {

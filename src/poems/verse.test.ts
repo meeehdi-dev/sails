@@ -101,6 +101,7 @@ const WAYS = {
   E: ['toward the rising sun', 'toward the sunrise', 'with the sunset behind you', 'on a heading of 090°'],
   N: ['toward the pole star', 'toward the north star', 'toward the star of the north', 'on a heading of 000°'],
 } as const;
+const DIR_V = { W: [-1, 0], E: [1, 0], N: [0, -1] } as const; // mirrors poem.ts
 const ALL = [
   /It lies .* of /,
   /, sail \w+ for /,
@@ -156,7 +157,11 @@ test('every clause form is accurate and reachable; bearings use way phrases', ()
       if (s.type === 'bearing') {
         const w = WAYS[s.dir!].find((p) => v.includes(p));
         assert.ok(w, v);
+        const a = i === 0 ? f.city : f.steps[i - 1]!,
+          [vx, vz] = DIR_V[s.dir!];
+        assert.ok(Math.hypot(s.x - (a.x + vx * s.n! * 100), s.z - (a.z + vz * s.n! * 100)) < 1e-6, v);
         ways.add(w);
+        assert.ok(v.endsWith(` Measure the distance from ${anchorOf(f, i)}.`), v);
         assert.ok(!/\d+°\d{2}\.\d′/.test(v) && !/It lies/.test(v), v);
         return;
       }
