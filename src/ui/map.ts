@@ -414,6 +414,7 @@ export function createMap(): SailsMap {
       x1 = Math.floor((pt2.x + ISLAND_MARGIN) / CELL),
       z0 = Math.floor((pt.y - ISLAND_MARGIN) / CELL),
       z1 = Math.floor((pt2.y + ISLAND_MARGIN) / CELL);
+    if ((x1 - x0 + 1) * (z1 - z0 + 1) > CELL_CACHE_MAX) return; // would thrash the cache every frame
     ctx.fillStyle = SAND_TINT;
     ctx.strokeStyle = FOAM;
     ctx.lineWidth = 1 / s;

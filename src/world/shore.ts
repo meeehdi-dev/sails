@@ -79,3 +79,15 @@ export function groundY(x: number, z: number, r: number, px: number, pz: number)
   for (let i = 0; i < 4; i++) rho = d / ringScale(s, rho); // invert d = rho * ringScale(rho)
   return shoreY(rho);
 }
+
+/** Waterline outline of the island at (x, z): SEGMENTS interleaved (dx, dz) offsets in metres from its centre. */
+export function coastline(x: number, z: number, r: number): Float32Array {
+  const out = new Float32Array(SEGMENTS * 2);
+  for (let k = 0; k < SEGMENTS; k++) {
+    const a = (k / SEGMENTS) * Math.PI * 2,
+      d = r * SHORE * shoreScale(x, z, a);
+    out[k * 2] = Math.cos(a) * d;
+    out[k * 2 + 1] = Math.sin(a) * d;
+  }
+  return out;
+}
