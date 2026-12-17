@@ -263,6 +263,7 @@ bindSession({
     seed = s.seed;
     seedWind();
     beacons.setSeed(seed);
+    map.setSeed(seed);
     festive.setSeed(seed);
     tpPending = true;
     boat.x = s.x;
@@ -370,6 +371,7 @@ const discovery = createDiscovery();
 const nearCity = { id: '', name: '', theme: 'celtic', dist: 0, x: 0, z: 0, radius: 0 } as NearestCity;
 let discoverySeed = -1;
 const map = createMap();
+map.setSeed(seed);
 const charting = createCharting();
 let charts: Charts = emptyCharts();
 const CHARTING_DT = 0.25; // charting checks run at ~4 Hz
@@ -1098,7 +1100,7 @@ function frame(now: number): void {
     }
   }
 
-  poems.tick(boat.x, boat.z, boat.speed, dt, cityEv);
+  poems.tick(boat.x, boat.z, cityEv);
   cityEv = null;
   chartingT += dt;
   // also while paused: the boat sails on and still charts what it passes
@@ -1127,7 +1129,7 @@ function frame(now: number): void {
     finaleDemo = false;
     const c = islandsNear(boat.x, boat.z, 2500, seed, []).find((i) => i.city);
     if (c) {
-      poems.demo(c.id, params.poems!, params.stir);
+      poems.demo(c.id, params.poems!);
       const f = poems.finales()[0];
       if (f) {
         boat.x = f.x + 26;
@@ -1349,7 +1351,7 @@ void boatLoad.then(() => {
   if (params.plantFocus) plantFocus.open();
   if (params.debug && params.stampbook !== null)
     if (params.poems !== null && nearestCity(boat.x, boat.z, nearCity, 4000)) {
-      poems.demo(nearCity.id, params.poems, params.stir);
+      poems.demo(nearCity.id, params.poems);
       stampbook.open(0, 'poems');
     } else stampbook.open(params.stampbook, params.almanac ? 'almanac' : 'stamps');
   // ?debug&announce=<n>: n demo announcements at once (screenshots)

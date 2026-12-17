@@ -23,9 +23,6 @@ export const REACH_PAD = 40;
 export const CIRCLE_PAD = 120;
 export const BEARING_RAD = 60;
 export const FINALE_RAD = 25;
-/** Sailing seconds on one step before the poem stirs (the chart shows a search circle). */
-export const NUDGE_S = 60;
-const MIN_SPEED = 1;
 const MAX_FROM_HOME = 1536;
 const REACH_FORMS: readonly Form[] = ['twin', 'cove', 'chain', 'atoll', 'crescent', 'ring', 'cluster'];
 
@@ -293,9 +290,9 @@ export function poemOf(cityId: string, seed: number, force: ThemeId | null): Poe
 }
 
 export interface PoemEvent {
-  kind: 'step' | 'found' | 'nudge';
+  kind: 'step' | 'found';
   cityId: string;
-  /** step: the solved step; nudge: the current step; found: steps.length. */
+  /** step: the solved step; found: steps.length. */
   index: number;
 }
 export interface PoemState {
@@ -303,10 +300,6 @@ export interface PoemState {
   /** Solved prefix length (steps.length = the finale is revealed). */
   solved: number;
   found: boolean;
-  /** The poem has stirred for the current step (the chart shows its search circle). */
-  nudged: boolean;
-  /** Sailing seconds on the current step. */
-  stuckS: number;
   /** circle: net winding (rad) and whether the last sample was inside the ring. */
   wind: number;
   inRing: boolean;
@@ -319,19 +312,13 @@ export interface PoemTracker {
   /** Listening: starts tracking this poem from step 0 (no-op if already tracked). */
   hear(f: Poem): void;
   /** Rebuild from stored progress (also starts tracking): `solved` steps done, `found` the finale reached. */
-  setProgress(f: Poem, solved: number, found: boolean, stirred?: boolean): void;
+  setProgress(f: Poem, solved: number, found: boolean): void;
   /** Forget everything (seed change). */
   reset(): void;
   /** Live state of a heard poem, or null (do not mutate). */
   stateOf(cityId: string): PoemState | null;
-  /** One frame: boat position, speed (m/s), dt (s) and the discovery event (or null). Returns the shared event or null. */
-  update(
-    x: number,
-    z: number,
-    speed: number,
-    dt: number,
-    cityEvent: { kind: string; id: string } | null,
-  ): PoemEvent | null;
+  /** One frame: boat position and the discovery event (or null). Returns the shared event or null. */
+  update(x: number, z: number, cityEvent: { kind: string; id: string } | null): PoemEvent | null;
 }
 
 /** Does the move (px,pz)->(x,z) cross the centre line a-b within the open water between the two grounding circles? */
@@ -388,15 +375,13 @@ export function createPoemTracker(): PoemTracker {
     hear(f) {
       if (!byId.has(f.cityId)) this.setProgress(f, 0, false);
     },
-    setProgress(f, solved, found, stirred = false) {
+    setProgress(f, solved, found) {
       let s = byId.get(f.cityId);
       if (!s) {
         s = {
           poem: f,
           solved: 0,
           found: false,
-          nudged: false,
-          stuckS: 0,
           wind: 0,
           inRing: false,
           px: 0,
@@ -409,8 +394,6 @@ export function createPoemTracker(): PoemTracker {
       s.poem = f;
       s.solved = Math.max(0, Math.min(f.steps.length, solved));
       s.found = found && s.solved === f.steps.length;
-      s.nudged = stirred && !s.found && s.solved < f.steps.length;
-      s.stuckS = 0;
       s.wind = 0;
       s.inRing = false;
       s.have = false;
@@ -421,7 +404,7 @@ export function createPoemTracker(): PoemTracker {
       at = '';
     },
     stateOf: (id) => byId.get(id) ?? null,
-    update(x, z, speed, dt, cityEvent) {
+    update(x, z, cityEvent) {
       if (cityEvent) at = cityEvent.kind === 'left' ? '' : cityEvent.id;
       let out: PoemEvent | null = null;
       for (let i = 0; i < list.length && !out; i++) {
@@ -445,17 +428,9 @@ export function createPoemTracker(): PoemTracker {
         s.have = true;
         if (hit) {
           s.solved++;
-          s.stuckS = 0;
-          s.nudged = false;
           s.wind = 0;
           s.inRing = false;
           out = fire('step', s, idx);
-        } else if (Math.abs(speed) >= MIN_SPEED) {
-          s.stuckS += dt;
-          if (!s.nudged && s.stuckS >= NUDGE_S) {
-            s.nudged = true;
-            out = fire('nudge', s, idx);
-          }
         }
       }
       return out;

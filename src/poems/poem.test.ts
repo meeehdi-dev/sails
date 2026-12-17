@@ -4,16 +4,7 @@ import { test } from 'node:test';
 import { HULL_R } from '../boat/physics.ts';
 import { islandsNear, islandsInCell } from '../world/gen.ts';
 import { GROUND, SHORE } from '../world/shore.ts';
-import {
-  NUDGE_S,
-  OPEN_PAD,
-  createPoemTracker,
-  poemOf,
-  type Poem,
-  type PoemEvent,
-  type Step,
-  type StepType,
-} from './poem.ts';
+import { OPEN_PAD, createPoemTracker, poemOf, type Poem, type PoemEvent, type Step, type StepType } from './poem.ts';
 
 const CITIES_PER_SEED = 3;
 const cityIds = (seed: number, n: number): string[] => {
@@ -108,12 +99,12 @@ const mk = (steps: Partial<Step>[]): Poem => ({
   steps: steps.map((s) => ({ ...base, ...s })),
   finale: { x: 1000, z: 0, rad: 25 },
 });
-const run = (f: Poem, pts: [number, number][], speed = 3): PoemEvent[] => {
+const run = (f: Poem, pts: [number, number][]): PoemEvent[] => {
   const t = createPoemTracker();
   t.hear(f);
   const out: PoemEvent[] = [];
   for (const [x, z] of pts) {
-    const e = t.update(x, z, speed, 1, null);
+    const e = t.update(x, z, null);
     if (e) out.push({ ...e });
   }
   return out;
@@ -193,40 +184,18 @@ test('carry fires on the discovery event at the destination only', () => {
   const f = mk([{ type: 'carry', dest: { id: 'd', name: 'D', theme: 'fjord', x: 0, z: 0 } }]);
   const t = createPoemTracker();
   t.hear(f);
-  assert.equal(t.update(0, 0, 3, 1, { kind: 'discovered', id: 'x' }), null);
-  assert.equal(t.update(0, 0, 3, 1, { kind: 'discovered', id: 'd' })?.kind, 'step');
+  assert.equal(t.update(0, 0, { kind: 'discovered', id: 'x' }), null);
+  assert.equal(t.update(0, 0, { kind: 'discovered', id: 'd' })?.kind, 'step');
 });
 
-test('nudge after ~1 min of sailing, once; drifting does not count; setProgress restores', () => {
+test('setProgress restores solved and found', () => {
   const f = mk([{ type: 'reach', parts: [{ x: 5000, z: 0, r: 10 }] }]);
   const t = createPoemTracker();
   t.hear(f);
-  for (let i = 0; i < NUDGE_S * 2; i++) assert.equal(t.update(0, 0, 0, 1, null), null);
-  const kinds: string[] = [];
-  for (let i = 0; i < NUDGE_S + 5; i++) {
-    const e = t.update(0, 0, 3, 1, null);
-    if (e) kinds.push(e.kind);
-  }
-  assert.deepEqual(kinds, ['nudge']);
   t.setProgress(f, 1, false);
   assert.equal(t.stateOf('c')?.solved, 1);
-  t.setProgress(f, 0, false, true);
-  assert.equal(t.stateOf('c')?.nudged, true);
-  t.setProgress(f, 1, false);
-  assert.equal(t.update(1000, 0, 3, 1, null)?.kind, 'found');
-  assert.equal(t.update(1000, 0, 3, 1, null), null);
-});
-
-test('solving the current step clears its nudge', () => {
-  const f = mk([
-    { type: 'reach', parts: [{ x: 5000, z: 0, r: 10 }] },
-    { type: 'reach', parts: [{ x: 9000, z: 0, r: 10 }] },
-  ]);
-  const t = createPoemTracker();
-  t.setProgress(f, 0, false, true);
-  assert.equal(t.stateOf('c')?.nudged, true);
-  assert.equal(t.update(5000, 0, 3, 1, null)?.kind, 'step');
-  assert.equal(t.stateOf('c')?.nudged, false);
+  assert.equal(t.update(1000, 0, null)?.kind, 'found');
+  assert.equal(t.update(1000, 0, null), null);
 });
 
 test('two poems solving on the same frame both emit, one frame apart', () => {
@@ -239,7 +208,7 @@ test('two poems solving on the same frame both emit, one frame apart', () => {
   const t = createPoemTracker();
   t.hear(a);
   t.hear(b);
-  t.update(0, -20, 3, 1, null); // thread: previous position south of the gap
-  assert.equal(t.update(0, 10, 3, 1, null)?.cityId, 'a'); // reach fires first, the crossing must not be lost
-  assert.equal(t.update(0, 11, 3, 1, null)?.cityId, 'b');
+  t.update(0, -20, null); // thread: previous position south of the gap
+  assert.equal(t.update(0, 10, null)?.cityId, 'a'); // reach fires first, the crossing must not be lost
+  assert.equal(t.update(0, 11, null)?.cityId, 'b');
 });

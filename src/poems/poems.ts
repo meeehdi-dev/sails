@@ -5,7 +5,7 @@
  *   const poems = createPoems({ seed, enabled, record, announce });
  *   poems.sync(rows)          // after the record loads (or is cleared): heard poems + progress, pending rows included
  *   poems.listen(cityId)      // F at a dock: hears (records `<city>:h` once); false when the city has no poem
- *   poems.tick(x, z, speed, dt, cityEvent)   // once per frame after the sim; cityEvent is the discovery event or null
+ *   poems.tick(x, z, cityEvent)   // once per frame after the sim; cityEvent is the discovery event or null
  *   poems.legs() / areas() / finales() / found()   // read API, arrays are rebuilt only when `version` changes
  */
 import { hash3, seedFromString } from '../world/rng.ts';
@@ -15,6 +15,7 @@ import type { PoemEntry } from '../ui/poembook.ts';
 import { createPoemTracker, poemOf, type Poem } from './poem.ts';
 import { poemKey, parsePoemKey, progressOf } from './keys.ts';
 import { closerOf, finaleOf, openerOf, verseOf } from './verse.ts';
+import { CABLE } from '../ui/mapview.ts';
 import { areaPath, legPath } from './path.ts';
 
 /** A solved leg: from the previous target (the city for step 0) to this step's target. */
@@ -24,12 +25,14 @@ export interface PoemLeg {
   /** Wandering path points, interleaved x,z (from `legPath`). */
   pts: Float32Array;
 }
-/** The search circle of a stirred poem: about half a mile around the current step's target, off-centre. */
+/** The search circle of a current step: about half a mile around its target, off-centre. */
 export interface PoemArea {
   cityId: string;
   theme: ThemeId;
   /** Closed loop points, interleaved x,z (from `areaPath`). */
   pts: Float32Array;
+  /** 2-cable loop near the target, shown only while the boat is inside `pts`. */
+  inner: Float32Array;
 }
 /** The revealed finale: every step solved, not yet found. */
 export interface PoemFinale {
@@ -60,7 +63,7 @@ export interface Poems {
   /** Hears the city's poem (records it the first time). Returns its page in `entries()`, or -1. */
   listen(cityId: string): number;
   sync(rows: readonly VisitRow[]): void;
-  tick(x: number, z: number, speed: number, dt: number, cityEvent: { kind: string; id: string } | null): void;
+  tick(x: number, z: number, cityEvent: { kind: string; id: string } | null): void;
   legs(): readonly PoemLeg[];
   areas(): readonly PoemArea[];
   finales(): readonly PoemFinale[];
@@ -68,7 +71,7 @@ export interface Poems {
   /** One book page per heard poem, in the order heard. */
   entries(): PoemEntry[];
   /** Debug (?debug&poems): hears this city's poem with `solved` steps done. */
-  demo(cityId: string, solved: number, nudged?: boolean): void;
+  demo(cityId: string, solved: number): void;
 }
 
 export function createPoems(d: PoemsDeps): Poems {
@@ -114,12 +117,13 @@ export function createPoems(d: PoemsDeps): Poems {
         const pts = legPath(a.x, a.z, b.x, b.z, hash3(seedFromString(id), i, 0x7a11));
         legsC.push({ cityId: id, theme, pts });
       }
-      if (s.nudged && s.solved < f.steps.length) {
+      if (s.solved < f.steps.length) {
         const st = f.steps[s.solved]!;
         areasC.push({
           cityId: id,
           theme,
           pts: areaPath(st.x, st.z, st.rad, hash3(seedFromString(id), s.solved, 0xa7ea)),
+          inner: areaPath(st.x, st.z, st.rad, hash3(seedFromString(id), s.solved, 0x1ee7), 2 * CABLE),
         });
       }
       if (s.found) foundC.push({ cityId: id, theme });
@@ -130,10 +134,10 @@ export function createPoems(d: PoemsDeps): Poems {
   const touch = (): void => {
     version++;
   };
-  function track(cityId: string, solved: number, found: boolean, stirred: boolean): boolean {
+  function track(cityId: string, solved: number, found: boolean): boolean {
     const f = poemFor(cityId);
     if (!f) return false;
-    tracker.setProgress(f, solved, found, stirred);
+    tracker.setProgress(f, solved, found);
     if (!order.includes(cityId)) order.push(cityId);
     return true;
   }
@@ -147,7 +151,7 @@ export function createPoems(d: PoemsDeps): Poems {
       const f = poemFor(id);
       if (!f || !d.enabled()) return -1;
       if (!tracker.stateOf(id)) {
-        track(id, 0, false, false);
+        track(id, 0, false);
         d.record(poemKey(id, 'h'));
         touch();
       }
@@ -169,18 +173,17 @@ export function createPoems(d: PoemsDeps): Poems {
       }
       for (const id of ids) {
         const p = progressOf(rows, id);
-        if (p.heard) track(id, p.solved, p.found, true);
+        if (p.heard) track(id, p.solved, p.found);
       }
       touch();
     },
-    tick(x, z, speed, dt, cityEvent) {
+    tick(x, z, cityEvent) {
       if (!d.enabled()) return;
-      const ev = tracker.update(x, z, speed, dt, cityEvent);
+      const ev = tracker.update(x, z, cityEvent);
       if (!ev) return;
       touch();
       const s = tracker.stateOf(ev.cityId)!,
         f = s.poem;
-      if (ev.kind === 'nudge') return; // the chart's search circle shows it
       if (ev.kind === 'found') {
         foundAt.set(ev.cityId, Date.now());
         d.record(poemKey(ev.cityId, 'f'));
@@ -234,9 +237,8 @@ export function createPoems(d: PoemsDeps): Poems {
       }
       return out;
     },
-    demo(id, solved, nudged = false) {
-      if (!track(id, solved, solved >= 9, false)) return;
-      if (nudged) tracker.stateOf(id)!.nudged = true; // debug only: the tracker's state is live
+    demo(id, solved) {
+      if (!track(id, solved, solved >= 9)) return;
       touch();
     },
   };

@@ -68,8 +68,6 @@ export interface Params {
   almanac: boolean;
   /** ?debug&stampbook&poems=<solved steps, 9 = found>: the stampbook opens on the Poems tab with the nearest city's poem (screenshots). */
   poems: number | null;
-  /** ?debug&poems&stir: the demo poem starts stirred, so the chart shows its search circle (screenshots). */
-  stir: boolean;
   /** ?debug&festival=<themeId>: the world clock jumps to 23:00 on that theme's festival night (never saved). */
   festival: ThemeId | null;
   /** ?debug&aurora: the aurora is shown at full strength at night, whatever the schedule and weather (screenshots). */
@@ -130,7 +128,6 @@ export function parseParams(search: string): Params {
     plantFocus: q.has('debug') && q.has('plantfocus'),
     almanac: q.has('debug') && q.has('almanac'),
     poems: q.has('debug') && q.has('poems') ? Math.max(0, Math.floor(num('poems') ?? 0)) : null,
-    stir: q.has('debug') && q.has('stir'),
     festival: q.has('debug') ? (THEME_IDS.find((v) => v === q.get('festival')) ?? null) : null,
     aurora: q.has('debug') && q.has('aurora'),
     beam: q.has('debug') ? (q.get('beam') === 'toward' ? 'toward' : q.get('beam') === 'away' ? 'away' : null) : null,
