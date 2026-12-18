@@ -1,8 +1,9 @@
 name: Security
 
 on:
-  # push/PR runs come from check.yml so it gates deploy-web
-  workflow_call:
+  push:
+    branches: [main]
+  pull_request:
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:
