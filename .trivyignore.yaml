@@ -1,7 +1,0 @@
-# Caddy static file server image runs as root and listens on :3000 (Caddyfile); no non-root change planned.
-misconfigurations:
-  - id: DS-0002
-    paths:
-      - Dockerfile.web
-    statement: caddy static file server
-    expired_at: 2026-12-25

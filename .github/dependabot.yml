@@ -1,3 +1,6 @@
+# Dependabot does not bump: package.json "packageManager", the setup-node major
+# in check.yml, the trivy `version` input, or the pnpm version installed in Dockerfile and
+# Dockerfile.web (`npm install -g pnpm@…`). Update those by hand.
 version: 2
 updates:
   - package-ecosystem: npm

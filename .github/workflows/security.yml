@@ -1,9 +1,8 @@
 name: Security
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  # push/PR runs come from check.yml so it gates deploy-web
+  workflow_call:
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:
@@ -14,13 +13,16 @@ permissions:
 jobs:
   trivy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # fs scan only, Coolify scans images
+      # GHSA-69fq-xp46-6x23: pin by SHA only, never old tags without v
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          # Dependabot does not bump this input: update manually. Never use v0.69.4-v0.69.6, nor trivy-action tags without the v prefix (moved to malicious commits) (GHSA-69fq-xp46-6x23)
+          # Dependabot does not bump this input, update manually; never v0.69.4-v0.69.6
           version: v0.77.0
           scan-type: fs
           scan-ref: .
@@ -28,5 +30,4 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
-          trivyignores: .trivyignore.yaml
           format: table
