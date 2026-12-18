@@ -28,11 +28,19 @@ test('sync rebuilds progress from server and pending rows; shelf is in found ord
     row(`${b}:f`, 5),
     row(`${a}:f`, 0), // pending (at 0): found this session, so after b
   ]);
-  assert.equal(poems.legs().filter((l) => l.cityId === a).length, n);
+  assert.equal(poems.legs().filter((l) => l.cityId === a).length, n + 1); // found: one more leg to the finale
   assert.deepEqual(
     poems.found().map((f) => f.cityId),
     [b, a],
   );
+  const fin = poemOf(a, seed, null)!.finale,
+    la = poems.legs().filter((l) => l.cityId === a),
+    pts = la[n]!.pts;
+  assert.deepEqual([pts[pts.length - 2], pts[pts.length - 1]], [Math.fround(fin.x), Math.fround(fin.z)]);
+  const last = poemOf(a, seed, null)!.steps.at(-1)!;
+  assert.deepEqual([pts[0], pts[1]], [Math.fround(last.x), Math.fround(last.z)]);
+  const fa = poems.found().find((p) => p.cityId === a)!;
+  assert.deepEqual([fa.x, fa.z], [fin.x, fin.z]);
   assert.equal(poems.entries().length, 2);
   poems.sync([row(`${a}:x`)]); // malformed / unheard: nothing tracked
   assert.equal(poems.entries().length, 0);

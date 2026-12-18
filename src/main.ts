@@ -1128,7 +1128,7 @@ function frame(now: number): void {
     const c = islandsNear(boat.x, boat.z, 2500, seed, []).find((i) => i.city);
     if (c) {
       poems.demo(c.id, params.poems!);
-      const f = poems.finales()[0];
+      const f = poems.finales()[0] ?? poems.found()[0];
       if (f) {
         boat.x = f.x + 26;
         boat.z = f.z;

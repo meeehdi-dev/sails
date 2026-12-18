@@ -63,7 +63,7 @@ export interface SailsMap {
   setMarks(layer: MapLayer, list: readonly MapMark[]): void;
   setCities(list: readonly MapCity[]): void;
   /** Poem legs; read each frame (the arrays only change with `version`). */
-  setPoems(src: Pick<Poems, 'legs' | 'areas'>): void;
+  setPoems(src: Pick<Poems, 'legs' | 'areas' | 'found'>): void;
   addCity(c: MapCity): void;
   /** Opens the full map (animated) as soon as the game is playing; call right after resuming. */
   open(): void;
@@ -153,7 +153,8 @@ export function createMap(): SailsMap {
     ghost: [],
     reveal: [],
   };
-  let poemSrc: Pick<Poems, 'legs' | 'areas'> | null = null;
+  let poemSrc: Pick<Poems, 'legs' | 'areas' | 'found'> | null = null;
+  let foundShown = 0; // found count the legend was built for
   const cities: MapCity[] = [];
   const outlines: Path2D[] = []; // coastline per city (local metres), built once in addCity
   const byId = new Map<string | number, number>();
@@ -308,7 +309,7 @@ export function createMap(): SailsMap {
   }
 
   /** Positions a 24x24 icon on mark `m` at scale `k` (transform set); false when it is off screen. */
-  function iconPlace(v: MapView, m: MapMark, k: number): boolean {
+  function iconPlace(v: MapView, m: { x: number; z: number }, k: number): boolean {
     toScreen(v, m.x, m.z, pt);
     if (!onScreen(pt, 16)) return false;
     ctx.setTransform(dpr * k, 0, 0, dpr * k, (pt.x - 12 * k) * dpr, (pt.y - 12 * k) * dpr);
@@ -325,7 +326,7 @@ export function createMap(): SailsMap {
   }
 
   // Poems: each leg's wandering path in its theme's stamp ink, dashed; width/alpha vary a little per leg (stable: from the leg's end point).
-  function drawPoems(v: MapView, src: Pick<Poems, 'legs' | 'areas'>): void {
+  function drawPoems(v: MapView, k: number, src: Pick<Poems, 'legs' | 'areas' | 'found'>): void {
     ctx.lineCap = 'round';
     ctx.setLineDash(DASH_LEG);
     // Current poem steps: the big loop is never drawn, it is only the trigger zone. The 2-cable inner loop (faint wash plus a dashed rim) shows when the boat is inside either loop (the inner one can poke out of the big one); culled by the big loop's centre (midpoint of two opposite points; 0.65 mile leaves headroom over the 0.6 worst case).
@@ -362,9 +363,25 @@ export function createMap(): SailsMap {
       tracePts(v, p);
       ctx.stroke();
     }
-    ctx.lineCap = 'butt';
+    ctx.lineCap = 'round'; // lanterns match the city icons (round caps, no dash)
+    ctx.lineJoin = 'round';
     ctx.setLineDash(DASH_NONE);
     ctx.globalAlpha = 1;
+    // A lantern ends each found poem's line.
+    const found = src.found();
+    if (found.length !== foundShown) buildLegend();
+    for (let i = 0; i < found.length; i++) {
+      const f = found[i]!;
+      if (!iconPlace(v, f, k)) continue;
+      ctx.strokeStyle = HALO;
+      ctx.lineWidth = 4.5;
+      ctx.stroke(CHARTS.lantern);
+      ctx.strokeStyle = THEMES[f.theme].stamp.ink;
+      ctx.lineWidth = 2;
+      ctx.stroke(CHARTS.lantern);
+    }
+    ctx.lineCap = 'butt';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   // Faint sand fill + foam line for each discovered city island.
@@ -391,7 +408,7 @@ export function createMap(): SailsMap {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = LAMP;
-    if (poemSrc) drawPoems(v, poemSrc);
+    if (poemSrc) drawPoems(v, k, poemSrc);
     let list = marks.ghost;
     for (let i = 0; i < list.length; i++) {
       if (!iconPlace(v, list[i]!, k)) continue;
@@ -601,6 +618,13 @@ export function createMap(): SailsMap {
       li.innerHTML = `${l.svg}<span>${l.label}</span>`;
       legend.appendChild(li);
     }
+    foundShown = poemSrc?.found().length ?? 0;
+    if (foundShown > 0) {
+      const li = document.createElement('li');
+      li.className = 'mp-l-poem';
+      li.innerHTML = `${svg(`<path d="${CHART_PATHS.lantern}"/>`)}<span>Poem found</span>`;
+      legend.appendChild(li);
+    }
     legend.hidden = legend.childElementCount === 0;
   }
   buildLegend();
@@ -621,6 +645,7 @@ export function createMap(): SailsMap {
     },
     setPoems(src) {
       poemSrc = src;
+      buildLegend();
     },
     addCity(c) {
       const pts = coastline(c.x, c.z, c.r / SHORE),

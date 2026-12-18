@@ -45,6 +45,9 @@ export interface PoemFinale {
 export interface FoundPoem {
   cityId: string;
   theme: ThemeId;
+  /** Where the lantern sank (the finale). */
+  x: number;
+  z: number;
 }
 
 export interface PoemsDeps {
@@ -126,8 +129,16 @@ export function createPoems(d: PoemsDeps): Poems {
           inner: areaPath(st.x, st.z, st.rad, hash3(seedFromString(id), s.solved, 0x1ee7), 2 * CABLE),
         });
       }
-      if (s.found) foundC.push({ cityId: id, theme });
-      else if (s.solved === f.steps.length) finalesC.push({ cityId: id, theme, ...f.finale });
+      if (s.found) {
+        const last = f.steps[f.steps.length - 1]!,
+          n = f.steps.length;
+        legsC.push({
+          cityId: id,
+          theme,
+          pts: legPath(last.x, last.z, f.finale.x, f.finale.z, hash3(seedFromString(id), n, 0x7a11)),
+        });
+        foundC.push({ cityId: id, theme, x: f.finale.x, z: f.finale.z });
+      } else if (s.solved === f.steps.length) finalesC.push({ cityId: id, theme, ...f.finale });
     }
     foundC.sort((a, b) => (foundAt.get(a.cityId) ?? 0) - (foundAt.get(b.cityId) ?? 0)); // found order, oldest first
   }

@@ -53,6 +53,9 @@ export const ICONS = Object.fromEntries(Object.entries(ICON_PATHS).map(([k, d]) 
 export const CHART_PATHS = {
   // tabler-style lighthouse: tapered tower, gallery, lamp room
   lighthouse: 'M9 21l1.2-12h3.6L15 21M7 21h10M9.6 9V6.5h4.8V9M12 6.5V4M8.5 6.5h7M10.5 14h3M10 17.5h4',
+  // hand-drawn lantern: ring, cap, glass body, base, flame
+  lantern:
+    'M10 5a2 2 0 0 1 4 0M8.5 8h7l-1-3h-5zM8.5 8L7.5 17h9l-1-9M7 17h10v2.5H7zM12 10.5c1.2 1.2 1.2 3 0 4.2c-1.2-1.2-1.2-3 0-4.2',
   // lucide star
   star: 'M12 3l2.7 5.6l6.1.9l-4.4 4.3l1 6.1L12 17l-5.4 2.9l1-6.1L3.2 9.5l6.1-.9z',
 } as const;
