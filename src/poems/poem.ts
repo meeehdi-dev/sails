@@ -24,6 +24,10 @@ export const CIRCLE_PAD = 120;
 export const BEARING_RAD = 60;
 export const FINALE_RAD = 25;
 const MAX_FROM_HOME = 1536;
+/** One nautical mile in m (ui/mapview.ts MILE; poem.ts stays UI-free). */
+const NEAR_MAX = 1852;
+/** A second city closer than NEAR_RATIO x the nearest one makes the clue ambiguous. */
+const NEAR_RATIO = 1.5;
 const REACH_FORMS: readonly Form[] = ['twin', 'cove', 'chain', 'atoll', 'crescent', 'ring', 'cluster'];
 
 export interface PoemLobe {
@@ -60,13 +64,17 @@ export interface Step {
   n: number;
   /** carry only: the city to enter. */
   dest: CityRef | null;
+  /** Clue A: the city nearest this target (guarded); null for carry/bearing, when the island's own group has a city, or when ambiguous. */
+  near: CityRef | null;
+  /** Clue B: the city nearest the previous mark (guarded); null on step 0, carry/bearing, or when it is this island's own city. */
+  port: CityRef | null;
 }
 export interface Poem {
   cityId: string;
   city: CityRef;
   steps: readonly Step[];
   /** Finale lantern position; open water, near the last step. */
-  finale: { x: number; z: number; rad: number };
+  finale: { x: number; z: number; rad: number; near: CityRef | null; port: CityRef | null };
 }
 
 type Rnd = () => number;
@@ -108,7 +116,30 @@ const blank = (type: StepType, x: number, z: number, rad: number): Step => ({
   dir: null,
   n: 0,
   dest: null,
+  near: null,
+  port: null,
 });
+
+const cityRefOf = (i: IslandData, seed: number, force: ThemeId | null): CityRef => {
+  const theme = themeOf(i, seed, force);
+  return { id: i.id, name: cityName(i, seed, theme), theme: theme.id, x: i.x, z: i.z };
+};
+
+/** The city that unambiguously marks (x, z): nearest within NEAR_MAX, null if a runner-up is closer than NEAR_RATIO x it. */
+export function nearOf(x: number, z: number, cities: readonly CityRef[]): CityRef | null {
+  let best: CityRef | null = null,
+    d1 = Infinity,
+    d2 = Infinity;
+  for (const c of cities) {
+    const d = Math.hypot(c.x - x, c.z - z);
+    if (d < d1) {
+      d2 = d1;
+      d1 = d;
+      best = c;
+    } else if (d < d2) d2 = d;
+  }
+  return best && d1 <= NEAR_MAX && d2 >= NEAR_RATIO * d1 ? best : null;
+}
 
 function reachOf(g: Group): Step {
   const ls = g.lobes;
@@ -207,14 +238,8 @@ export function poemOf(cityId: string, seed: number, force: ThemeId | null): Poe
       groups.push({ key, lobes });
       const c = lobes[0]!;
       if (c.city) {
-        const theme = themeOf(c, seed, force);
-        if (theme.id !== home.theme)
-          dests.push({
-            id: c.id,
-            ids: lobes.map((l) => l.id),
-            r: c.r,
-            city: { id: c.id, name: cityName(c, seed, theme), theme: theme.id, x: c.x, z: c.z },
-          });
+        const city = cityRefOf(c, seed, force);
+        if (city.theme !== home.theme) dests.push({ id: c.id, ids: lobes.map((l) => l.id), r: c.r, city });
       }
     }
   const pool = pools(groups);
@@ -284,7 +309,41 @@ export function poemOf(cityId: string, seed: number, force: ThemeId | null): Poe
       d = 120 + rnd() * 180 + (t >> 3) * 20;
     const x = lastStep.x + Math.cos(a) * d,
       z = lastStep.z + Math.sin(a) * d;
-    if (open(x, z, OPEN_PAD, seed)) return { cityId, city: homeRef, steps, finale: { x, z, rad: FINALE_RAD } };
+    if (open(x, z, OPEN_PAD, seed)) {
+      // near-city clues: a post-pass, so no rnd() draws change routes or finale positions
+      const nearest = (px: number, pz: number): CityRef | null =>
+        nearOf(
+          px,
+          pz,
+          islandsNear(px, pz, 1.5 * NEAR_MAX, seed, tmp)
+            .filter((i) => i.city)
+            .map((i) => cityRefOf(i, seed, force)),
+        );
+      const ownCity = (id: string): boolean => {
+        const [ix, iz] = cellOf(id).split(',').map(Number) as [number, number];
+        return islandsInCell(ix, iz, seed).some((i) => i.city);
+      };
+      // B: nearest city to the previous mark, unless that city is the mark itself (a carry destination)
+      const harbour = (m: Step): CityRef | null => {
+        const c = nearest(m.x, m.z);
+        return c && c.id !== m.dest?.id ? c : null;
+      };
+      const out = steps.map((s, i) => {
+        if (!s.island) return s;
+        const port = i > 0 ? harbour(steps[i - 1]!) : null;
+        return {
+          ...s,
+          near: ownCity(s.island.id) ? null : nearest(s.x, s.z),
+          port: port && cellOf(port.id) !== cellOf(s.island.id) ? port : null,
+        };
+      });
+      return {
+        cityId,
+        city: homeRef,
+        steps: out,
+        finale: { x, z, rad: FINALE_RAD, near: nearest(x, z), port: harbour(lastStep) },
+      };
+    }
   }
   return null;
 }

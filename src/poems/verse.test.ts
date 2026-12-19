@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { islandsInCell } from '../world/gen.ts';
 import { THEME_IDS } from '../world/themes.ts';
 import { latLong } from '../ui/mapview.ts';
-import { STEP_TYPES, poemOf, type Poem } from './poem.ts';
+import { STEP_TYPES, poemOf, type CityRef, type Poem } from './poem.ts';
 import { anchorOf, closerOf, finaleOf, openerOf, pointOf, spanOf, verseOf } from './verse.ts';
 import { VERSES } from './verses.ts';
 
@@ -111,12 +111,18 @@ const ALL = [
   /, steer \d{3}° for /,
   /turn until your compass shows \d{3}°, and sail/,
   /You will find the place at /,
+  /^It lies .* of NEAR\.$/, // 8: clue A (checked against the near city)
+  /^From the harbour nearest to /, // 9: clue B
+  /^It lies .* of the harbour nearest to .*\.$/, // 10: clue B
 ];
 const FIN = [
   /^A lantern waits on the open water, /,
   /A lantern waits there\.$/,
   /^At the lantern, /,
   /open water at \d/,
+  /^A lantern waits on the open water, .* of NEAR\.$/, // 4: clue A
+  /^From the harbour nearest to .* A lantern waits there\.$/, // 5: clue B
+  /^A lantern waits on the open water, .* of the harbour nearest to .*\.$/, // 6: clue B
 ];
 const word = (t: string, w: string): boolean => new RegExp(`\\b${w}\\b`).test(t);
 
@@ -147,6 +153,49 @@ function checkLine(line: string, anchor: string, ax: number, az: number, x: numb
   assert.ok(word(rest, truth), line);
 }
 
+/** Check a clue A/B line (step or finale) against the clue city; returns the form index (8 A, 9/10 B) or -1 if it is a base form. */
+function checkClue(
+  line: string,
+  prev: string,
+  near: CityRef | null,
+  port: CityRef | null,
+  x: number,
+  z: number,
+  fin: boolean,
+): number {
+  const tail = fin ? / A lantern waits there\.$/ : /$^/;
+  const lead = /^A lantern waits on the open water, /;
+  if (port && line.startsWith('From the harbour nearest to ')) {
+    checkLine(line.replace(tail, ''), `the harbour nearest to ${prev}`, port.x, port.z, x, z);
+    return 9;
+  }
+  if (port && line.endsWith(` of the harbour nearest to ${prev}.`)) {
+    checkLine(line.replace(lead, 'It lies '), `the harbour nearest to ${prev}`, port.x, port.z, x, z);
+    return 10;
+  }
+  if (near && line.endsWith(` of ${near.name}.`) && !/^From |^At /.test(line)) {
+    checkLine(line.replace(lead, 'It lies '), near.name, near.x, near.z, x, z);
+    return 8;
+  }
+  return -1;
+}
+/** Check a non-near finale line against the last step. */
+function checkFar(f: Poem, fl: string): void {
+  const n = f.steps.length,
+    last = f.steps[n - 1]!;
+  checkLine(
+    fl.replace(/^A lantern waits on the open water, /, 'It lies ').replace(/\. A lantern waits there\.$/, '.'),
+    anchorOf(f, n),
+    last.x,
+    last.z,
+    f.finale.x,
+    f.finale.z,
+  );
+}
+/** The clause part of a step line (after the skeleton). */
+const clauseOf = (v: string): string =>
+  v.slice(Math.max(...['It lies ', 'From ', 'At ', 'You will '].map((m) => v.lastIndexOf(' ' + m))) + 1);
+
 test('every clause form is accurate and reachable; bearings use way phrases', () => {
   const forms = new Set<number>(),
     fins = new Set<number>(),
@@ -166,29 +215,51 @@ test('every clause form is accurate and reachable; bearings use way phrases', ()
         return;
       }
       const a = i === 0 ? f.city : f.steps[i - 1]!,
-        c = v.slice(Math.max(...['It lies ', 'From ', 'At ', 'You will '].map((m) => v.lastIndexOf(' ' + m))) + 1);
+        c = clauseOf(v),
+        ck = checkClue(c, anchorOf(f, i), s.near, s.port, s.x, s.z, false);
+      if (ck >= 0) {
+        forms.add(ck);
+        return;
+      }
       const k = ALL.findIndex((r) => r.test(c));
-      assert.ok(k >= 0, v);
+      assert.ok(k >= 0 && k < 8, v);
       forms.add(k);
       checkLine(c, anchorOf(f, i), a.x, a.z, s.x, s.z);
     });
-    const n = f.steps.length,
-      last = f.steps[n - 1]!,
-      fl = finaleOf(f);
+    const fl = finaleOf(f);
+    const fk = checkClue(fl, anchorOf(f, f.steps.length), f.finale.near, f.finale.port, f.finale.x, f.finale.z, true);
+    if (fk >= 0) {
+      fins.add(fk - 4);
+      continue;
+    }
     fins.add(FIN.findIndex((r) => r.test(fl)));
-    checkLine(
-      fl.replace(/^A lantern waits on the open water, /, 'It lies ').replace(/\. A lantern waits there\.$/, '.'),
-      anchorOf(f, n),
-      last.x,
-      last.z,
-      f.finale.x,
-      f.finale.z,
-    );
+    checkFar(f, fl);
   }
-  assert.equal(forms.size, 8, [...forms].join());
+  assert.equal(forms.size, 11, [...forms].join());
   assert.deepEqual(
     [...fins].sort((a, b) => a - b),
-    [0, 1, 2, 3],
+    [0, 1, 2, 3, 4, 5, 6],
   );
   assert.equal(ways.size, 12);
+});
+
+test('without near/port cities, no clue form is used and every line stays accurate', () => {
+  for (const p of poems) {
+    const f: Poem = {
+      ...p,
+      steps: p.steps.map((s) => ({ ...s, near: null, port: null })),
+      finale: { ...p.finale, near: null, port: null },
+    };
+    f.steps.forEach((s, i) => {
+      if (s.type === 'bearing') return;
+      const v = verseOf(f, i),
+        a = i === 0 ? f.city : f.steps[i - 1]!,
+        c = clauseOf(v);
+      assert.ok(!/nearest to/.test(v) && !/harbour nearest/.test(v), v);
+      checkLine(c, anchorOf(f, i), a.x, a.z, s.x, s.z);
+    });
+    const fl = finaleOf(f);
+    assert.ok(!/harbour nearest/.test(fl), fl);
+    checkFar(f, fl);
+  }
 });

@@ -1,6 +1,6 @@
 // PURE verse fill: turns a Poem into poem lines. Deterministic from the poem (cityId + step data), no randomness.
 import { hash3 } from '../world/rng.ts';
-import { STEP_TYPES, type Poem } from './poem.ts';
+import { STEP_TYPES, type CityRef, type Poem } from './poem.ts';
 import { CABLE, MILE, latLong } from '../ui/mapview.ts';
 import { ISLES, VERSES } from './verses.ts';
 
@@ -78,6 +78,17 @@ const FINALES = [
   'At the lantern, {anchor} will be {span} away, to the {back}.',
   'A lantern waits on the open water at {pos}.',
 ];
+/** Clue A (named city nearest the target) and clue B (the harbour nearest the previous mark; {anchor} = that mark). */
+const NEAR = 'It lies {span} {point} of {anchor}.';
+const PORT = [
+  'From the harbour nearest to {anchor}, sail {point} for {span}.',
+  'It lies {span} {point} of the harbour nearest to {anchor}.',
+];
+const NEAR_FIN = 'A lantern waits on the open water, {span} {point} of {anchor}.';
+const PORT_FIN = [
+  'From the harbour nearest to {anchor}, sail {point} for {span}. A lantern waits there.',
+  'A lantern waits on the open water, {span} {point} of the harbour nearest to {anchor}.',
+];
 /** Fill a clause template for target (x, z) seen from (ax, az). */
 function clause(t: string, ax: number, az: number, x: number, z: number, anchor: string): string {
   const dx = x - ax,
@@ -90,21 +101,60 @@ function clause(t: string, ax: number, az: number, x: number, z: number, anchor:
     .replaceAll('{pos}', pos(x, z))
     .replaceAll('{anchor}', anchor);
 }
-const lies = (f: Poem, i: number, t: number): string => {
-  const a = i === 0 ? f.city : f.steps[i - 1]!,
-    b = f.steps[i]!;
-  return ' ' + clause(CLAUSES[t]!, a.x, a.z, b.x, b.z, anchorOf(f, i));
+interface At {
+  x: number;
+  z: number;
+}
+/** Uniform pick over the base forms plus the available clue forms; each form is [template, origin, anchor text]. */
+function formOf(
+  key: string,
+  i: number,
+  base: readonly string[],
+  baseAt: At,
+  baseAnchor: string,
+  near: CityRef | null,
+  nearT: string,
+  port: CityRef | null,
+  portT: readonly string[],
+): [string, At, string] {
+  const all: [string, At, string][] = base.map((t) => [t, baseAt, baseAnchor]);
+  if (near) all.push([nearT, near, near.name]);
+  if (port) for (const t of portT) all.push([t, port, baseAnchor]);
+  return all[pick(key, i, all.length)]!;
+}
+const rel = (f: Poem, i: number): string => {
+  const b = f.steps[i]!;
+  if (b.type === 'bearing') return ` Measure the distance from ${anchorOf(f, i)}.`;
+  const [t, o, anchor] = formOf(
+    f.cityId + '/w',
+    i,
+    CLAUSES,
+    i === 0 ? f.city : f.steps[i - 1]!,
+    anchorOf(f, i),
+    b.near,
+    NEAR,
+    b.port,
+    PORT,
+  );
+  return ' ' + clause(t, o.x, o.z, b.x, b.z, anchor);
 };
-const rel = (f: Poem, i: number): string =>
-  f.steps[i]!.type === 'bearing'
-    ? ` Measure the distance from ${anchorOf(f, i)}.`
-    : lies(f, i, pick(f.cityId + '/w', i, 8));
 
 /** The revealed finale line, relative to the last step. */
 export function finaleOf(f: Poem): string {
   const n = f.steps.length,
-    a = f.steps[n - 1]!;
-  return clause(FINALES[pick(f.cityId + '/f', 0, 4)]!, a.x, a.z, f.finale.x, f.finale.z, anchorOf(f, n));
+    fin = f.finale;
+  const [t, o, anchor] = formOf(
+    f.cityId + '/f',
+    0,
+    FINALES,
+    f.steps[n - 1]!,
+    anchorOf(f, n),
+    fin.near,
+    NEAR_FIN,
+    fin.port,
+    PORT_FIN,
+  );
+  return clause(t, o.x, o.z, fin.x, fin.z, anchor);
 }
 
 /** The poem line of step `i` in the home city's voice. */

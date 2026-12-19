@@ -4,7 +4,16 @@ import { test } from 'node:test';
 import { HULL_R } from '../boat/physics.ts';
 import { islandsNear, islandsInCell } from '../world/gen.ts';
 import { GROUND, SHORE } from '../world/shore.ts';
-import { OPEN_PAD, createPoemTracker, poemOf, type Poem, type PoemEvent, type Step, type StepType } from './poem.ts';
+import {
+  OPEN_PAD,
+  createPoemTracker,
+  nearOf,
+  poemOf,
+  type Poem,
+  type PoemEvent,
+  type Step,
+  type StepType,
+} from './poem.ts';
 
 const CITIES_PER_SEED = 3;
 const cityIds = (seed: number, n: number): string[] => {
@@ -92,12 +101,14 @@ const base: Step = {
   dir: null,
   n: 0,
   dest: null,
+  near: null,
+  port: null,
 };
 const mk = (steps: Partial<Step>[]): Poem => ({
   cityId: 'c',
   city: { id: 'c', name: 'C', theme: 'celtic', x: 0, z: 0 },
   steps: steps.map((s) => ({ ...base, ...s })),
-  finale: { x: 1000, z: 0, rad: 25 },
+  finale: { x: 1000, z: 0, rad: 25, near: null, port: null },
 });
 const run = (f: Poem, pts: [number, number][]): PoemEvent[] => {
   const t = createPoemTracker();
@@ -211,4 +222,76 @@ test('two poems solving on the same frame both emit, one frame apart', () => {
   t.update(0, -20, null); // thread: previous position south of the gap
   assert.equal(t.update(0, 10, null)?.cityId, 'a'); // reach fires first, the crossing must not be lost
   assert.equal(t.update(0, 11, null)?.cityId, 'b');
+});
+
+const cref = (id: string, x: number, z: number) => ({ id, name: id, theme: 'celtic' as const, x, z });
+
+test('nearOf: range, ambiguity, 1.5x boundary', () => {
+  assert.equal(nearOf(0, 0, []), null);
+  assert.equal(nearOf(0, 0, [cref('far', 1900, 0)]), null);
+  assert.equal(nearOf(0, 0, [cref('a', 1000, 0)])?.id, 'a');
+  assert.equal(nearOf(0, 0, [cref('a', 1000, 0), cref('b', 0, 1000)]), null);
+  assert.equal(nearOf(0, 0, [cref('a', 1000, 0), cref('b', 0, -1499)]), null);
+  assert.equal(nearOf(0, 0, [cref('a', 1000, 0), cref('b', 0, -1500)])?.id, 'a');
+  assert.equal(nearOf(0, 0, [cref('b', 0, -1500), cref('a', 1000, 0)])?.id, 'a');
+});
+
+const cellOf = (id: string): string => id.slice(0, id.lastIndexOf(','));
+/** Independent guarded nearest city to (x, z). */
+const nearestCity = (x: number, z: number, seed: number) =>
+  nearOf(
+    x,
+    z,
+    islandsNear(x, z, 1.5 * 1852, seed, [])
+      .filter((i) => i.city)
+      .map((i) => cref(i.id, i.x, i.z)),
+  );
+const hasCity = (id: string, seed: number): boolean => {
+  const [cx, cz] = cellOf(id).split(',').map(Number) as [number, number];
+  return islandsInCell(cx, cz, seed).some((i) => i.city);
+};
+
+test('near (A) and port (B) clue cities: guarded nearest, never a self-clue, never on carry/bearing', () => {
+  const count = { near: 0, noNear: 0, port: 0, noPort: 0, ownNull: 0, step0: 0 };
+  for (const { seed, f } of sweep) {
+    const items = [
+      ...f.steps.map((s, i) => ({ s, i, near: s.near, port: s.port })),
+      { s: null, i: f.steps.length, near: f.finale.near, port: f.finale.port },
+    ];
+    for (const { s, i, near, port } of items) {
+      const last = f.steps[i - 1];
+      if (s && !s.island) {
+        assert.equal(near, null);
+        assert.equal(port, null);
+        continue;
+      }
+      const x = s ? s.x : f.finale.x,
+        z = s ? s.z : f.finale.z;
+      // A
+      if (s && hasCity(s.island!.id, seed)) {
+        assert.equal(near, null, `${f.cityId}: own-city island still has a near clue`);
+        count.ownNull++;
+      } else assert.equal(near?.id ?? null, nearestCity(x, z, seed)?.id ?? null, `${f.cityId}: near`);
+      if (near) {
+        assert.ok(Math.hypot(near.x - x, near.z - z) <= 1852);
+        if (s) assert.notEqual(cellOf(near.id), cellOf(s.island!.id));
+        count.near++;
+      } else count.noNear++;
+      // B
+      if (!last) {
+        assert.equal(port, null, `${f.cityId}: port on step 0`);
+        count.step0++;
+        continue;
+      }
+      const want = nearestCity(last.x, last.z, seed);
+      const ok = want && want.id !== last.dest?.id && (!s || cellOf(want.id) !== cellOf(s.island!.id)) ? want.id : null;
+      assert.equal(port?.id ?? null, ok, `${f.cityId}: port`);
+      if (port) {
+        assert.ok(Math.hypot(port.x - last.x, port.z - last.z) <= 1852);
+        assert.notEqual(port.id, last.dest?.id, `${f.cityId}: harbour is the previous mark`);
+        count.port++;
+      } else count.noPort++;
+    }
+  }
+  for (const [k, v] of Object.entries(count)) assert.ok(v > 0, `${k} never occurs: ${JSON.stringify(count)}`);
 });
