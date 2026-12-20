@@ -1,9 +1,16 @@
 # API server (Coolify app 1). Node runs the TypeScript directly (type stripping); no build step.
-FROM node:26-bookworm-slim
+FROM node:26-bookworm-slim AS deps
 RUN npm install -g pnpm@10.33.3
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --prod --frozen-lockfile --ignore-scripts
+
+FROM node:26-bookworm-slim
+# No package manager at runtime: npm's bundled deps (tar, ...) only add scanner findings.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
 # server/ imports from src/ (shared, world, sky, boat, ...): copy it whole (2 MB; assets live in public/, not here).
 COPY server ./server
 COPY src ./src
